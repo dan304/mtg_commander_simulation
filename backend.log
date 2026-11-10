@@ -1,0 +1,302 @@
+nohup: ignoring input
+[INFO] Scanning for projects...
+[WARNING] 
+[WARNING] Some problems were encountered while building the effective model for com.mtg.commander:commander-simulator:jar:0.0.1-SNAPSHOT
+[WARNING] 'dependencies.dependency.(groupId:artifactId:type:classifier)' must be unique: com.fasterxml.jackson.core:jackson-databind:jar -> duplicate declaration of version (?) @ line 60, column 21
+[WARNING] 
+[WARNING] It is highly recommended to fix these problems because they threaten the stability of your build.
+[WARNING] 
+[WARNING] For this reason, future Maven versions might no longer support building such malformed projects.
+[WARNING] 
+[INFO] 
+[INFO] ---------------< com.mtg.commander:commander-simulator >----------------
+[INFO] Building Commander Simulator 0.0.1-SNAPSHOT
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] >>> spring-boot:3.1.0:run (default-cli) > test-compile @ commander-simulator >>>
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ commander-simulator ---
+[INFO] Copying 1 resource from src\main\resources to target\classes
+[INFO] Copying 1 resource from src\main\resources to target\classes
+[INFO] 
+[INFO] --- compiler:3.11.0:compile (default-compile) @ commander-simulator ---
+[INFO] Changes detected - recompiling the module! :source
+[INFO] Compiling 26 source files with javac [debug release 17] to target\classes
+[INFO] -------------------------------------------------------------
+[ERROR] COMPILATION ERROR : 
+[INFO] -------------------------------------------------------------
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/DeckManagerTest.java:[5,29] package org.junit.jupiter.api does not exist
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/DeckManagerTest.java:[6,29] package org.junit.jupiter.api does not exist
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/DeckManagerTest.java:[8,36] package org.junit.jupiter.api does not exist
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/DeckManagerTest.java:[14,6] cannot find symbol
+  symbol:   class BeforeEach
+  location: class com.mtg.commander.service.DeckManagerTest
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/DeckManagerTest.java:[19,6] cannot find symbol
+  symbol:   class Test
+  location: class com.mtg.commander.service.DeckManagerTest
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/DeckManagerTest.java:[27,6] cannot find symbol
+  symbol:   class Test
+  location: class com.mtg.commander.service.DeckManagerTest
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/DeckManagerTest.java:[40,6] cannot find symbol
+  symbol:   class Test
+  location: class com.mtg.commander.service.DeckManagerTest
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/DeckManagerTest.java:[63,6] cannot find symbol
+  symbol:   class Test
+  location: class com.mtg.commander.service.DeckManagerTest
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/DeckManagerTest.java:[80,6] cannot find symbol
+  symbol:   class Test
+  location: class com.mtg.commander.service.DeckManagerTest
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/repository/CardRepository.java:[25,14] cannot find symbol
+  symbol:   method setText(java.lang.String)
+  location: variable card1 of type com.mtg.commander.model.Card
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/repository/CardRepository.java:[37,18] cannot find symbol
+  symbol:   method getSfyllId()
+  location: variable card1 of type com.mtg.commander.model.Card
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/repository/CardRepository.java:[37,49] cannot find symbol
+  symbol:   method getSfyllId()
+  location: variable card1 of type com.mtg.commander.model.Card
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/repository/CardRepository.java:[38,35] cannot find symbol
+  symbol:   method getSfyllId()
+  location: variable card1 of type com.mtg.commander.model.Card
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/repository/CardRepository.java:[44,14] cannot find symbol
+  symbol:   method setText(java.lang.String)
+  location: variable card2 of type com.mtg.commander.model.Card
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/repository/CardRepository.java:[51,18] cannot find symbol
+  symbol:   method getSfyllId()
+  location: variable card2 of type com.mtg.commander.model.Card
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/repository/CardRepository.java:[51,49] cannot find symbol
+  symbol:   method getSfyllId()
+  location: variable card2 of type com.mtg.commander.model.Card
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/repository/CardRepository.java:[52,35] cannot find symbol
+  symbol:   method getSfyllId()
+  location: variable card2 of type com.mtg.commander.model.Card
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/repository/CardRepository.java:[58,14] cannot find symbol
+  symbol:   method setText(java.lang.String)
+  location: variable card3 of type com.mtg.commander.model.Card
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/repository/CardRepository.java:[65,18] cannot find symbol
+  symbol:   method getSfyllId()
+  location: variable card3 of type com.mtg.commander.model.Card
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/repository/CardRepository.java:[65,49] cannot find symbol
+  symbol:   method getSfyllId()
+  location: variable card3 of type com.mtg.commander.model.Card
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/repository/CardRepository.java:[66,35] cannot find symbol
+  symbol:   method getSfyllId()
+  location: variable card3 of type com.mtg.commander.model.Card
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/repository/CardRepository.java:[88,17] cannot find symbol
+  symbol:   method getSfyllId()
+  location: variable card of type com.mtg.commander.model.Card
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/repository/CardRepository.java:[88,47] cannot find symbol
+  symbol:   method getSfyllId()
+  location: variable card of type com.mtg.commander.model.Card
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/repository/CardRepository.java:[89,34] cannot find symbol
+  symbol:   method getSfyllId()
+  location: variable card of type com.mtg.commander.model.Card
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/repository/CardRepository.java:[98,33] cannot find symbol
+  symbol:   method getSfyllId()
+  location: variable card of type com.mtg.commander.model.Card
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/repository/CardRepository.java:[98,63] cannot find symbol
+  symbol:   method getSfyllId()
+  location: variable card of type com.mtg.commander.model.Card
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/repository/CardRepository.java:[99,37] cannot find symbol
+  symbol:   method getSfyllId()
+  location: variable card of type com.mtg.commander.model.Card
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/model/DeckManager.java:[36,46] cannot find symbol
+  symbol:   method getText()
+  location: variable originalCard of type com.mtg.commander.model.Card
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/DeckManagerTest.java:[23,13] cannot find symbol
+  symbol:   method assertEquals(int,int,java.lang.String)
+  location: class com.mtg.commander.service.DeckManagerTest
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/DeckManagerTest.java:[35,9] cannot find symbol
+  symbol:   method assertEquals(int,int)
+  location: class com.mtg.commander.service.DeckManagerTest
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/DeckManagerTest.java:[36,9] cannot find symbol
+  symbol:   method assertSame(com.mtg.commander.model.Card,com.mtg.commander.model.Card)
+  location: class com.mtg.commander.service.DeckManagerTest
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/DeckManagerTest.java:[37,9] cannot find symbol
+  symbol:   method assertSame(com.mtg.commander.model.Card,com.mtg.commander.model.Card)
+  location: class com.mtg.commander.service.DeckManagerTest
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/DeckManagerTest.java:[50,9] cannot find symbol
+  symbol:   method assertSame(com.mtg.commander.model.Card,com.mtg.commander.model.Card)
+  location: class com.mtg.commander.service.DeckManagerTest
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/DeckManagerTest.java:[51,9] cannot find symbol
+  symbol:   method assertEquals(int,int)
+  location: class com.mtg.commander.service.DeckManagerTest
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/DeckManagerTest.java:[55,9] cannot find symbol
+  symbol:   method assertSame(com.mtg.commander.model.Card,com.mtg.commander.model.Card)
+  location: class com.mtg.commander.service.DeckManagerTest
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/DeckManagerTest.java:[56,9] cannot find symbol
+  symbol:   method assertEquals(int,int)
+  location: class com.mtg.commander.service.DeckManagerTest
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/DeckManagerTest.java:[60,9] cannot find symbol
+  symbol:   method assertNull(com.mtg.commander.model.Card)
+  location: class com.mtg.commander.service.DeckManagerTest
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/DeckManagerTest.java:[77,9] cannot find symbol
+  symbol:   method assertEquals(int,int)
+  location: class com.mtg.commander.service.DeckManagerTest
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/DeckManagerTest.java:[82,9] cannot find symbol
+  symbol:   method assertThrows(java.lang.Class<java.lang.IllegalArgumentException>,()->{ deck[...]0); })
+  location: class com.mtg.commander.service.DeckManagerTest
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/DeckManagerTest.java:[86,9] cannot find symbol
+  symbol:   method assertThrows(java.lang.Class<java.lang.IllegalArgumentException>,()->{ deck[...]5); })
+  location: class com.mtg.commander.service.DeckManagerTest
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/DeckManagerTest.java:[90,9] cannot find symbol
+  symbol:   method assertThrows(java.lang.Class<java.lang.IllegalArgumentException>,()->{ deck[...]0); })
+  location: class com.mtg.commander.service.DeckManagerTest
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/CardsImportService.java:[182,17] cannot find symbol
+  symbol:   method setText(java.lang.String)
+  location: variable card of type com.mtg.commander.model.Card
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/CardsImportService.java:[183,17] cannot find symbol
+  symbol:   method setSfyllId(java.lang.String)
+  location: variable card of type com.mtg.commander.model.Card
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/CardsFromJsonParserFactory.java:[72,17] cannot find symbol
+  symbol:   method setText(java.lang.String)
+  location: variable card of type com.mtg.commander.model.Card
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/CardsFromJsonParserFactory.java:[73,17] cannot find symbol
+  symbol:   method setSfyllId(java.lang.String)
+  location: variable card of type com.mtg.commander.model.Card
+[INFO] 45 errors 
+[INFO] -------------------------------------------------------------
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  1.823 s
+[INFO] Finished at: 2026-11-09T19:03:31+01:00
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-compiler-plugin:3.11.0:compile (default-compile) on project commander-simulator: Compilation failure: Compilation failure: 
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/DeckManagerTest.java:[5,29] package org.junit.jupiter.api does not exist
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/DeckManagerTest.java:[6,29] package org.junit.jupiter.api does not exist
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/DeckManagerTest.java:[8,36] package org.junit.jupiter.api does not exist
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/DeckManagerTest.java:[14,6] cannot find symbol
+[ERROR]   symbol:   class BeforeEach
+[ERROR]   location: class com.mtg.commander.service.DeckManagerTest
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/DeckManagerTest.java:[19,6] cannot find symbol
+[ERROR]   symbol:   class Test
+[ERROR]   location: class com.mtg.commander.service.DeckManagerTest
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/DeckManagerTest.java:[27,6] cannot find symbol
+[ERROR]   symbol:   class Test
+[ERROR]   location: class com.mtg.commander.service.DeckManagerTest
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/DeckManagerTest.java:[40,6] cannot find symbol
+[ERROR]   symbol:   class Test
+[ERROR]   location: class com.mtg.commander.service.DeckManagerTest
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/DeckManagerTest.java:[63,6] cannot find symbol
+[ERROR]   symbol:   class Test
+[ERROR]   location: class com.mtg.commander.service.DeckManagerTest
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/DeckManagerTest.java:[80,6] cannot find symbol
+[ERROR]   symbol:   class Test
+[ERROR]   location: class com.mtg.commander.service.DeckManagerTest
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/repository/CardRepository.java:[25,14] cannot find symbol
+[ERROR]   symbol:   method setText(java.lang.String)
+[ERROR]   location: variable card1 of type com.mtg.commander.model.Card
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/repository/CardRepository.java:[37,18] cannot find symbol
+[ERROR]   symbol:   method getSfyllId()
+[ERROR]   location: variable card1 of type com.mtg.commander.model.Card
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/repository/CardRepository.java:[37,49] cannot find symbol
+[ERROR]   symbol:   method getSfyllId()
+[ERROR]   location: variable card1 of type com.mtg.commander.model.Card
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/repository/CardRepository.java:[38,35] cannot find symbol
+[ERROR]   symbol:   method getSfyllId()
+[ERROR]   location: variable card1 of type com.mtg.commander.model.Card
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/repository/CardRepository.java:[44,14] cannot find symbol
+[ERROR]   symbol:   method setText(java.lang.String)
+[ERROR]   location: variable card2 of type com.mtg.commander.model.Card
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/repository/CardRepository.java:[51,18] cannot find symbol
+[ERROR]   symbol:   method getSfyllId()
+[ERROR]   location: variable card2 of type com.mtg.commander.model.Card
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/repository/CardRepository.java:[51,49] cannot find symbol
+[ERROR]   symbol:   method getSfyllId()
+[ERROR]   location: variable card2 of type com.mtg.commander.model.Card
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/repository/CardRepository.java:[52,35] cannot find symbol
+[ERROR]   symbol:   method getSfyllId()
+[ERROR]   location: variable card2 of type com.mtg.commander.model.Card
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/repository/CardRepository.java:[58,14] cannot find symbol
+[ERROR]   symbol:   method setText(java.lang.String)
+[ERROR]   location: variable card3 of type com.mtg.commander.model.Card
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/repository/CardRepository.java:[65,18] cannot find symbol
+[ERROR]   symbol:   method getSfyllId()
+[ERROR]   location: variable card3 of type com.mtg.commander.model.Card
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/repository/CardRepository.java:[65,49] cannot find symbol
+[ERROR]   symbol:   method getSfyllId()
+[ERROR]   location: variable card3 of type com.mtg.commander.model.Card
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/repository/CardRepository.java:[66,35] cannot find symbol
+[ERROR]   symbol:   method getSfyllId()
+[ERROR]   location: variable card3 of type com.mtg.commander.model.Card
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/repository/CardRepository.java:[88,17] cannot find symbol
+[ERROR]   symbol:   method getSfyllId()
+[ERROR]   location: variable card of type com.mtg.commander.model.Card
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/repository/CardRepository.java:[88,47] cannot find symbol
+[ERROR]   symbol:   method getSfyllId()
+[ERROR]   location: variable card of type com.mtg.commander.model.Card
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/repository/CardRepository.java:[89,34] cannot find symbol
+[ERROR]   symbol:   method getSfyllId()
+[ERROR]   location: variable card of type com.mtg.commander.model.Card
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/repository/CardRepository.java:[98,33] cannot find symbol
+[ERROR]   symbol:   method getSfyllId()
+[ERROR]   location: variable card of type com.mtg.commander.model.Card
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/repository/CardRepository.java:[98,63] cannot find symbol
+[ERROR]   symbol:   method getSfyllId()
+[ERROR]   location: variable card of type com.mtg.commander.model.Card
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/repository/CardRepository.java:[99,37] cannot find symbol
+[ERROR]   symbol:   method getSfyllId()
+[ERROR]   location: variable card of type com.mtg.commander.model.Card
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/model/DeckManager.java:[36,46] cannot find symbol
+[ERROR]   symbol:   method getText()
+[ERROR]   location: variable originalCard of type com.mtg.commander.model.Card
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/DeckManagerTest.java:[23,13] cannot find symbol
+[ERROR]   symbol:   method assertEquals(int,int,java.lang.String)
+[ERROR]   location: class com.mtg.commander.service.DeckManagerTest
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/DeckManagerTest.java:[35,9] cannot find symbol
+[ERROR]   symbol:   method assertEquals(int,int)
+[ERROR]   location: class com.mtg.commander.service.DeckManagerTest
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/DeckManagerTest.java:[36,9] cannot find symbol
+[ERROR]   symbol:   method assertSame(com.mtg.commander.model.Card,com.mtg.commander.model.Card)
+[ERROR]   location: class com.mtg.commander.service.DeckManagerTest
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/DeckManagerTest.java:[37,9] cannot find symbol
+[ERROR]   symbol:   method assertSame(com.mtg.commander.model.Card,com.mtg.commander.model.Card)
+[ERROR]   location: class com.mtg.commander.service.DeckManagerTest
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/DeckManagerTest.java:[50,9] cannot find symbol
+[ERROR]   symbol:   method assertSame(com.mtg.commander.model.Card,com.mtg.commander.model.Card)
+[ERROR]   location: class com.mtg.commander.service.DeckManagerTest
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/DeckManagerTest.java:[51,9] cannot find symbol
+[ERROR]   symbol:   method assertEquals(int,int)
+[ERROR]   location: class com.mtg.commander.service.DeckManagerTest
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/DeckManagerTest.java:[55,9] cannot find symbol
+[ERROR]   symbol:   method assertSame(com.mtg.commander.model.Card,com.mtg.commander.model.Card)
+[ERROR]   location: class com.mtg.commander.service.DeckManagerTest
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/DeckManagerTest.java:[56,9] cannot find symbol
+[ERROR]   symbol:   method assertEquals(int,int)
+[ERROR]   location: class com.mtg.commander.service.DeckManagerTest
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/DeckManagerTest.java:[60,9] cannot find symbol
+[ERROR]   symbol:   method assertNull(com.mtg.commander.model.Card)
+[ERROR]   location: class com.mtg.commander.service.DeckManagerTest
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/DeckManagerTest.java:[77,9] cannot find symbol
+[ERROR]   symbol:   method assertEquals(int,int)
+[ERROR]   location: class com.mtg.commander.service.DeckManagerTest
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/DeckManagerTest.java:[82,9] cannot find symbol
+[ERROR]   symbol:   method assertThrows(java.lang.Class<java.lang.IllegalArgumentException>,()->{ deck[...]0); })
+[ERROR]   location: class com.mtg.commander.service.DeckManagerTest
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/DeckManagerTest.java:[86,9] cannot find symbol
+[ERROR]   symbol:   method assertThrows(java.lang.Class<java.lang.IllegalArgumentException>,()->{ deck[...]5); })
+[ERROR]   location: class com.mtg.commander.service.DeckManagerTest
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/DeckManagerTest.java:[90,9] cannot find symbol
+[ERROR]   symbol:   method assertThrows(java.lang.Class<java.lang.IllegalArgumentException>,()->{ deck[...]0); })
+[ERROR]   location: class com.mtg.commander.service.DeckManagerTest
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/CardsImportService.java:[182,17] cannot find symbol
+[ERROR]   symbol:   method setText(java.lang.String)
+[ERROR]   location: variable card of type com.mtg.commander.model.Card
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/CardsImportService.java:[183,17] cannot find symbol
+[ERROR]   symbol:   method setSfyllId(java.lang.String)
+[ERROR]   location: variable card of type com.mtg.commander.model.Card
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/CardsFromJsonParserFactory.java:[72,17] cannot find symbol
+[ERROR]   symbol:   method setText(java.lang.String)
+[ERROR]   location: variable card of type com.mtg.commander.model.Card
+[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/service/CardsFromJsonParserFactory.java:[73,17] cannot find symbol
+[ERROR]   symbol:   method setSfyllId(java.lang.String)
+[ERROR]   location: variable card of type com.mtg.commander.model.Card
+[ERROR] -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException

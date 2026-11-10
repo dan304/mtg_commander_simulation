@@ -1,0 +1,280 @@
+# 4 Player Commander Simulator
+
+A Java Spring Boot application with Angular frontend for simulating Magic: The Gathering Commander games.
+
+## Project Structure
+
+- `backend/` - Spring Boot backend application
+- `frontend/` - Angular frontend application
+
+## Features
+
+- Track 4 players' life points, hands, graveyards, and battlefields
+- Manage lands and mana resources
+- Display battlefield cards in a scrollable list with search functionality
+- Connect to PostgreSQL database for card information
+- Load decks from .txt files
+- API access control for human vs AI player interactions
+
+## Running the Application
+
+### Backend (Spring Boot)
+1. Navigate to `backend` directory
+2. Run: `mvn spring-boot:run`
+3. The backend will start on port 8081
+
+### Frontend (Angular)
+1. Navigate to `frontend` directory
+2. Run: `ng serve --port 4201`
+3. The frontend will start on port 4201
+
+## API Endpoints
+
+### Cards
+- GET `/api/cards` - Get all cards
+- GET `/api/cards/{id}` - Get specific card
+
+### Game State (Human player access only)
+- GET `/api/game/read/players/{playerId}/life` - Get player life points
+- GET `/api/game/read/players/{playerId}/hand-size` - Get player hand size
+- GET `/api/game/read/players/{playerId}/battlefield` - Get battlefield cards
+- GET `/api/game/read/players/{playerId}/graveyard` - Get graveyard cards
+- GET `/api/game/read/phase` - Get current game phase
+
+### Read-Only Endpoints (AI Players)
+- GET `/api/game/read/players/{playerId}/battlefield/getAllCreatures` - Get all creatures on battlefield
+- GET `/api/game/read/players/{playerId}/battlefield/getAllArtifacts` - Get all artifacts on battlefield
+- GET `/api/game/read/players/{playerId}/battlefield/get/{cardid}` - Get specific card from battlefield
+- GET `/api/game/read/players/{playerId}/resources/getManaAvailable` - Get available mana
+- GET `/api/game/read/players/{playerId}/resources/getLandsTapped` - Get tapped lands count
+- GET `/api/game/read/players/{playerId}/resources/getTreasuretokensAvailable` - Get treasure tokens count
+- GET `/api/game/read/players/{playerId}/hand/getFullHand` - Get full hand (requires access code)
+- GET `/api/game/read/players/{playerId}/hand/getOneCardRandom` - Get random card from hand (requires access code)
+- GET `/api/game/read/players/{playerId}/deck/scry/{number}` - Scry top cards (requires access code)
+
+### Edit Endpoints (Human Player Only)
+- POST `/api/game/edit/players/{playerId}/battlefield/removeTargetCard` - Remove card from battlefield
+- POST `/api/game/edit/players/{playerId}/battlefield/exileTargetCard` - Exile card from battlefield
+- POST `/api/game/edit/players/{playerId}/battlefield/removeAll` - Remove all cards from battlefield
+- POST `/api/game/edit/players/{playerId}/graveyard/returntoHand` - Return card to hand
+- POST `/api/game/edit/players/{playerId}/graveyard/returnToBattlefield` - Return card to battlefield
+- POST `/api/game/edit/players/{playerId}/graveyard/exile` - Exile card from graveyard
+- POST `/api/game/edit/players/{playerId}/hand/addCard` - Add card to hand
+- POST `/api/game/edit/players/{playerId}/hand/removeCard` - Remove card from hand
+- POST `/api/game/edit/players/{playerId}/deck/search` - Search deck for card (requires access code)
+- POST `/api/game/edit/players/{playerId}/deck/mill/{number}` - Mill cards from top of deck (requires access code)
+- POST `/api/game/edit/players/{playerId}/deck/draw/{number}` - Draw cards from deck (requires access code)
+- POST `/api/game/edit/players/{playerId}/deck/drawForTurn` - Draw card for turn (automatic access)
+
+### Access Management (Human player only)
+- GET `/api/access/endpoints` - Get available endpoints for access codes
+- POST `/api/access/generate` - Generate access code for specific endpoint
+- POST `/api/access/validate` - Validate an access code
+
+## Security Features
+
+1. **Access Control**: Only human players can perform destructive actions (destroy, exile, bounce)
+2. **API Keys**: AI players can only access specific endpoints with generated access codes
+3. **One-time Use Codes**: Access codes are single-use and expire after one hour
+4. **Restricted Endpoints**: Most write operations are restricted to human player only
+
+## Data Model
+
+### Card Entity
+- `id`: Unique identifier
+- `name`: Card name
+- `alternativeTitle`: Alternative card title (for reprints)
+- `permanent`: Whether the card is permanent
+- `manaAsString`: Mana cost as string
+- `text`: Card effect text
+- `mana`: Embedded ManaCost object with colorless and colored mana
+- `type`: Set of card types (CREATURE, INSTANT, SORCERY, etc.)
+- `colour`: List of card colors (WHITE, BLUE, BLACK, RED, GREEN)
+- Transient fields for game state tracking
+
+### Creature Card Subclass
+- `creatureType`: Enum of creature types
+- `power` and `toughness`: Creature stats
+- Special tracking flags for adventure/prepared status, summoning sickness, commander status
+
+## Dummy Data
+
+The application includes dummy cards for testing:
+1. "Card 1" - Creature with 1/1 power/toughness and tap effect
+2. "Card 2" - Instant spell with target creature effect
+3. "Card 3" - Aura enchantment with +2/+2 to target creature effect
+
+## Testing the Application
+
+1. Start backend: `mvn spring-boot:run`
+2. Access API at: `http://localhost:8081/api/demo`
+3. Start frontend: `ng serve --port 4201` 
+4. Access UI at: `http://localhost:4201`
+
+## Next Steps
+
+1. Connect to PostgreSQL database with card data
+2. Implement full game state management
+3. Create proper AI player integration
+4. Add detailed battlefield and graveyard tracking
+5. Implement comprehensive game phase handling
+
+## Docker Database Setup
+
+### Database Startup Scripts
+The project now includes scripts for managing the PostgreSQL database:
+
+- `start-db.sh` - Starts the PostgreSQL container with:
+  - Database name: `commander_db`
+  - Username: `commander_user`
+  - Password: `commander_password`
+  - Port mapping: `25600:5432`
+
+- `stop-db.sh` - Stops the database container
+
+- `run-complete.sh` - Starts the complete system:
+  1. Starts PostgreSQL database
+  2. Starts Spring Boot backend (port 8081)
+  3. Waits for initialization and provides status information
+
+### Docker Setup Notes
+The database will be accessible at:
+- Host: `localhost`
+- Port: `25600` 
+- Database name: `commander_db`
+- Username: `commander_user`
+- Password: `commander_password`
+
+### Database Initialization
+The application uses Liquibase for database schema management. When the backend starts:
+1. It will connect to the PostgreSQL database
+2. Liquibase will automatically create tables if they don't exist
+3. The database schema will be initialized with proper structure
+
+### Troubleshooting Docker Issues
+If you encounter npipe errors or Docker connection issues:
+1. Ensure Docker Desktop is running
+2. Check that your user has permissions to access Docker
+3. Restart Docker Desktop and try again
+4. Verify Docker daemon is responsive by running: `docker info`
+
+### Running the System
+To start the complete system:
+1. Run `run-complete.sh` in Git Bash
+2. The scripts will automatically handle database, backend, and frontend startup
+3. All processes will run in the background
+4. Press Enter to keep them running
+
+### Stopping the System
+Use `stop-all.sh` to stop both backend and frontend services.
+Use `stop-db.sh` to stop just the database.
+
+## Data Import
+
+### JSON File Structure
+The application will process a JSONL file containing Magic: The Gathering card data with the following key fields:
+- `name`: Card name
+- `oracle_text`: Card effect text (this is the primary text field we use)
+- `mana_cost`: Mana cost string (e.g., "{1}{U}{R}{W}")
+- `cmc`: Converted mana cost (sum of all mana costs)
+- `type_line`: Full type line with card types and subtypes
+- `id`: Sryfall ID for duplicate detection
+
+### Example JSON Structure
+```json
+{
+  "name": "Lightning Bolt",
+  "oracle_text": "Deal 3 damage to any target.",
+  "mana_cost": "{R}",
+  "cmc": 1,
+  "type_line": "Instant"
+}
+```
+
+### Import Process Features
+The card import system includes:
+
+1. **Parallel Processing**: 
+   - Uses 4 parallel threads processing 250 lines each
+   - Combines results into batches of 1000 cards for database saving
+   - Reduces overall import time through parallelization
+
+2. **Error Handling**:
+   - Graceful handling of malformed JSON lines
+   - Logs each problematic line with line number and error details
+   - Continues processing even if individual lines fail
+   - No single point of failure during import
+
+3. **Duplicate Prevention**:
+   - Checks for duplicate Sryfall IDs to prevent database conflicts
+   - Skips cards that already exist in the database
+   - Maintains data integrity
+
+4. **Progress Tracking**:
+   - Logs progress every 5,000 cards processed
+   - Shows percentage completion relative to total file size
+   - Provides real-time feedback during long imports
+
+5. **Memory Efficiency**:
+   - Processes files in batches (no loading entire 600MB file into memory)
+   - Handles large JSONL files without performance issues
+   - Efficient parsing and object creation
+
+### Import Endpoint
+The application provides an API endpoint for importing cards:
+- `POST /api/import/cards?lines=10000&testOnly=false`
+- `lines`: Number of lines to process (default 10,000)
+- `testOnly`: Set to true for test mode without actual database changes
+
+### Testing Import
+To test the import functionality:
+1. Run `./run-complete.sh` to start database and backend
+2. Make a POST request to `/api/import/cards?lines=10000&testOnly=false`
+3. Monitor logs for progress and errors
+4. Check database for imported cards
+
+### Example Test Output
+```
+INFO  Starting card import from G:\default-cards-20261109100640.jsonl
+INFO  Processing batch 1...
+INFO  Saving 1000 cards to database
+INFO  Successfully saved 1000 cards
+INFO  Processed 1000 lines, imported 1000 cards so far
+INFO  Processing batch 2...
+INFO  ...
+INFO  Import completed. Total processed: 10000, Successful imports: 10000, Errors: 0
+```
+```
+
+### Card Type Parsing
+- `type_line` is parsed to extract card types:
+  - "Creature" → CREATURE type
+  - "Instant" → INSTANT type  
+  - "Sorcery" → SORCERY type
+  - "Enchantment" → ENCHANTMENT type
+  - "Artifact" → ARTIFACT type
+  - "Land" → LAND type
+  - "Planeswalker" → PLANESWALKER type
+  - "Legendary" → LEGENDARY type
+
+### Mana Cost Parsing
+- `mana_cost` is parsed into:
+  - Colorless mana amount (e.g., "1" from "{1}{U}{R}{W}")
+  - Colored mana costs (W, U, B, R, G)
+  - Phyrexian mana (e.g., "W/P") treated as base color
+  - Stored in `manaAsString` field for later processing
+
+## Import Process
+
+The import system will:
+1. Read JSONL file in batches of 1000 lines
+2. Convert each card to our internal Card format
+3. Extract all relevant information including type line parsing
+4. Check for duplicate Sryfall IDs to avoid database conflicts
+5. Write converted cards to database in batches for efficient storage
+
+## Memory Optimization
+
+- Cards are stored as base `Card` objects unless they are creatures (when `isCreature()` returns true)
+- Only creature cards are converted to `CreatureCard` subclass when more detailed information is available
+- This approach saves memory by avoiding unnecessary object hierarchy

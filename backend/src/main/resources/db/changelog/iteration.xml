@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                                       http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.8.xsd">
+
+    <!-- Card Table -->
+    <changeSet id="create-card-table" author="developer">
+        <createTable tableName="cards">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="alternative_title" type="VARCHAR(255)"/>
+            <column name="mana_as_string" type="VARCHAR(100)"/>
+            <column name="text" type="TEXT"/>
+            <column name="permanent" type="BOOLEAN" defaultValueBoolean="false"/>
+            <column name="colorless_mana" type="INT"/>
+            <column name="colored_mana" type="JSONB"/>
+            <column name="type_line" type="VARCHAR(255)"/>
+            <column name="creature_type" type="VARCHAR(100)"/>
+            <column name="power" type="INT"/>
+            <column name="toughness" type="INT"/>
+            <column name="is_token" type="BOOLEAN" defaultValueBoolean="false"/>
+            <column name="in_exile" type="BOOLEAN" defaultValueBoolean="false"/>
+            <column name="in_graveyard" type="BOOLEAN" defaultValueBoolean="false"/>
+            <column name="can_be_played_from_exile" type="BOOLEAN" defaultValueBoolean="false"/>
+            <column name="can_be_played_from_graveyard" type="BOOLEAN" defaultValueBoolean="false"/>
+            <column name="tapped" type="BOOLEAN" defaultValueBoolean="false"/>
+            <column name="has_adventure_or_prepared" type="BOOLEAN" defaultValueBoolean="false"/>
+            <column name="adventure_used" type="BOOLEAN" defaultValueBoolean="false"/>
+            <column name="prepared_active" type="BOOLEAN" defaultValueBoolean="false"/>
+            <column name="summoning_sick" type="BOOLEAN" defaultValueBoolean="false"/>
+            <column name="is_commander" type="BOOLEAN" defaultValueBoolean="false"/>
+            <column name="scryfall_id" type="VARCHAR(255)"/>
+        </createTable>
+    </changeSet>
+
+    <!-- Player Table -->
+    <changeSet id="create-player-table" author="developer">
+        <createTable tableName="players">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="number" type="INT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="starting_life" type="INT" defaultValue="40"/>
+            <column name="playstyle_notes" type="VARCHAR(500)"/>
+        </createTable>
+    </changeSet>
+
+    <!-- Decks Table -->
+    <changeSet id="create-decks-table" author="developer">
+        <createTable tableName="decks">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="path_to_deck_list_file" type="VARCHAR(200)"/>
+            <column name="strategy" type="TEXT"/>
+        </createTable>
+    </changeSet>
+
+    <!-- Player-Deck Relationship Table -->
+    <changeSet id="create-player-deck-table" author="developer">
+        <createTable tableName="player_decks">
+            <column name="player_id" type="BIGINT">
+                <constraints nullable="false" primaryKey="true"/>
+            </column>
+            <column name="deck_id" type="BIGINT">
+                <constraints nullable="false" primaryKey="true"/>
+            </column>
+        </createTable>
+    </changeSet>
+
+    <!-- Foreign Key Constraints -->
+    <changeSet id="add-foreign-key-constraints" author="developer">
+        <addForeignKeyConstraint baseTableName="player_decks"
+                                 baseColumnNames="player_id"
+                                 referencedTableName="players"
+                                 referencedColumnNames="id"/>
+        <addForeignKeyConstraint baseTableName="player_decks"
+                                 baseColumnNames="deck_id"
+                                 referencedTableName="decks"
+                                 referencedColumnNames="id"/>
+    </changeSet>
+
+</databaseChangeLog>

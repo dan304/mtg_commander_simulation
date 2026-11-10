@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>4 Player Commander Simulator</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body {
+            height: 100vh;
+            overflow: hidden;
+            background-color: #f0f0f0;
+        }
+
+        /* Header Styles */
+        .header {
+            height: 8%;
+            background-color: #2c3e50;
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 20px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+        }
+
+        .header h1 {
+            font-size: 1.5rem;
+        }
+
+        /* Main Content Area */
+        .main-content {
+            height: 80%;
+            display: flex;
+            padding: 10px;
+            gap: 10px;
+        }
+
+        /* Player Grid - 4 squares */
+        .player-grid {
+            width: 75%;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            grid-template-rows: 1fr 1fr;
+            gap: 10px;
+        }
+
+        .player-area {
+            background-color: white;
+            border: 2px solid #34495e;
+            border-radius: 8px;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+
+        .player-area.current-player {
+            border: 3px solid red;
+            box-shadow: 0 0 10px rgba(255, 0, 0, 0.3);
+        }
+
+        .player-header {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 8px;
+            padding-bottom: 4px;
+            border-bottom: 1px solid #eee;
+        }
+
+        .player-name {
+            font-weight: bold;
+            font-size: 1.1rem;
+        }
+
+        .player-stats {
+            display: flex;
+            gap: 10px;
+            font-size: 0.9rem;
+        }
+
+        .player-stat {
+            background-color: #ecf0f1;
+            padding: 4px 8px;
+            border-radius: 4px;
+        }
+
+        .player-info {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            flex-grow: 1;
+        }
+
+        .player-section {
+            margin-bottom: 6px;
+        }
+
+        .section-title {
+            font-weight: bold;
+            font-size: 0.9rem;
+            margin-bottom: 4px;
+            color: #2c3e50;
+        }
+
+        .player-cards {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px;
+        }
+
+        .card-item {
+            background-color: #f8f9fa;
+            border: 1px solid #dee2e6;
+            padding: 2px 4px;
+            border-radius: 3px;
+            font-size: 0.7rem;
+        }
+
+        .player-controls {
+            margin-top: auto;
+            text-align: center;
+        }
+
+        .player-controls button {
+            background-color: #3498db;
+            color: white;
+            border: none;
+            padding: 6px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 0.8rem;
+        }
+
+        .player-controls button:hover {
+            background-color: #2980b9;
+        }
+
+        /* Detail View */
+        .detail-view {
+            width: 25%;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .card-detail {
+            background-color: white;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            padding: 15px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+
+        .card-name {
+            font-size: 1.2rem;
+            font-weight: bold;
+            margin-bottom: 10px;
+            color: #2c3e50;
+        }
+
+        .mana-cost {
+            font-size: 1.1rem;
+            color: #7f8c8d;
+            margin-bottom: 10px;
+        }
+
+        .card-text {
+            background-color: #f8f9fa;
+            border: 1px solid #eee;
+            padding: 10px;
+            border-radius: 4px;
+            min-height: 100px;
+            font-size: 0.9rem;
+            line-height: 1.4;
+        }
+
+        .scryfall-link {
+            display: block;
+            margin-top: 10px;
+            text-align: center;
+            color: #3498db;
+            text-decoration: none;
+            font-weight: bold;
+        }
+
+        .scryfall-link:hover {
+            text-decoration: underline;
+        }
+
+        .creature-stats {
+            display: flex;
+            gap: 15px;
+            margin-top: 10px;
+        }
+
+        .creature-stat {
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 1.2rem;
+            font-weight: bold;
+        }
+
+        .stat-label {
+            font-size: 0.8rem;
+            color: #7f8c8d;
+        }
+
+        .attached-cards {
+            margin-top: 15px;
+        }
+
+        .attached-cards select {
+            width: 100%;
+            padding: 5px;
+            border-radius: 4px;
+            border: 1px solid #ddd;
+        }
+
+        .actions-section {
+            margin-top: 15px;
+        }
+
+        .actions-title {
+            font-weight: bold;
+            margin-bottom: 8px;
+            color: #2c3e50;
+        }
+
+        .action-buttons {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+            margin-bottom: 10px;
+        }
+
+        .action-button {
+            background-color: #95a5a6;
+            color: white;
+            border: none;
+            padding: 6px 10px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 0.8rem;
+        }
+
+        .action-button:hover {
+            background-color: #7f8c8d;
+        }
+
+        .commentary-section {
+            margin-top: 15px;
+        }
+
+        .commentary-title {
+            font-weight: bold;
+            margin-bottom: 8px;
+            color: #2c3e50;
+        }
+
+        .commentary-area, .feedback-area {
+            width: 100%;
+            padding: 8px;
+            border-radius: 4px;
+            border: 1px solid #ddd;
+            font-size: 0.9rem;
+            resize: vertical;
+        }
+
+        .commentary-area {
+            height: 120px;
+        }
+
+        .feedback-area {
+            height: 40px;
+        }
+
+        .post-button {
+            background-color: #27ae60;
+            color: white;
+            border: none;
+            padding: 8px 15px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            margin-top: 8px;
+        }
+
+        .post-button:hover {
+            background-color: #219653;
+        }
+
+        /* Footer Styles */
+        .footer {
+            height: 10%;
+            background-color: #2c3e50;
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 15px;
+            padding: 0 20px;
+            box-shadow: 0 -2px 5px rgba(0,0,0,0.2);
+        }
+
+        .footer button {
+            background-color: #3498db;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        .footer button:hover {
+            background-color: #2980b9;
+        }
+    </style>
+</head>
+<body>
+    <!-- Header -->
+    <div class="header">
+        <h1>Commander - 40 LP - 40 LP - 40 LP - 40 LP | Current Phase: Draw</h1>
+    </div>
+
+    <!-- Main Content Area -->
+    <div class="main-content">
+        <!-- Player Grid -->
+        <div class="player-grid">
+            <!-- Player 1 -->
+            <div class="player-area current-player">
+                <div class="player-header">
+                    <span class="player-name">Player 1</span>
+                    <span class="player-stats">
+                        <span class="player-stat">Hand: 7</span>
+                        <span class="player-stat">Lands: 5</span>
+                        <span class="player-stat">Deck: 92</span>
+                    </span>
+                </div>
+                <div class="player-info">
+                    <div class="player-section">
+                        <div class="section-title">Battlefield:</div>
+                        <div class="player-cards">
+                            <div class="card-item">Lightning Bolt</div>
+                            <div class="card-item">Counterspell</div>
+                            <div class="card-item">Serra Angel</div>
+                        </div>
+                    </div>
+                    <div class="player-section">
+                        <div class="section-title">Graveyard:</div>
+                        <div class="player-cards">
+                            <div class="card-item">Doom Blade</div>
+                            <div class="card-item">Pacifism</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="player-controls">
+                    <button>Interaction Menu</button>
+                </div>
+            </div>
+
+            <!-- Player 2 -->
+            <div class="player-area">
+                <div class="player-header">
+                    <span class="player-name">Player 2</span>
+                    <span class="player-stats">
+                        <span class="player-stat">Hand: 6</span>
+                        <span class="player-stat">Lands: 4</span>
+                        <span class="player-stat">Deck: 93</span>
+                    </span>
+                </div>
+                <div class="player-info">
+                    <div class="player-section">
+                        <div class="section-title">Battlefield:</div>
+                        <div class="player-cards">
+                            <div class="card-item">Lightning Bolt</div>
+                        </div>
+                    </div>
+                    <div class="player-section">
+                        <div class="section-title">Graveyard:</div>
+                        <div class="player-cards">
+                            <div class="card-item">Serra Angel</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="player-controls">
+                    <button>Interaction Menu</button>
+                </div>
+            </div>
+
+            <!-- Player 3 -->
+            <div class="player-area">
+                <div class="player-header">
+                    <span class="player-name">Player 3</span>
+                    <span class="player-stats">
+                        <span class="player-stat">Hand: 5</span>
+                        <span class="player-stat">Lands: 6</span>
+                        <span class="player-stat">Deck: 94</span>
+                    </span>
+                </div>
+                <div class="player-info">
+                    <div class="player-section">
+                        <div class="section-title">Battlefield:</div>
+                        <div class="player-cards">
+                            <div class="card-item">Counterspell</div>
+                            <div class="card-item">Serra Angel</div>
+                        </div>
+                    </div>
+                    <div class="player-section">
+                        <div class="section-title">Graveyard:</div>
+                        <div class="player-cards">
+                            <div class="card-item">Lightning Bolt</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="player-controls">
+                    <button>Interaction Menu</button>
+                </div>
+            </div>
+
+            <!-- Player 4 -->
+            <div class="player-area">
+                <div class="player-header">
+                    <span class="player-name">Player 4</span>
+                    <span class="player-stats">
+                        <span class="player-stat">Hand: 7</span>
+                        <span class="player-stat">Lands: 5</span>
+                        <span class="player-stat">Deck: 92</span>
+                    </span>
+                </div>
+                <div class="player-info">
+                    <div class="player-section">
+                        <div class="section-title">Battlefield:</div>
+                        <div class="player-cards">
+                            <div class="card-item">Serra Angel</div>
+                            <div class="card-item">Lightning Bolt</div>
+                            <div class="card-item">Counterspell</div>
+                        </div>
+                    </div>
+                    <div class="player-section">
+                        <div class="section-title">Graveyard:</div>
+                        <div class="player-cards">
+                            <div class="card-item">Pacifism</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="player-controls">
+                    <button>Interaction Menu</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Detail View -->
+        <div class="detail-view">
+            <div class="card-detail">
+                <div class="card-name">Lightning Bolt</div>
+                <div class="mana-cost">{R}</div>
+                <div class="card-text">
+                    Deal 3 damage to any target.
+                </div>
+                <a href="https://scryfall.com/search?as=grid&order=name&q=Lightning+Bolt+%28game%3Apaper%29+prefer%3Abest" 
+                   target="_blank" class="scryfall-link">Search on Scryfall</a>
+
+                <!-- Creature Stats -->
+                <div class="creature-stats">
+                    <div class="creature-stat">
+                        <div class="stat-value">3</div>
+                        <div class="stat-label">Power</div>
+                    </div>
+                    <div class="creature-stat">
+                        <div class="stat-value">1</div>
+                        <div class="stat-label">Toughness</div>
+                    </div>
+                </div>
+
+                <!-- Attached Cards -->
+                <div class="attached-cards">
+                    <div class="section-title">Attached Equipment:</div>
+                    <select>
+                        <option>No attached cards</option>
+                        <option>Lightning Greaves</option>
+                        <option>Sword of Feast and Famine</option>
+                    </select>
+                </div>
+
+                <!-- Actions -->
+                <div class="actions-section">
+                    <div class="actions-title">Actions:</div>
+                    <div class="action-buttons">
+                        <button class="action-button">Destroy</button>
+                        <button class="action-button">Bounce to Hand</button>
+                        <button class="action-button">Exile</button>
+                        <button class="action-button">Move Control To</button>
+                        <button class="action-button">Create Token</button>
+                    </div>
+                </div>
+
+                <!-- Commentary -->
+                <div class="commentary-section">
+                    <div class="commentary-title">Planned Play & Commentary:</div>
+                    <textarea class="commentary-area" placeholder="Enter your planned moves and commentary here..."></textarea>
+                    
+                    <div class="commentary-title">Player Feedback:</div>
+                    <textarea class="feedback-area" placeholder="Provide feedback to AI players..."></textarea>
+                    
+                    <button class="post-button">Post</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <div class="footer">
+        <button>Previous Phase</button>
+        <button>Next Phase</button>
+        <button>End Turn</button>
+        <button>Start New Game</button>
+        <button>Export Game State</button>
+    </div>
+</body>
+</html>
