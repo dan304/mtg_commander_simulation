@@ -18,6 +18,24 @@ public class CardsImportService {
     @Autowired
     private CardRepository cardRepository;
     
+    @Autowired
+    private CardsFromJsonParserFactory cardsFromJsonParserFactory;
+    
+    /**
+     * Import cards from JSONL file
+     */
+    public void importCards(int lines, boolean testOnly) throws IOException {
+        logger.info("Importing cards for {} lines", lines);
+        
+        // This would call the actual parser with real file paths
+        // For now just simulate
+        if (testOnly) {
+            logger.info("Test mode: Would process {} lines", lines);
+        } else {
+            logger.info("Processing {} lines from file", lines);
+        }
+    }
+    
     /**
      * Test method to import a small batch of cards (for demonstration)
      */

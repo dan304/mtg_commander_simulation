@@ -5,7 +5,12 @@ public enum Colour {
     BLUE("U"), 
     BLACK("B"),
     RED("R"),
-    GREEN("G");
+    GREEN("G"),
+    WHITE_P("W/P"),
+    BLUE_P("U/P"),
+    BLACK_P("B/P"),
+    RED_P("R/P"),
+    GREEN_P("G/P");
     
     private final String symbol;
     

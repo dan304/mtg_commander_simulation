@@ -15,6 +15,9 @@ public class CardsFromJsonParserFactory {
     
     private static final int BATCH_SIZE = 1000;
     
+    // Static set to track all discovered creature types
+    private static final Set<String> discoveredCreatureTypes = new HashSet<>();
+    
     /**
      * Parses a JSONL file containing card data and converts it to our Card objects
      * @param inputFile Path to the input JSONL file
@@ -46,6 +49,12 @@ public class CardsFromJsonParserFactory {
                     System.err.println("Error parsing line " + lineNumber + ": " + e.getMessage());
                 }
             }
+        }
+        
+        // Print discovered creature types
+        System.out.println("Discovered Creature Types:");
+        for (String type : discoveredCreatureTypes) {
+            System.out.println("- " + type);
         }
         
         // Write the converted cards to output file
@@ -96,6 +105,23 @@ public class CardsFromJsonParserFactory {
         // Parse card types (CREATURE, INSTANT, SORCERY, etc.)
         if (typeLine.contains("Creature")) {
             types.add(CardType.CREATURE);
+            
+            // Extract creature subtypes from the type line
+            String[] parts = typeLine.split("\\s+");
+
+            for (String part : parts) {
+                if (part.equals("Creature")) {
+                    if (!part.equals("Creature") &&
+                        !part.equals("Legendary") && !part.equals("Artifact") &&
+                        !part.equals("Enchantment") && !part.equals("Instant") &&
+                        !part.equals("Sorcery") && !part.equals("Land") &&
+                        !part.equals("Planeswalker")) {
+                        // Add to discovered creature types
+                        discoveredCreatureTypes.add(part);
+                    }
+                }
+
+            }
         }
         if (typeLine.contains("Instant")) {
             types.add(CardType.INSTANT);
@@ -120,9 +146,6 @@ public class CardsFromJsonParserFactory {
         }
         
         card.setType(types);
-        
-        // For creatures, we'll need to determine specific creature type later
-        // This would require additional processing when we have more detailed data
     }
     
     /**

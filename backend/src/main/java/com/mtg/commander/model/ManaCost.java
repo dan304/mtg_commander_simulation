@@ -54,4 +54,41 @@ public class ManaCost {
     public void setCanPayWithLife(boolean canPayWithLife) {
         this.canPayWithLife = canPayWithLife;
     }
+    
+    /**
+     * Calculates the cost in life and remaining mana if all phyrexian mana 
+     * is paid with 2 life each
+     * @return A String where the first vlaue is life cost , second value colored ManaCost, and third value is remaining colorless mana cost
+     */
+    public String calculateLifeAndRemainingManaCost() {
+        int lifeCost = 0;
+        Map<String, Integer> remainingMana = new HashMap<>();
+        
+        // Copy existing colored mana
+        for (Map.Entry<String, Integer> entry : this.coloredMana.entrySet()) {
+            String key = entry.getKey();
+            int count = entry.getValue();
+            
+            if (key.endsWith("/P")) {
+                // Phyrexian mana - 2 life per unit
+                lifeCost += count * 2;
+
+            } else {
+                // Regular mana - no life cost, just add to remaining
+                remainingMana.put(key, count);
+            }
+        }
+        
+        // Calculate colorless mana (no life cost)
+        int remainingColorless = this.colorless;
+
+        String coloredString = "";
+        remainingMana.stream().forEach(key, value -> {
+            for (inti=0 ; i< value; i++) {
+                coloredString.append(key);
+            }
+        });
+
+        return "LP -" + lifeCost ",  colored:  " + coloredString +", colourless: "+ remainingColorless;
+    }
 }
