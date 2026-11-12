@@ -8,10 +8,14 @@
     <groupId>com.mtg.commander</groupId>
     <artifactId>commander-simulator</artifactId>
     <version>0.0.1-SNAPSHOT</version>
-    <packaging>jar</packaging>
+    <packaging>pom</packaging>
 
     <name>Commander Simulator</name>
     <description>A simulator for 4-player Magic: The Gathering Commander games</description>
+
+    <modules>
+        <module>webapp</module>
+    </modules>
 
     <parent>
         <groupId>org.springframework.boot</groupId>
@@ -23,6 +27,16 @@
     <properties>
         <java.version>17</java.version>
     </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>com.mtg.commander</groupId>
+                <artifactId>webapp</artifactId>
+                <version>0.0.1-SNAPSHOT</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
 
     <dependencies>
         <dependency>

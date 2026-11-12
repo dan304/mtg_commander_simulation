@@ -1,0 +1,46 @@
+<app-header-footer></app-header-footer>
+
+<!-- Main Content -->
+<main class="main-content">
+  <h2>Database Overview</h2>
+  
+  <div class="stats-container">
+    <h3>Database Statistics</h3>
+    <table class="stats-table">
+      <tr>
+        <td><strong>Total Cards:</strong></td>
+        <td>{{cardCount}}</td>
+      </tr>
+      <tr>
+        <td><strong>Players:</strong></td>
+        <td>{{playerCount}}</td>
+      </tr>
+      <tr>
+        <td><strong>Potential Commanders (Creatures + Legendary):</strong></td>
+        <td>{{potentialCommandersCount}}</td>
+      </tr>
+    </table>
+  </div>
+
+  <div class="import-stats-container">
+    <h3>Last Import Attempt</h3>
+    <table class="stats-table">
+      <tr>
+        <td><strong>Import Date:</strong></td>
+        <td>{{lastImportDate}}</td>
+      </tr>
+      <tr>
+        <td><strong>Cards Imported:</strong></td>
+        <td>{{cardsImported}}</td>
+      </tr>
+      <tr>
+        <td><strong>Unique Types Imported:</strong></td>
+        <td>{{uniqueTypesImported}}</td>
+      </tr>
+    </table>
+  </div>
+
+  <div class="actions">
+    <button (click)="loadDatabaseStats()" class="refresh-btn">Refresh Statistics</button>
+  </div>
+</main>

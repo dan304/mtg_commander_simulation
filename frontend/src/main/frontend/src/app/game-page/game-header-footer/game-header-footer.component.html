@@ -1,0 +1,30 @@
+<!-- Game Header -->
+<header class="game-header">
+  <div class="player-info">
+    <span class="player-life" [ngClass]="{'current-player': currentPlayer === 1}">Player 1: 40 LP</span>
+    <span class="player-life" [ngClass]="{'current-player': currentPlayer === 2}">Player 2: 40 LP</span>
+    <span class="player-life" [ngClass]="{'current-player': currentPlayer === 3}">Player 3: 40 LP</span>
+    <span class="player-life" [ngClass]="{'current-player': currentPlayer === 4}">Player 4: 40 LP</span>
+  </div>
+</header>
+
+<!-- Game Footer -->
+<footer class="game-footer">
+  <div class="phase-info">
+    <span class="phase" [ngClass]="{'current-phase': currentPhase === 'Draw'}">Draw</span>
+    <span class="phase" [ngClass]="{'current-phase': currentPhase === 'Precombat Main'}">Precombat Main</span>
+    <span class="phase" [ngClass]="{'current-phase': currentPhase === 'Combat'}">Combat</span>
+    <span class="phase" [ngClass]="{'current-phase': currentPhase === 'Postcombat Main'}">Postcombat Main</span>
+    <span class="phase" [ngClass]="{'current-phase': currentPhase === 'End'}">End</span>
+  </div>
+  
+  <div class="turn-info">
+    Turn: {{turnNumber}}
+  </div>
+  
+  <div class="footer-controls">
+    <button>Previous Phase</button>
+    <button>Next Phase</button>
+    <button>End Turn</button>
+  </div>
+</footer>

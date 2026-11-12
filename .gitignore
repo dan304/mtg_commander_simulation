@@ -3,3 +3,4 @@
 /backend/target/classes/application.properties
 /backend/target/maven-status/maven-compiler-plugin/compile/default-compile/createdFiles.lst
 /backend/target/maven-status/maven-compiler-plugin/compile/default-compile/inputFiles.lst
+/frontend/src/main/frontend/node_modules/

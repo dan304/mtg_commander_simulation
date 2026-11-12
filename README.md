@@ -6,6 +6,7 @@ A Java Spring Boot application with Angular frontend for simulating Magic: The G
 
 - `backend/` - Spring Boot backend application
 - `frontend/` - Angular frontend application
+- `webapp/` - New web module containing controllers, security config and main application class
 
 ## Features
 
@@ -24,7 +25,7 @@ A Java Spring Boot application with Angular frontend for simulating Magic: The G
 3. The backend will start on port 8081
 
 ### Frontend (Angular)
-1. Navigate to `frontend` directory
+1. Navigate to `frontend/src/main/frontend` directory
 2. Run: `ng serve --port 4201`
 3. The frontend will start on port 4201
 
@@ -140,6 +141,24 @@ The frontend has been restructured using proper Angular component-based architec
 - `app-root` component serves as the main application container
 - Header, Main Content Grid, Detail View, and Footer components are implemented
 - All UI elements match the original design requirements
+
+## Footer Behavior Rules
+
+For this application, the footer serves only to display the version number in the format "version X.Y" (e.g., "version 0.2").
+The header is responsible for navigation links between different sections of the application.
+
+## Game Page Header/Footer Implementation
+
+### Game Header
+- Displays names and life point counts of four players
+- Highlights the current player in red text
+- Updates dynamically during gameplay
+
+### Game Footer  
+- Shows game phases with the current phase highlighted
+- Displays turn number (e.g., "Turn: 14")
+- Contains navigation buttons for "Previous Phase", "Next Phase", and "End Turn"
+- Positioned at the bottom of the screen during active gameplay
 
 ## Docker Database Setup
 
@@ -266,7 +285,6 @@ INFO  Processing batch 2...
 INFO  ...
 INFO  Import completed. Total processed: 10000, Successful imports: 10000, Errors: 0
 ```
-```
 
 ### Card Type Parsing
 - `type_line` is parsed to extract card types:
@@ -300,3 +318,22 @@ The import system will:
 - Cards are stored as base `Card` objects unless they are creatures (when `isCreature()` returns true)
 - Only creature cards are converted to `CreatureCard` subclass when more detailed information is available
 - This approach saves memory by avoiding unnecessary object hierarchy
+
+## New Game Page Implementation
+
+A new game page has been implemented at `/cmdgame` with a grid layout featuring:
+
+### Page Structure:
+1. **Header** - Contains player information and life points, highlighting the current player
+2. **Main Grid Layout** - Organized in 3 columns:
+   - Left Column: Player information and controls
+   - Center Column: Battlefield view (scrollable card list)
+   - Right Column: Detailed card view and player stats
+3. **Footer** - Contains game phases, turn number, and control buttons
+
+### Implementation Details:
+- Created new Angular component for the game page
+- Added routing configuration for `/cmdgame` path
+- Implemented responsive grid layout using CSS flexbox
+- Added header and footer components to maintain consistent UI elements across pages
+- Integrated with existing application structure and services
