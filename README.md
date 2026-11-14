@@ -16,6 +16,7 @@ A Java Spring Boot application with Angular frontend for simulating Magic: The G
 - Connect to PostgreSQL database for card information
 - Load decks from .txt files
 - API access control for human vs AI player interactions
+- Import statistics tracking
 
 ## Running the Application
 
@@ -71,6 +72,10 @@ A Java Spring Boot application with Angular frontend for simulating Magic: The G
 - GET `/api/access/endpoints` - Get available endpoints for access codes
 - POST `/api/access/generate` - Generate access code for specific endpoint
 - POST `/api/access/validate` - Validate an access code
+
+### Import Statistics
+- GET `/api/import/statistics` - Get latest import statistics
+- GET `/api/database/import-statistics` - Get latest import statistics (alternative endpoint)
 
 ## Security Features
 
@@ -318,6 +323,23 @@ The import system will:
 - Cards are stored as base `Card` objects unless they are creatures (when `isCreature()` returns true)
 - Only creature cards are converted to `CreatureCard` subclass when more detailed information is available
 - This approach saves memory by avoiding unnecessary object hierarchy
+
+## Import Statistics Tracking
+
+The application now tracks import statistics including:
+1. **Import Date**: Timestamp of when the import occurred
+2. **Cards Imported**: Total number of cards processed in this import
+3. **Unique Types Imported**: Number of unique card types found during import
+
+### API Endpoints for Import Statistics:
+- `GET /api/import/statistics` - Get latest import statistics
+- `GET /api/database/import-statistics` - Get latest import statistics (alternative endpoint)
+
+These endpoints return an ImportStats object with the following fields:
+- `importDate`: Date and time of import
+- `cardsImported`: Count of cards imported
+- `uniqueTypesImported`: Count of unique card types
+- `statusMessage`: Status message ("never" if no imports yet)
 
 ## New Game Page Implementation
 

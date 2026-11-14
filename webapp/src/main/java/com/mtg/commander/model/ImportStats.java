@@ -14,6 +14,7 @@ public class ImportStats {
     private int cardsImported;
     private int uniqueTypesImported;
     private String statusMessage; // For cases like 'never' when no import happened
+    private Instant importedAt
     
     // Constructors
     public ImportStats() {}
@@ -22,6 +23,7 @@ public class ImportStats {
         this.importDate = importDate;
         this.cardsImported = cardsImported;
         this.uniqueTypesImported = uniqueTypesImported;
+        this.importedAt = Instant.now();
         this.statusMessage = "Import completed";
     }
     

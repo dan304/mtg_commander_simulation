@@ -3,6 +3,7 @@ package com.mtg.commander.webapp;
 import com.mtg.commander.model.Card;
 import com.mtg.commander.model.DeckManager;
 import com.mtg.commander.repository.CardRepository;
+import com.mtg.commander.repository.ImportStatsRepository;
 import com.mtg.commander.service.GameService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.CommandLineRunner;
@@ -17,8 +18,8 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import java.util.*;
 
 @SpringBootApplication
-@ComponentScan(basePackages = "com.mtg.commander")
-@EnableJpaRepositories(basePackages = "com.mtg.commander")
+@ComponentScan(basePackages = {"com.mtg.commander"})
+@EnableJpaRepositories(basePackages = {"com.mtg.commander"})
 @PropertySource("classpath:application.properties")
 public class CommanderSimulatorApplication extends SpringBootServletInitializer implements CommandLineRunner {
     
@@ -27,6 +28,9 @@ public class CommanderSimulatorApplication extends SpringBootServletInitializer 
     
     @Autowired
     private CardRepository cardRepository;
+    
+    @Autowired
+    private ImportStatsRepository importStatsRepository;
     
     public static void main(String[] args) {
         SpringApplication.run(CommanderSimulatorApplication.class, args);

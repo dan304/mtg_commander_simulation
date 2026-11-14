@@ -20,11 +20,12 @@ public class CardsFromJsonParserFactory {
     
     /**
      * Parses a JSONL file containing card data and converts it to our Card objects
+     * @param int S
      * @param inputFile Path to the input JSONL file
      * @param outputFile Path to the output JSON file
      * @throws IOException if there's an error reading or writing files
      */
-    public void parseAndConvertJsonFile(String inputFile, String outputFile) throws IOException {
+    public static <Set<Card>> parseAndConvertJsonFile(int startAtLine, String inputFile, String outputFile) throws IOException {
         ObjectMapper objectMapper = new ObjectMapper();
         List<Card> convertedCards = new ArrayList<>();
         
@@ -32,10 +33,10 @@ public class CardsFromJsonParserFactory {
             String line;
             int lineNumber = 0;
             
-            while ((line = reader.readLine()) != null && lineNumber < 280) { // Read only first 280 lines as requested
+            while ((line = reader.readLine()) != null && lineNumber < startAtLine + BATCH_SIZE) { // Read only first 1000 lines as requested
                 lineNumber++;
-                
-                if (line.trim().isEmpty()) continue;
+
+                if (lineNumber < startAtLine && line.trim().isEmpty()) continue;
                 
                 try {
                     JsonNode rootNode = objectMapper.readTree(line);
@@ -56,9 +57,11 @@ public class CardsFromJsonParserFactory {
         for (String type : discoveredCreatureTypes) {
             System.out.println("- " + type);
         }
-        
-        // Write the converted cards to output file
+
+        // Write the converted cards to output file, only for testing / confirmation purposes
         writeConvertedCardsToFile(convertedCards, outputFile);
+
+        return convertedCards.stream().collect(Collectors.toSet());
     }
     
     /**

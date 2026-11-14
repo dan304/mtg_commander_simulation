@@ -26,6 +26,12 @@ public class DatabaseOverviewController {
         return ResponseEntity.ok(data);
     }
     
+    @GetMapping("/import-statistics")
+    public ResponseEntity<ImportStats> getImportStatistics() {
+        ImportStats stats = databaseStatisticsService.getLastImportStats();
+        return ResponseEntity.ok(stats);
+    }
+    
     // Data transfer object for the response
     public static class DatabaseOverviewData {
         private long cardCount;

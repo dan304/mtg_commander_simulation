@@ -20,7 +20,7 @@ const routes: Routes = [
 @NgModule({
   declarations: [
     AppComponent,
-    HeaderFooterC omponent
+    HeaderFooterComponent
   ],
   imports: [
     BrowserModule,

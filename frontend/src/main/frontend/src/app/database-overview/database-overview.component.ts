@@ -12,7 +12,6 @@ export class DatabaseOverviewComponent implements OnInit {
   lastImportDate = 'never';
   cardsImported = 0;
   uniqueTypesImported = 0;
-  version = '0.2';
 
   constructor() { }
 
