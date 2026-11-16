@@ -1,0 +1,44 @@
+:host {
+  display: block;
+}
+
+.preview-layout {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(240px, 1fr);
+  align-items: center;
+  gap: 1rem;
+  min-height: calc(100vh - 200px);
+  padding: 1rem;
+}
+
+.card-area-panel {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 100%;
+}
+
+.card-area-panel app-card-area {
+  width: 100%;
+}
+
+.detail-view {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-height: calc(100vh - 220px);
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+@media (max-width: 760px) {
+  .preview-layout {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .detail-view {
+    max-height: none;
+  }
+}

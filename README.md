@@ -17,6 +17,7 @@ A Java Spring Boot application with Angular frontend for simulating Magic: The G
 - Load decks from .txt files
 - API access control for human vs AI player interactions
 - Import statistics tracking
+- Full card import functionality
 
 ## Running the Application
 
@@ -76,6 +77,7 @@ A Java Spring Boot application with Angular frontend for simulating Magic: The G
 ### Import Statistics
 - GET `/api/import/statistics` - Get latest import statistics
 - GET `/api/database/import-statistics` - Get latest import statistics (alternative endpoint)
+- POST `/api/import/cards?lines=10000&testOnly=false` - Start card import process
 
 ## Security Features
 
@@ -241,9 +243,9 @@ The application will process a JSONL file containing Magic: The Gathering card d
 The card import system includes:
 
 1. **Parallel Processing**: 
-   - Uses 4 parallel threads processing 250 lines each
-   - Combines results into batches of 1000 cards for database saving
-   - Reduces overall import time through parallelization
+   - Uses batch processing of 1000 lines at a time
+   - Processes large JSONL files efficiently without memory issues
+   - Saves batches to database in chunks
 
 2. **Error Handling**:
    - Graceful handling of malformed JSON lines
@@ -282,13 +284,11 @@ To test the import functionality:
 ### Example Test Output
 ```
 INFO  Starting card import from G:\default-cards-20261109100640.jsonl
-INFO  Processing batch 1...
-INFO  Saving 1000 cards to database
-INFO  Successfully saved 1000 cards
-INFO  Processed 1000 lines, imported 1000 cards so far
-INFO  Processing batch 2...
+INFO  Processing batch 1 with 1000 lines
+INFO  Saved batch 1 with 1000 cards
+INFO  Processing batch 2 with 1000 lines
 INFO  ...
-INFO  Import completed. Total processed: 10000, Successful imports: 10000, Errors: 0
+INFO  Import completed successfully. Total cards: 10000, Unique types: 14
 ```
 
 ### Card Type Parsing
@@ -330,6 +330,7 @@ The application now tracks import statistics including:
 1. **Import Date**: Timestamp of when the import occurred
 2. **Cards Imported**: Total number of cards processed in this import
 3. **Unique Types Imported**: Number of unique card types found during import
+4. **Status Message**: Status information about the import (success, error, etc.)
 
 ### API Endpoints for Import Statistics:
 - `GET /api/import/statistics` - Get latest import statistics
@@ -339,7 +340,20 @@ These endpoints return an ImportStats object with the following fields:
 - `importDate`: Date and time of import
 - `cardsImported`: Count of cards imported
 - `uniqueTypesImported`: Count of unique card types
-- `statusMessage`: Status message ("never" if no imports yet)
+- `statusMessage`: Status message ("never" if no imports yet, or error messages)
+
+## Import Button in Database Overview
+
+The database overview page now includes buttons to trigger card import:
+
+1. **Start Test Import (1000 lines)** - Run a test import with 1000 lines for quick testing
+2. **Start Full Import (10000 lines)** - Run a full import with 10,000 lines
+
+The import process will:
+- Read from `G:/project-mtg-commander-simulator/import cards/default-cards-20261109100640.jsonl`
+- Parse cards in batches of 1000 lines
+- Save to the database
+- Track and save statistics automatically
 
 ## New Game Page Implementation
 

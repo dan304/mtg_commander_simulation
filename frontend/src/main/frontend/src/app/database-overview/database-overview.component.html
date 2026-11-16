@@ -40,7 +40,17 @@
     </table>
   </div>
 
+  <div class="import-controls">
+    <h3>Import Controls</h3>
+    <button (click)="startTestImport()" [disabled]="importInProgress" class="import-btn">
+      {{importInProgress ? 'Importing...' : 'Start Test Import (1000 lines)'}}
+    </button>
+    <button (click)="startImport()" [disabled]="importInProgress" class="import-btn">
+      {{importInProgress ? 'Importing...' : 'Start Full Import (10000 lines)'}}
+    </button>
+  </div>
+
   <div class="actions">
-    <button class="refresh-btn">Refresh Statistics</button>
+    <button (click)="loadDatabaseStats()" class="refresh-btn">Refresh Statistics</button>
   </div>
 </main>

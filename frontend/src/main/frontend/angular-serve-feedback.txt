@@ -1,0 +1,33 @@
+- Generating browser application bundles (phase: setup)...
+✔ Browser application bundle generation complete.
+
+Initial Chunk Files   | Names         |  Raw Size
+vendor.js             | vendor        |   2.28 MB |
+polyfills.js          | polyfills     | 252.55 kB |
+styles.css, styles.js | styles        | 150.37 kB |
+main.js               | main          |  92.66 kB |
+runtime.js            | runtime       |   6.51 kB |
+
+| Initial Total |   2.77 MB
+
+Build at: 2026-11-16T12:41:57.920Z - Hash: e37bde53e6eda846 - Time: 941ms
+
+Warning: G:/project-mtg-commander-simulator/frontend/src/main/frontend/src/polyfills.ts is part of the TypeScript compilation but it's unused.
+Add only entry points to the 'files' or 'include' properties in your tsconfig.
+
+
+
+** Angular Live Development Server is listening on localhost:4201, open your browser on http://localhost:4201/ **
+
+
+√ Compiled successfully.
+✔ Browser application bundle generation complete.
+
+Initial Chunk Files | Names   | Raw Size
+runtime.js          | runtime |  6.51 kB |
+
+4 unchanged chunks
+
+Build at: 2026-11-16T12:41:58.027Z - Hash: ff2cffa49074d772 - Time: 61ms
+
+√ Compiled successfully.

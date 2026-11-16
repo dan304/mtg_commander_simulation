@@ -1,7 +1,7 @@
 import { NgModule } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { DatabaseOverviewComponent } from './database-overview.component';
-import { HeaderFooterComponent } from "../shared/header-footer/header-footer.component";
+import { HeaderFooterModule } from '../shared/header-footer/header-footer.module';
 
 @NgModule({
   declarations: [
@@ -9,7 +9,7 @@ import { HeaderFooterComponent } from "../shared/header-footer/header-footer.com
   ],
   imports: [
     CommonModule,
-    HeaderFooterComponent
+    HeaderFooterModule
   ],
   exports: [
     DatabaseOverviewComponent

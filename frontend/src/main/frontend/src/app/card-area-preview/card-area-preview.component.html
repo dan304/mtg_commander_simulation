@@ -1,0 +1,20 @@
+<app-header-footer></app-header-footer>
+
+<main class="preview-layout">
+  <section class="card-area-panel" aria-label="Card area demonstration">
+    <app-card-area
+      areaTitle="Demonstration"
+      playerName="Demonstration"
+      [expanded]="true"
+      [cards]="cards"
+      (cardSelected)="selectCard($event)">
+    </app-card-area>
+  </section>
+
+  <aside class="detail-view" aria-label="Selected card details">
+    <app-card-detail-viewer
+      [card]="selectedCard"
+      [playerName]="selectedPlayerName">
+    </app-card-detail-viewer>
+  </aside>
+</main>

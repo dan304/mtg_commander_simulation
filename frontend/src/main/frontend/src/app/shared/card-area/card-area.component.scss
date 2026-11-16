@@ -1,0 +1,108 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.card-area {
+  min-width: 0;
+  margin-bottom: 6px;
+}
+
+.area-toggle {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 8px;
+  border: 1px solid #bdc3c7;
+  border-radius: 4px;
+  background: #ecf0f1;
+  color: #2c3e50;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.area-toggle:hover {
+  background: #dfe6e9;
+}
+
+.area-content {
+  min-width: 0;
+  padding-top: 6px;
+}
+
+.card-search {
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 5px 7px;
+  border: 1px solid #bdc3c7;
+  border-radius: 4px;
+}
+
+.card-strip {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 6px;
+}
+
+.card-box {
+  box-sizing: border-box;
+  display: flex;
+  flex: 0 0 140px;
+  flex-direction: column;
+  gap: 8px;
+  width: 140px;
+  height: 210px;
+  overflow: hidden;
+  padding: 8px;
+  border: 1px solid #34495e;
+  border-radius: 6px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.card-box:hover,
+.card-box:focus-visible {
+  border-color: #3498db;
+  box-shadow: 0 0 0 2px rgba(52, 152, 219, 0.25);
+  outline: none;
+}
+
+.card-name {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 4px;
+  border: 1px solid #dfe6e9;
+  border-radius: 3px;
+  background: #f8f9fa;
+  color: #2c3e50;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+
+.mana-cost,
+.creature-stats {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mana-cost {
+  color: #34495e;
+}
+
+.creature-stats {
+  margin-top: auto;
+  font-weight: 600;
+}
+
+.empty-message {
+  margin: 4px 0;
+  color: #7f8c8d;
+  font-size: 0.85rem;
+}

@@ -1,0 +1,52 @@
+<div class="card-detail" *ngIf="card as selectedCard; else noCardSelected">
+  <div class="detail-card-name">{{selectedCard.getName()}}</div>
+  <div class="card-cost-line">
+    <span class="detail-mana-cost">{{selectedCard.getManaCost()}}</span>
+    <span class="owner-name" *ngIf="playerName">{{playerName}}</span>
+  </div>
+  <div class="card-text">{{selectedCard.getText()}}</div>
+  <a
+    [href]="getScryfallUrl(selectedCard)"
+    target="_blank"
+    rel="noopener noreferrer"
+    class="scryfall-link">
+    Search on Scryfall
+  </a>
+
+  <div class="creature-stats" *ngIf="isCreature(selectedCard)">
+    <div class="creature-stat">
+      <div class="stat-value">{{selectedCard.getPower()}}</div>
+      <div class="stat-label">Power</div>
+    </div>
+    <div class="creature-stat">
+      <div class="stat-value">{{selectedCard.getToughness()}}</div>
+      <div class="stat-label">Toughness</div>
+    </div>
+  </div>
+
+  <div class="attached-cards">
+    <div class="section-title">Attached Equipment:</div>
+    <select>
+      <option>No attached cards</option>
+      <option>Lightning Greaves</option>
+      <option>Sword of Feast and Famine</option>
+    </select>
+  </div>
+
+  <div class="actions-section">
+    <div class="actions-title">Actions:</div>
+    <div class="action-buttons">
+      <button class="action-button">Destroy</button>
+      <button class="action-button">Bounce to Hand</button>
+      <button class="action-button">Exile</button>
+      <button class="action-button">Move Control To</button>
+      <button class="action-button">Create Token</button>
+    </div>
+  </div>
+</div>
+
+<ng-template #noCardSelected>
+  <div class="card-detail empty-detail">
+    Select a card to view its details.
+  </div>
+</ng-template>

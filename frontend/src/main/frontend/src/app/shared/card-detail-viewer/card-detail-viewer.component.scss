@@ -1,0 +1,136 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.card-detail,
+.card-detail * {
+  box-sizing: border-box;
+}
+
+.card-detail {
+  min-width: 0;
+  padding: 15px;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  background: white;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+}
+
+.detail-card-name {
+  margin-bottom: 10px;
+  color: #2c3e50;
+  font-size: 1.2rem;
+  font-weight: bold;
+}
+
+.card-cost-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.detail-mana-cost,
+.owner-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detail-mana-cost {
+  color: #7f8c8d;
+  font-size: 1.1rem;
+}
+
+.owner-name {
+  color: #2c3e50;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: right;
+}
+
+.card-text {
+  min-height: 100px;
+  padding: 10px;
+  border: 1px solid #eee;
+  border-radius: 4px;
+  background: #f8f9fa;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.scryfall-link {
+  display: block;
+  margin-top: 10px;
+  color: #3498db;
+  font-weight: bold;
+  text-align: center;
+  text-decoration: none;
+}
+
+.scryfall-link:hover {
+  text-decoration: underline;
+}
+
+.creature-stats {
+  display: flex;
+  gap: 15px;
+  margin-top: 10px;
+}
+
+.stat-value {
+  font-size: 1.2rem;
+  font-weight: bold;
+}
+
+.stat-label {
+  color: #7f8c8d;
+  font-size: 0.8rem;
+}
+
+.attached-cards,
+.actions-section {
+  margin-top: 15px;
+}
+
+.attached-cards select {
+  width: 100%;
+  padding: 5px;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+}
+
+.section-title,
+.actions-title {
+  margin-bottom: 8px;
+  color: #2c3e50;
+  font-weight: bold;
+}
+
+.action-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 10px;
+}
+
+.action-button {
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 4px;
+  background: #95a5a6;
+  color: white;
+  cursor: pointer;
+  font-size: 0.8rem;
+}
+
+.action-button:hover {
+  background: #7f8c8d;
+}
+
+.empty-detail {
+  color: #7f8c8d;
+}

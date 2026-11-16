@@ -1,0 +1,49 @@
+<section class="card-area">
+  <button
+    type="button"
+    class="area-toggle"
+    [attr.aria-expanded]="expanded"
+    (click)="expanded = !expanded">
+    <span>{{areaTitle}} ({{cards.length}})</span>
+    <span aria-hidden="true">{{expanded ? '-' : '+'}}</span>
+  </button>
+
+  <div class="area-content" *ngIf="expanded">
+    <input
+      class="card-search"
+      type="search"
+      [attr.aria-label]="'Search ' + areaTitle + ' cards by name'"
+      placeholder="Search cards by name"
+      (input)="updateSearch($event)">
+
+    <div class="card-strip">
+      <div
+        class="card-box"
+        *ngFor="let card of filteredCards"
+        [attr.aria-label]="playerName ? card.getName() + ' owned by ' + playerName : card.getName()"
+        role="button"
+        tabindex="0"
+        (click)="selectCard(card)"
+        (keydown.enter)="selectCard(card)"
+        (keydown.space)="selectCard(card); $event.preventDefault()">
+        <input
+          class="card-name"
+          type="text"
+          [value]="card.getName()"
+          [title]="card.getName()"
+          [attr.aria-label]="'Card name: ' + card.getName()"
+          readonly>
+        <span class="mana-cost" [title]="card.getManaCost()">
+          {{card.getManaCost()}}
+        </span>
+        <span class="creature-stats" *ngIf="isCreature(card)">
+          P/T: {{card.getPower()}} / {{card.getToughness()}}
+        </span>
+      </div>
+
+      <p class="empty-message" *ngIf="filteredCards.length === 0">
+        No cards found.
+      </p>
+    </div>
+  </div>
+</section>

@@ -1,130 +1,58 @@
 <!-- Main Grid Layout -->
 <div class="main-container">
-  <app-game-header-footer 
-    [currentPlayer]="currentPlayer"
+  <app-game-footer
     [currentPhase]="currentPhase" 
     [turnNumber]="turnNumber">
-  </app-game-header-footer>
+  </app-game-footer>
 
   <main class="main-content">
     <!-- Player Grid -->
     <div class="player-grid">
-      <!-- Player 1 -->
-      <div class="player-area current-player">
+      <div
+        *ngFor="let player of players"
+        class="player-area"
+        [class.current-player]="player.playerId === currentPlayer">
         <div class="player-header">
-          <span class="player-name">Player 1</span>
+          <input type="text" [(ngModel)]="player.name" placeholder="Enter player name" />
+          <span class="lifepoint-counter">{{player.lifePoints}}</span>
           <span class="player-stats">
-            <span class="player-stat">Hand: 7</span>
-            <span class="player-stat">Lands: 5</span>
-            <span class="player-stat">Deck: 92</span>
+            <span class="player-stat">Hand: {{player.hand.length}}</span>
+            <span class="player-stat">Lands: {{player.lands.length}}</span>
+            <span class="player-stat">Deck: {{player.deck.length}}</span>
           </span>
         </div>
         <div class="player-info">
-          <div class="player-section">
-            <div class="section-title">Battlefield:</div>
-            <div class="player-cards">
-              <div class="card-item">Lightning Bolt</div>
-              <div class="card-item">Counterspell</div>
-              <div class="card-item">Serra Angel</div>
-            </div>
-          </div>
-          <div class="player-section">
-            <div class="section-title">Graveyard:</div>
-            <div class="player-cards">
-              <div class="card-item">Doom Blade</div>
-              <div class="card-item">Pacifism</div>
-            </div>
-          </div>
-        </div>
-        <div class="player-controls">
-          <button>Interaction Menu</button>
-        </div>
-      </div>
-
-      <!-- Player 2 -->
-      <div class="player-area">
-        <div class="player-header">
-          <span class="player-name">Player 2</span>
-          <span class="player-stats">
-            <span class="player-stat">Hand: 6</span>
-            <span class="player-stat">Lands: 4</span>
-            <span class="player-stat">Deck: 93</span>
-          </span>
-        </div>
-        <div class="player-info">
-          <div class="player-section">
-            <div class="section-title">Battlefield:</div>
-            <div class="player-cards">
-              <div class="card-item">Lightning Bolt</div>
-            </div>
-          </div>
-          <div class="player-section">
-            <div class="section-title">Graveyard:</div>
-            <div class="player-cards">
-              <div class="card-item">Serra Angel</div>
-            </div>
-          </div>
-        </div>
-        <div class="player-controls">
-          <button>Interaction Menu</button>
-        </div>
-      </div>
-
-      <!-- Player 3 -->
-      <div class="player-area">
-        <div class="player-header">
-          <span class="player-name">Player 3</span>
-          <span class="player-stats">
-            <span class="player-stat">Hand: 5</span>
-            <span class="player-stat">Lands: 6</span>
-            <span class="player-stat">Deck: 94</span>
-          </span>
-        </div>
-        <div class="player-info">
-          <div class="player-section">
-            <div class="section-title">Battlefield:</div>
-            <div class="player-cards">
-              <div class="card-item">Counterspell</div>
-              <div class="card-item">Serra Angel</div>
-            </div>
-          </div>
-          <div class="player-section">
-            <div class="section-title">Graveyard:</div>
-            <div class="player-cards">
-              <div class="card-item">Lightning Bolt</div>
-            </div>
-          </div>
-        </div>
-        <div class="player-controls">
-          <button>Interaction Menu</button>
-        </div>
-      </div>
-
-      <!-- Player 4 -->
-      <div class="player-area">
-        <div class="player-header">
-          <span class="player-name">Player 4</span>
-          <span class="player-stats">
-            <span class="player-stat">Hand: 7</span>
-            <span class="player-stat">Lands: 5</span>
-            <span class="player-stat">Deck: 92</span>
-          </span>
-        </div>
-        <div class="player-info">
-          <div class="player-section">
-            <div class="section-title">Battlefield:</div>
-            <div class="player-cards">
-              <div class="card-item">Serra Angel</div>
-              <div class="card-item">Lightning Bolt</div>
-              <div class="card-item">Counterspell</div>
-            </div>
-          </div>
-          <div class="player-section">
-            <div class="section-title">Graveyard:</div>
-            <div class="player-cards">
-              <div class="card-item">Pacifism</div>
-            </div>
-          </div>
+          <app-card-area
+            areaTitle="Hand"
+            [playerName]="player.name"
+            [cards]="player.hand"
+            (cardSelected)="selectCard($event, player.name)">
+          </app-card-area>
+          <app-card-area
+            areaTitle="Battlefield"
+            [playerName]="player.name"
+            [cards]="player.battlefield"
+            [expanded]="true"
+            (cardSelected)="selectCard($event, player.name)">
+          </app-card-area>
+          <app-card-area
+            areaTitle="Graveyard"
+            [playerName]="player.name"
+            [cards]="player.graveyard"
+            (cardSelected)="selectCard($event, player.name)">
+          </app-card-area>
+          <app-card-area
+            areaTitle="In Exile"
+            [playerName]="player.name"
+            [cards]="player.exiled"
+            (cardSelected)="selectCard($event, player.name)">
+          </app-card-area>
+          <app-card-area
+            areaTitle="Lands"
+            [playerName]="player.name"
+            [cards]="player.lands"
+            (cardSelected)="selectCard($event, player.name)">
+          </app-card-area>
         </div>
         <div class="player-controls">
           <button>Interaction Menu</button>
@@ -134,59 +62,19 @@
 
     <!-- Detail View -->
     <div class="detail-view">
-      <div class="card-detail">
-        <div class="card-name">Lightning Bolt</div>
-        <div class="mana-cost">{R}</div>
-        <div class="card-text">
-          Deal 3 damage to any target.
-        </div>
-        <a href="https://scryfall.com/search?as=grid&order=name&q=Lightning+Bolt+%28game%3Apaper%29+prefer%3Abest"
-           target="_blank" class="scryfall-link">Search on Scryfall</a>
+      <app-card-detail-viewer
+        [card]="selectedCard"
+        [playerName]="selectedPlayerName">
+      </app-card-detail-viewer>
 
-        <!-- Creature Stats -->
-        <div class="creature-stats">
-          <div class="creature-stat">
-            <div class="stat-value">3</div>
-            <div class="stat-label">Power</div>
-          </div>
-          <div class="creature-stat">
-            <div class="stat-value">1</div>
-            <div class="stat-label">Toughness</div>
-          </div>
-        </div>
+      <div class="commentary-section">
+        <div class="commentary-title">Planned Play &amp; Commentary:</div>
+        <textarea class="commentary-area" placeholder="Enter your planned moves and commentary here..."></textarea>
 
-        <!-- Attached Cards -->
-        <div class="attached-cards">
-          <div class="section-title">Attached Equipment:</div>
-          <select>
-            <option>No attached cards</option>
-            <option>Lightning Greaves</option>
-            <option>Sword of Feast and Famine</option>
-          </select>
-        </div>
+        <div class="commentary-title">Player Feedback:</div>
+        <textarea class="feedback-area" placeholder="Provide feedback to AI players..."></textarea>
 
-        <!-- Actions -->
-        <div class="actions-section">
-          <div class="actions-title">Actions:</div>
-          <div class="action-buttons">
-            <button class="action-button">Destroy</button>
-            <button class="action-button">Bounce to Hand</button>
-            <button class="action-button">Exile</button>
-            <button class="action-button">Move Control To</button>
-            <button class="action-button">Create Token</button>
-          </div>
-        </div>
-
-        <!-- Commentary -->
-        <div class="commentary-section">
-          <div class="commentary-title">Planned Play & Commentary:</div>
-          <textarea class="commentary-area" placeholder="Enter your planned moves and commentary here..."></textarea>
-
-          <div class="commentary-title">Player Feedback:</div>
-          <textarea class="feedback-area" placeholder="Provide feedback to AI players..."></textarea>
-
-          <button class="post-button">Post</button>
-        </div>
+        <button class="post-button">Post</button>
       </div>
     </div>
   </main>

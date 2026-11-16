@@ -10,6 +10,10 @@ import com.mtg.commander.model.CardType;
 
 import java.io.*;
 import java.util.*;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 public class CardsFromJsonParserFactory {
     
@@ -20,12 +24,11 @@ public class CardsFromJsonParserFactory {
     
     /**
      * Parses a JSONL file containing card data and converts it to our Card objects
-     * @param int S
      * @param inputFile Path to the input JSONL file
      * @param outputFile Path to the output JSON file
      * @throws IOException if there's an error reading or writing files
      */
-    public static <Set<Card>> parseAndConvertJsonFile(int startAtLine, String inputFile, String outputFile) throws IOException {
+    public static Set<Card> parseAndConvertJsonFile(String inputFile, String outputFile) throws IOException {
         ObjectMapper objectMapper = new ObjectMapper();
         List<Card> convertedCards = new ArrayList<>();
         
@@ -33,10 +36,10 @@ public class CardsFromJsonParserFactory {
             String line;
             int lineNumber = 0;
             
-            while ((line = reader.readLine()) != null && lineNumber < startAtLine + BATCH_SIZE) { // Read only first 1000 lines as requested
+            while ((line = reader.readLine()) != null) {
                 lineNumber++;
-
-                if (lineNumber < startAtLine && line.trim().isEmpty()) continue;
+                
+                if (line.trim().isEmpty()) continue;
                 
                 try {
                     JsonNode rootNode = objectMapper.readTree(line);
@@ -61,7 +64,52 @@ public class CardsFromJsonParserFactory {
         // Write the converted cards to output file, only for testing / confirmation purposes
         writeConvertedCardsToFile(convertedCards, outputFile);
 
-        return convertedCards.stream().collect(Collectors.toSet());
+        return new HashSet<>(convertedCards);
+    }
+    
+    /**
+     * Parses a specific batch of lines from JSONL file and converts them to Card objects
+     * @param inputFile Path to the input JSONL file
+     * @param startLine Starting line number (0-based)
+     * @param batchSize Number of lines to process
+     * @throws IOException if there's an error reading the file
+     */
+    public static Set<Card> parseBatchFromFile(String inputFile, int startLine, int batchSize) throws IOException {
+        ObjectMapper objectMapper = new ObjectMapper();
+        List<Card> convertedCards = new ArrayList<>();
+        
+        try (BufferedReader reader = new BufferedReader(new FileReader(inputFile))) {
+            String line;
+            int lineNumber = 0;
+            
+            // Skip to startLine
+            while (lineNumber < startLine && (line = reader.readLine()) != null) {
+                lineNumber++;
+            }
+            
+            // Process batchSize lines or until end of file
+            int linesProcessed = 0;
+            while (linesProcessed < batchSize && (line = reader.readLine()) != null) {
+                lineNumber++;
+                linesProcessed++;
+                
+                if (line.trim().isEmpty()) continue;
+                
+                try {
+                    JsonNode rootNode = objectMapper.readTree(line);
+                    
+                    // Extract card data from JSON
+                    Card card = convertJsonToCard(rootNode);
+                    if (card != null) {
+                        convertedCards.add(card);
+                    }
+                } catch (Exception e) {
+                    System.err.println("Error parsing line " + lineNumber + ": " + e.getMessage());
+                }
+            }
+        }
+        
+        return new HashSet<>(convertedCards);
     }
     
     /**
@@ -69,7 +117,7 @@ public class CardsFromJsonParserFactory {
      * @param node The JSON node representing a card
      * @return A Card object or null if conversion fails
      */
-    private Card convertJsonToCard(JsonNode node) {
+    private static Card convertJsonToCard(JsonNode node) {
         try {
             // Extract basic fields
             String name = node.has("name") ? node.get("name").asText() : "Unknown";
@@ -102,7 +150,7 @@ public class CardsFromJsonParserFactory {
      * @param card The card to update
      * @param typeLine The type line from JSON
      */
-    private void parseTypeLine(Card card, String typeLine) {
+    private static void parseTypeLine(Card card, String typeLine) {
         Set<CardType> types = new HashSet<>();
         
         // Parse card types (CREATURE, INSTANT, SORCERY, etc.)
@@ -111,19 +159,16 @@ public class CardsFromJsonParserFactory {
             
             // Extract creature subtypes from the type line
             String[] parts = typeLine.split("\\s+");
-
+            
             for (String part : parts) {
-                if (part.equals("Creature")) {
-                    if (!part.equals("Creature") &&
-                        !part.equals("Legendary") && !part.equals("Artifact") &&
-                        !part.equals("Enchantment") && !part.equals("Instant") &&
-                        !part.equals("Sorcery") && !part.equals("Land") &&
-                        !part.equals("Planeswalker")) {
-                        // Add to discovered creature types
-                        discoveredCreatureTypes.add(part);
-                    }
+                if (!part.equals("Creature") &&
+                    !part.equals("Legendary") && !part.equals("Artifact") &&
+                    !part.equals("Enchantment") && !part.equals("Instant") &&
+                    !part.equals("Sorcery") && !part.equals("Land") &&
+                    !part.equals("Planeswalker")) {
+                    // Add to discovered creature types
+                    discoveredCreatureTypes.add(part);
                 }
-
             }
         }
         if (typeLine.contains("Instant")) {
@@ -156,7 +201,7 @@ public class CardsFromJsonParserFactory {
      * @param card The card to update
      * @param manaCost The mana cost string from JSON
      */
-    private void parseManaCost(Card card, String manaCost) {
+    private static void parseManaCost(Card card, String manaCost) {
         // Create a new ManaCost object
         ManaCost mana = new ManaCost();
         
@@ -272,7 +317,7 @@ public class CardsFromJsonParserFactory {
      * @param outputFile Path to output file
      * @throws IOException if there's an error writing to file
      */
-    private void writeConvertedCardsToFile(List<Card> cards, String outputFile) throws IOException {
+    private static void writeConvertedCardsToFile(List<Card> cards, String outputFile) throws IOException {
         ObjectMapper objectMapper = new ObjectMapper();
         
         // Create a wrapper object for the list of cards
@@ -285,11 +330,19 @@ public class CardsFromJsonParserFactory {
     }
     
     /**
+     * Gets the number of unique creature types discovered during parsing
+     * @return Number of unique creature types
+     */
+    public static int getUniqueTypesImported() {
+        return discoveredCreatureTypes.size();
+    }
+    
+    /**
      * Converts a Card to CreatureCard if it's a creature
      * @param card The base card to convert
      * @return A CreatureCard if the original card is a creature, otherwise the original card
      */
-    public Card convertToCreatureCard(Card card) {
+    public static Card convertToCreatureCard(Card card) {
         if (card.isCreature()) {
             // Convert to CreatureCard - this would require more detailed information
             // that we don't have at this stage of parsing

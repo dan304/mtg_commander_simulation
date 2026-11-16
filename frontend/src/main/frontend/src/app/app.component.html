@@ -1,27 +1,8 @@
-<app-header-footer></app-header-footer>
+<nav class="app-navigation">
+  <a routerLink="/">Home</a>
+  <a routerLink="/cmdgame">Game</a>
+  <a routerLink="/database-overview">Database Overview</a>
+  <a routerLink="/cardAreaPreview">Card Area Preview</a>
+</nav>
 
-<!-- Main Content -->
-<main class="main-content">
-  <h2>Welcome to Commander Simulator</h2>
-  <p>This application simulates Magic: The Gathering Commander games with 4 players.</p>
-  
-  <div class="features">
-    <h3>Features:</h3>
-    <ul>
-      <li>Track 4 players' life points, hands, graveyards, and battlefields</li>
-      <li>Manage lands and mana resources</li>
-      <li>Display battlefield cards in a scrollable list with search functionality</li>
-      <li>API access control for human vs AI player interactions</li>
-    </ul>
-  </div>
-  
-  <p>Click on "Game" in the navigation to access the main game interface.</p>
-  
-  <h3>Useful Links:</h3>
-  <ul>
-    <li><a routerLink="/cmdgame">Play Game</a></li>
-    <li><a href="https://scryfall.com/" target="_blank">Scryfall - Magic Card Database</a></li>
-    <li><a href="https://moxfield.com/" target="_blank">Moxfield - Deck Building Tool</a></li>
-    <li><a routerLink="/database-overview">Database Overview</a></li>
-  </ul>
-</main>
+<router-outlet></router-outlet>

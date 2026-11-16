@@ -1,40 +1,19 @@
 nohup: ignoring input
 [INFO] Scanning for projects...
-[INFO] 
-[INFO] ---------------< com.mtg.commander:commander-simulator >----------------
-[INFO] Building Commander Simulator 0.0.1-SNAPSHOT
-[INFO]   from pom.xml
-[INFO] --------------------------------[ jar ]---------------------------------
-[INFO] 
-[INFO] >>> spring-boot:3.1.0:run (default-cli) > test-compile @ commander-simulator >>>
-[INFO] 
-[INFO] --- resources:3.3.1:resources (default-resources) @ commander-simulator ---
-[INFO] Copying 1 resource from src\main\resources to target\classes
-[INFO] Copying 1 resource from src\main\resources to target\classes
-[INFO] 
-[INFO] --- compiler:3.11.0:compile (default-compile) @ commander-simulator ---
-[INFO] Changes detected - recompiling the module! :source
-[INFO] Compiling 27 source files with javac [debug release 17] to target\classes
-[INFO] -------------------------------------------------------------
-[ERROR] COMPILATION ERROR : 
-[INFO] -------------------------------------------------------------
-[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/model/ManaCost.java:[92,33] ';' expected
-[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/model/ManaCost.java:[92,83] not a statement
-[INFO] 2 errors 
-[INFO] -------------------------------------------------------------
+Downloading from central: https://repo.maven.apache.org/maven2/org/apache/maven/plugins/maven-metadata.xml
+Downloading from central: https://repo.maven.apache.org/maven2/org/codehaus/mojo/maven-metadata.xml
+Progress (1): 3.8 kBProgress (2): 3.8 kB | 3.6 kBProgress (2): 3.8 kB | 9.3 kBProgress (2): 9.8 kB | 9.3 kBProgress (2): 10 kB | 9.3 kB Progress (2): 10 kB | 15 kB Progress (2): 10 kB | 19 kBProgress (2): 10 kB | 20 kB                           Downloaded from central: https://repo.maven.apache.org/maven2/org/codehaus/mojo/maven-metadata.xml (20 kB at 85 kB/s)
+Downloaded from central: https://repo.maven.apache.org/maven2/org/apache/maven/plugins/maven-metadata.xml (10 kB at 43 kB/s)
 [INFO] ------------------------------------------------------------------------
 [INFO] BUILD FAILURE
 [INFO] ------------------------------------------------------------------------
-[INFO] Total time:  1.349 s
-[INFO] Finished at: 2026-11-12T14:00:43+01:00
+[INFO] Total time:  0.577 s
+[INFO] Finished at: 2026-11-16T12:01:43+01:00
 [INFO] ------------------------------------------------------------------------
-[ERROR] Failed to execute goal org.apache.maven.plugins:maven-compiler-plugin:3.11.0:compile (default-compile) on project commander-simulator: Compilation failure: Compilation failure: 
-[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/model/ManaCost.java:[92,33] ';' expected
-[ERROR] /G:/project-mtg-commander-simulator/backend/src/main/java/com/mtg/commander/model/ManaCost.java:[92,83] not a statement
-[ERROR] -> [Help 1]
+[ERROR] No plugin found for prefix 'spring-boot' in the current project and in the plugin groups [org.apache.maven.plugins, org.codehaus.mojo] available from the repositories [local (C:\Users\danie\.m2\repository), central (https://repo.maven.apache.org/maven2)] -> [Help 1]
 [ERROR] 
 [ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
 [ERROR] Re-run Maven using the -X switch to enable full debug logging.
 [ERROR] 
 [ERROR] For more information about the errors and possible solutions, please read the following articles:
-[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/NoPluginFoundForPrefixException

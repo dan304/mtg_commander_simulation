@@ -1,33 +1,37 @@
-import { Component } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
+import { Card } from '../../entities/Card';
+import { Phase } from '../../entities/Phase';
+import { Player } from '../../entities/Player';
 
 @Component({
   selector: 'app-game-page',
   templateUrl: './game-page.component.html',
   styleUrls: ['./game-page.component.scss']
 })
-export class GamePageComponent {
+export class GamePageComponent implements OnInit {
   title = 'Commander Game';
-  
-  // Mock data for demonstration
+  selectedCard: Card | null = null;
+  battlefieldCards: Card[] = [];
   currentPlayer = 1;
-  currentPhase = 'Draw';
+  currentPhase: Phase = Phase.DRAW;
   turnNumber = 14;
-  
-  players = [
-    { id: 1, life: 40, handSize: 7 },
-    { id: 2, life: 40, handSize: 7 },
-    { id: 3, life: 40, handSize: 7 },
-    { id: 4, life: 40, handSize: 7 }
-  ];
 
-  battlefieldCards = [
-    { name: 'Lightning Bolt', type: 'Instant', manaCost: '{R}', text: 'Deal 3 damage to any target.', power: 0, toughness: 0 },
-    { name: 'Forest', type: 'Land', manaCost: '', text: 'Tap: Add 1 green mana to your mana pool.', power: 0, toughness: 0 },
-    { name: 'Serra Angel', type: 'Creature', manaCost: '{3}{W}{W}', text: 'Flying, Vigilance', power: 4, toughness: 4 },
-    { name: 'Counterspell', type: 'Instant', manaCost: '{U}{U}', text: 'Counter target spell.', power: 0, toughness: 0 }
-  ];
+  players: Player[] = [];
+  selectedPlayerName = '';
 
-  selectedCard = this.battlefieldCards[0];
+  ngOnInit(): void {
+    this.init();
+  }
+
+  init() {
+    this.initialize4Players();
+    this.battlefieldCards = this.players[0].battlefield;
+  }
+
+  selectCard(card: Card, playerName: string): void {
+    this.selectedCard = card;
+    this.selectedPlayerName = playerName;
+  }
 
   drawCard(playerId: number) {
     console.log(`Drawing card for player ${playerId}`);
@@ -36,4 +40,15 @@ export class GamePageComponent {
   playCard(playerId: number) {
     console.log(`Playing card for player ${playerId}`);
   }
+
+  public initialize4Players():  void {
+    this.players = [];
+    for (let i = 1; i <= 4; i++) {
+        const player = new Player(`Player ${i}`, i);
+        player.initTestData();
+        this.players.push(player);
+    }
+  }
+
+
 }

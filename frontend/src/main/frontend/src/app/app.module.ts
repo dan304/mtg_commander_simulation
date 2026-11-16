@@ -1,31 +1,37 @@
 import { NgModule } from '@angular/core';
 import { BrowserModule } from '@angular/platform-browser';
+import { HttpClientModule } from '@angular/common/http';
 
 import { AppComponent } from './app.component';
+import { HomeComponent } from './home.component';
 import { GamePageComponent } from './game-page/game-page.component';
 import { DatabaseOverviewComponent } from './database-overview/database-overview.component';
-import { HeaderFooterComponent } from './shared/header-footer/header-footer.component';
+import { CardAreaPreviewComponent } from './card-area-preview/card-area-preview.component';
 import { GamePageModule } from './game-page/game-page.module';
 import { DatabaseOverviewModule } from './database-overview/database-overview.module';
+import { CardAreaPreviewModule } from './card-area-preview/card-area-preview.module';
 import { HeaderFooterModule } from './shared/header-footer/header-footer.module';
 import { RouterModule, Routes } from '@angular/router';
 
 const routes: Routes = [
-  { path: '', component: AppComponent },
+  { path: '', component: HomeComponent },
   { path: 'cmdgame', component: GamePageComponent },
   { path: 'database-overview', component: DatabaseOverviewComponent },
+  { path: 'cardAreaPreview', component: CardAreaPreviewComponent },
   { path: '**', redirectTo: '' }
 ];
 
 @NgModule({
   declarations: [
     AppComponent,
-    HeaderFooterComponent
+    HomeComponent
   ],
   imports: [
     BrowserModule,
+    HttpClientModule,
     GamePageModule,
     DatabaseOverviewModule,
+    CardAreaPreviewModule,
     HeaderFooterModule,
     RouterModule.forRoot(routes)
   ],

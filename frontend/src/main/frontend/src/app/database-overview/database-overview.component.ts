@@ -1,4 +1,5 @@
 import { Component, OnInit } from '@angular/core';
+import { ImportService } from '../import.service';
 
 @Component({
   selector: 'app-database-overview',
@@ -12,8 +13,9 @@ export class DatabaseOverviewComponent implements OnInit {
   lastImportDate = 'never';
   cardsImported = 0;
   uniqueTypesImported = 0;
+  importInProgress = false;
 
-  constructor() { }
+  constructor(private importService: ImportService) { }
 
   ngOnInit(): void {
     this.loadDatabaseStats();
@@ -30,5 +32,43 @@ export class DatabaseOverviewComponent implements OnInit {
     this.lastImportDate = '2026-11-12';
     this.cardsImported = 12500;
     this.uniqueTypesImported = 14;
+  }
+
+  startImport(): void {
+    this.importInProgress = true;
+    
+    // Call the import service to start the import process
+    this.importService.importCards(10000, false).subscribe({
+      next: (response) => {
+        console.log('Import started successfully:', response);
+        this.importInProgress = false;
+        // Refresh stats after import
+        this.loadDatabaseStats();
+      },
+      error: (error) => {
+        console.error('Import failed:', error);
+        this.importInProgress = false;
+        alert('Import failed. Check console for details.');
+      }
+    });
+  }
+
+  startTestImport(): void {
+    this.importInProgress = true;
+    
+    // Call the import service to start a test import process
+    this.importService.importCards(1000, true).subscribe({
+      next: (response) => {
+        console.log('Test import started successfully:', response);
+        this.importInProgress = false;
+        // Refresh stats after import
+        this.loadDatabaseStats();
+      },
+      error: (error) => {
+        console.error('Test import failed:', error);
+        this.importInProgress = false;
+        alert('Test import failed. Check console for details.');
+      }
+    });
   }
 }
