@@ -4,3 +4,6 @@
 /backend/target/maven-status/maven-compiler-plugin/compile/default-compile/createdFiles.lst
 /backend/target/maven-status/maven-compiler-plugin/compile/default-compile/inputFiles.lst
 /frontend/src/main/frontend/node_modules/
+/frontend/src/main/frontend/.angular/cache/
+/frontend/src/main/frontend/.angular/
+/webapp/target/classes/

@@ -8,42 +8,84 @@
     <span aria-hidden="true">{{expanded ? '-' : '+'}}</span>
   </button>
 
-  <div class="area-content" *ngIf="expanded">
-    <input
-      class="card-search"
-      type="search"
-      [attr.aria-label]="'Search ' + areaTitle + ' cards by name'"
-      placeholder="Search cards by name"
-      (input)="updateSearch($event)">
-
-    <div class="card-strip">
-      <div
-        class="card-box"
-        *ngFor="let card of filteredCards"
-        [attr.aria-label]="playerName ? card.getName() + ' owned by ' + playerName : card.getName()"
-        role="button"
-        tabindex="0"
-        (click)="selectCard(card)"
-        (keydown.enter)="selectCard(card)"
-        (keydown.space)="selectCard(card); $event.preventDefault()">
-        <input
-          class="card-name"
-          type="text"
-          [value]="card.getName()"
-          [title]="card.getName()"
-          [attr.aria-label]="'Card name: ' + card.getName()"
-          readonly>
-        <span class="mana-cost" [title]="card.getManaCost()">
-          {{card.getManaCost()}}
-        </span>
-        <span class="creature-stats" *ngIf="isCreature(card)">
-          P/T: {{card.getPower()}} / {{card.getToughness()}}
-        </span>
-      </div>
-
-      <p class="empty-message" *ngIf="filteredCards.length === 0">
-        No cards found.
-      </p>
-    </div>
-  </div>
-</section>
+  @if (expanded) {
+    <div class="area-content">
+      <input
+        class="card-search"
+        type="search"
+        [attr.aria-label]="'Search ' + areaTitle + ' cards by name'"
+        placeholder="Search cards by name"
+        (input)="updateSearch($event)">
+        <div class="card-strip">
+          @for (card of filteredCards; track card) {
+            <div
+              class="card-box"
+              [attr.aria-label]="playerName ? card.getName() + ' owned by ' + playerName : card.getName()"
+              role="button"
+              tabindex="0"
+              (click)="selectCard(card)"
+              (keydown.enter)="selectCard(card)"
+              (keydown.space)="selectCard(card); $event.preventDefault()">
+              <input
+                class="card-name"
+                type="text"
+                [value]="card.getName()"
+                [title]="card.getName()"
+                [attr.aria-label]="'Card name: ' + card.getName()"
+                readonly>
+                <span class="mana-cost" [title]="card.getManaCost()">
+                  {{card.getManaCost()}}
+                </span>
+                <div class="card-dropdown" title="counters">
+                  <i class="pi pi-database" aria-hidden="true"></i>
+                  <select
+                    aria-label="Counters"
+                    (click)="$event.stopPropagation()"
+                    (keydown.enter)="$event.stopPropagation()"
+                    (keydown.space)="$event.stopPropagation()">
+                    <option value="" selected disabled>
+                      {{card.counters.length ? 'Counters' : 'No counters'}}
+                    </option>
+                    @for (counter of card.counters; track counter.getName()) {
+                      <option>{{counter.getName()}} ({{counter.getAmount()}})</option>
+                    }
+                  </select>
+                </div>
+                <div class="card-dropdown" title="Attached equipment and auras">
+                  <i class="pi pi-link" aria-hidden="true"></i>
+                  <select
+                    aria-label="Attached equipment and auras"
+                    (click)="$event.stopPropagation()"
+                    (keydown.enter)="$event.stopPropagation()"
+                    (keydown.space)="$event.stopPropagation()">
+                    <option value="" selected disabled>
+                      {{card.attached.length ? 'Attached cards' : 'No attached cards'}}
+                    </option>
+                    @for (attachedCard of card.attached; track attachedCard) {
+                      <option>{{attachedCard.getName()}}</option>
+                    }
+                  </select>
+                </div>
+                <i
+                  class="tapped-status pi pi-arrow-up"
+                  [class.tapped]="card.tapped"
+                  [title]="card.tapped ? 'tapped' : 'untapped'"
+                  [attr.aria-label]="card.tapped ? 'tapped' : 'untapped'"
+                  role="img">
+                </i>
+                @if (isCreature(card)) {
+                  <span class="creature-stats">
+                    P/T: {{card.getPower()}} / {{card.getToughness()}}
+                  </span>
+                }
+              </div>
+            }
+            @if (filteredCards.length === 0) {
+              <p class="empty-message">
+                No cards found.
+              </p>
+            }
+          </div>
+        </div>
+      }
+    </section>

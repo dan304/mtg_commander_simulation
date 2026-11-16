@@ -2,9 +2,10 @@ import { Component, Input } from '@angular/core';
 import { Card } from '../../../entities/Card';
 
 @Component({
-  selector: 'app-card-detail-viewer',
-  templateUrl: './card-detail-viewer.component.html',
-  styleUrls: ['./card-detail-viewer.component.scss']
+    selector: 'app-card-detail-viewer',
+    templateUrl: './card-detail-viewer.component.html',
+    styleUrls: ['./card-detail-viewer.component.scss'],
+    standalone: false
 })
 export class CardDetailViewerComponent {
   @Input() card: Card | null = null;

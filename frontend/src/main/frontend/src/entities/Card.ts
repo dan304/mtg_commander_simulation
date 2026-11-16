@@ -1,3 +1,4 @@
+import { Counter } from './Counter';
 export class Card {
 
     private name: string;
@@ -6,6 +7,12 @@ export class Card {
     private power: number;
     private toughness: number;
     private types : string[];
+    public tapped: boolean = false;
+    public counters : Counter[] = new Array<Counter>();
+    public attached: Card[] = [];
+    public legendary: boolean = false;
+    public planeswalkerLoyalty: number = 0;
+    public isToken: boolean = false;
 
 
     constructor(name: string, text: string, manaCost: string, types: string[], power: number = 0, toughness: number = 0) {
@@ -39,5 +46,19 @@ export class Card {
 
     getToughness(): number {
         return this.toughness;
+    }
+
+    addCounter(counter: Counter): void {
+        if(!this.counters) {
+            this.counters = [];
+        }
+        if(this.counters.map(c => c.getName()).includes(counter.getName())) {
+            const existingCounter = this.counters.find(c => c.getName() === counter.getName());
+            if(existingCounter) {
+                existingCounter.setAmount(existingCounter.getAmount() + counter.getAmount());
+            }
+        } else {
+            this.counters.push(counter);
+        }
     }
  }

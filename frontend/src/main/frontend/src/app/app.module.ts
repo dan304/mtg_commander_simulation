@@ -1,6 +1,8 @@
 import { NgModule } from '@angular/core';
 import { BrowserModule } from '@angular/platform-browser';
-import { HttpClientModule } from '@angular/common/http';
+import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
+import Aura from '@primeuix/themes/aura';
+import { providePrimeNG } from 'primeng/config';
 
 import { AppComponent } from './app.component';
 import { HomeComponent } from './home.component';
@@ -28,14 +30,21 @@ const routes: Routes = [
   ],
   imports: [
     BrowserModule,
-    HttpClientModule,
     GamePageModule,
     DatabaseOverviewModule,
     CardAreaPreviewModule,
     HeaderFooterModule,
     RouterModule.forRoot(routes)
   ],
-  providers: [],
+  providers: [
+    provideHttpClient(withInterceptorsFromDi()),
+    providePrimeNG({
+      theme: {
+        preset: Aura,
+        options: { darkModeSelector: '.dark-mode' }
+      }
+    })
+  ],
   bootstrap: [AppComponent]
 })
 export class AppModule { }

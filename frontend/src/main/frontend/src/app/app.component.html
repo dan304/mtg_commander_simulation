@@ -3,6 +3,15 @@
   <a routerLink="/cmdgame">Game</a>
   <a routerLink="/database-overview">Database Overview</a>
   <a routerLink="/cardAreaPreview">Card Area Preview</a>
+  <button
+    type="button"
+    class="theme-toggle"
+    [attr.aria-label]="isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'"
+    [attr.title]="isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'"
+    [attr.aria-pressed]="isDarkMode"
+    (click)="toggleTheme()">
+    <i [ngClass]="isDarkMode ? 'pi pi-sun' : 'pi pi-moon'" aria-hidden="true"></i>
+  </button>
 </nav>
 
 <router-outlet></router-outlet>

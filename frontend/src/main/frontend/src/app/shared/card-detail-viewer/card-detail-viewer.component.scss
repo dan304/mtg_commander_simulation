@@ -11,15 +11,16 @@
 .card-detail {
   min-width: 0;
   padding: 15px;
-  border: 1px solid #ddd;
+  border: 1px solid var(--theme-border);
   border-radius: 8px;
-  background: white;
+  background: var(--theme-surface);
+  color: var(--theme-text);
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
 }
 
 .detail-card-name {
   margin-bottom: 10px;
-  color: #2c3e50;
+  color: var(--theme-text-strong);
   font-size: 1.2rem;
   font-weight: bold;
 }
@@ -40,12 +41,12 @@
 }
 
 .detail-mana-cost {
-  color: #7f8c8d;
+  color: var(--theme-text-muted);
   font-size: 1.1rem;
 }
 
 .owner-name {
-  color: #2c3e50;
+  color: var(--theme-text-strong);
   font-size: 0.9rem;
   font-weight: 600;
   text-align: right;
@@ -54,18 +55,27 @@
 .card-text {
   min-height: 100px;
   padding: 10px;
-  border: 1px solid #eee;
+  border: 1px solid var(--theme-border);
   border-radius: 4px;
-  background: #f8f9fa;
+  background: var(--theme-surface-muted);
+  color: var(--theme-text);
   font-size: 0.9rem;
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
 
+.tapped-control {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  color: var(--theme-text-strong);
+}
+
 .scryfall-link {
   display: block;
   margin-top: 10px;
-  color: #3498db;
+  color: var(--theme-link);
   font-weight: bold;
   text-align: center;
   text-decoration: none;
@@ -87,7 +97,7 @@
 }
 
 .stat-label {
-  color: #7f8c8d;
+  color: var(--theme-text-muted);
   font-size: 0.8rem;
 }
 
@@ -99,14 +109,16 @@
 .attached-cards select {
   width: 100%;
   padding: 5px;
-  border: 1px solid #ddd;
+  border: 1px solid var(--theme-border);
   border-radius: 4px;
+  background: var(--theme-surface);
+  color: var(--theme-text);
 }
 
 .section-title,
 .actions-title {
   margin-bottom: 8px;
-  color: #2c3e50;
+  color: var(--theme-text-strong);
   font-weight: bold;
 }
 
@@ -132,5 +144,5 @@
 }
 
 .empty-detail {
-  color: #7f8c8d;
+  color: var(--theme-text-muted);
 }

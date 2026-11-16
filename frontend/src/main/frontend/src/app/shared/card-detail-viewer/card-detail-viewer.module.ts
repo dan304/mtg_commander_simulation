@@ -1,5 +1,6 @@
 import { NgModule } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { CardDetailViewerComponent } from './card-detail-viewer.component';
 
 @NgModule({
@@ -7,7 +8,8 @@ import { CardDetailViewerComponent } from './card-detail-viewer.component';
     CardDetailViewerComponent
   ],
   imports: [
-    CommonModule
+    CommonModule,
+    FormsModule
   ],
   exports: [
     CardDetailViewerComponent

@@ -2,9 +2,10 @@ import { Component, OnInit } from '@angular/core';
 import { ImportService } from '../import.service';
 
 @Component({
-  selector: 'app-database-overview',
-  templateUrl: './database-overview.component.html',
-  styleUrls: ['./database-overview.component.scss']
+    selector: 'app-database-overview',
+    templateUrl: './database-overview.component.html',
+    styleUrls: ['./database-overview.component.scss'],
+    standalone: false
 })
 export class DatabaseOverviewComponent implements OnInit {
   cardCount = 0;

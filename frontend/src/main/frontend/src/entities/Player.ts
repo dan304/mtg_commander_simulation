@@ -10,6 +10,7 @@ export class Player {
     public graveyard: Card[];
     public battlefield: Card[];
     public exiled: Card[];
+    public editmode: boolean = false;
 
     constructor(name: string, playerId: number) {
         this.name = name;

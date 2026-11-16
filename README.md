@@ -373,3 +373,9 @@ A new game page has been implemented at `/cmdgame` with a grid layout featuring:
 - Implemented responsive grid layout using CSS flexbox
 - Added header and footer components to maintain consistent UI elements across pages
 - Integrated with existing application structure and services
+
+## AI Assistant Development Guidelines
+
+1. This is a local-use web application. The Angular initial-bundle budget may be increased up to 3 MB as needed.
+2. After Angular frontend changes, verify compilation with `scripts/run-angular-serve.sh` and inspect `frontend/src/main/frontend/angular-serve-feedback.txt`. If compilation fails, make up to two corrective attempts. Once compilation succeeds, report completion.
+3. Do not run browser automation (including Playwright or browser MCP tools) unless the user explicitly requests it. The user will test visual changes in their browser and provide feedback.

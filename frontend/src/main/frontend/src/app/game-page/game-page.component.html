@@ -13,8 +13,30 @@
         class="player-area"
         [class.current-player]="player.playerId === currentPlayer">
         <div class="player-header">
-          <input type="text" [(ngModel)]="player.name" placeholder="Enter player name" />
-          <span class="lifepoint-counter">{{player.lifePoints}}</span>
+          <span *ngIf="!player.editmode" class="player-name">{{ player.name }}</span>
+          <button
+            type="button"
+            (click)="togglePlayerEdit(player)"
+            class="edit-icon"
+            [attr.aria-label]="player.editmode ? 'Save player name' : 'Edit player name'">
+            <i
+              aria-hidden="true"
+              [ngClass]="player.editmode ? 'pi pi-check' : 'pi pi-pencil'">
+            </i>
+          </button>
+          <input class="player-name-input" *ngIf="player.editmode" type="text" [(ngModel)]="player.name" placeholder="Enter player name" />
+          <p-inputnumber
+            styleClass="player-life-points"
+            inputStyleClass="player-life-points-input"
+            [(ngModel)]="player.lifePoints"
+            [min]="0"
+            [max]="999"
+            [step]="1"
+            [showButtons]="true"
+            buttonLayout="stacked"
+            incrementButtonIcon="pi pi-plus"
+            decrementButtonIcon="pi pi-minus">
+          </p-inputnumber>
           <span class="player-stats">
             <span class="player-stat">Hand: {{player.hand.length}}</span>
             <span class="player-stat">Lands: {{player.lands.length}}</span>

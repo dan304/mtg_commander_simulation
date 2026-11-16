@@ -2,9 +2,10 @@ import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { Card } from '../../../entities/Card';
 
 @Component({
-  selector: 'app-card-area',
-  templateUrl: './card-area.component.html',
-  styleUrls: ['./card-area.component.scss']
+    selector: 'app-card-area',
+    templateUrl: './card-area.component.html',
+    styleUrls: ['./card-area.component.scss'],
+    standalone: false
 })
 export class CardAreaComponent {
   @Input() areaTitle = 'Cards';

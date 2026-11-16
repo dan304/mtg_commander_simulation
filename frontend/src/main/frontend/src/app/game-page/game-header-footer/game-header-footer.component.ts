@@ -2,9 +2,10 @@ import { Component, Input } from '@angular/core';
 import { Phase } from '../../../entities/Phase';
 
 @Component({
-  selector: 'app-game-footer',
-  templateUrl: './game-header-footer.component.html',
-  styleUrls: ['./game-header-footer.component.scss']
+    selector: 'app-game-footer',
+    templateUrl: './game-header-footer.component.html',
+    styleUrls: ['./game-header-footer.component.scss'],
+    standalone: false
 })
 export class GameHeaderFooterComponent {
   @Input() currentPhase: Phase = Phase.UPKEEP;

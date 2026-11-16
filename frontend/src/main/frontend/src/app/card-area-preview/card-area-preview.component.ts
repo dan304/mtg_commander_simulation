@@ -2,9 +2,10 @@ import { Component } from '@angular/core';
 import { Card } from '../../entities/Card';
 
 @Component({
-  selector: 'app-card-area-preview',
-  templateUrl: './card-area-preview.component.html',
-  styleUrls: ['./card-area-preview.component.scss']
+    selector: 'app-card-area-preview',
+    templateUrl: './card-area-preview.component.html',
+    styleUrls: ['./card-area-preview.component.scss'],
+    standalone: false
 })
 export class CardAreaPreviewComponent {
   cards: Card[] = [

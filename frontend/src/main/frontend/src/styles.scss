@@ -3,4 +3,64 @@
 body {
   margin: 0;
   font-family: Roboto, "Helvetica Neue", sans-serif;
+  background-color: #f0f7fc;
+}
+
+app-root {
+  display: block;
+  min-height: 100vh;
+  background-color: var(--theme-page-background);
+  color: var(--theme-text);
+
+  --theme-page-background: #f0f7fc;
+  --theme-surface: #ffffff;
+  --theme-surface-muted: #f3f8fc;
+  --theme-surface-alt: #eaf3fa;
+  --theme-row-alternate: #e5eef5;
+  --theme-text: #000000;
+  --theme-text-strong: #2c3e50;
+  --theme-text-muted: #667780;
+  --theme-border: #d5e0e8;
+  --theme-stat-background: #ecf0f1;
+  --theme-stat-text: #000000;
+  --theme-link: #3498db;
+  --theme-life-input-background: #f0f7ff;
+  --theme-life-input-text: #166534;
+}
+
+app-root.dark-mode {
+  --theme-page-background: #191e22;
+  --theme-surface: #191e22;
+  --theme-surface-muted: #252b30;
+  --theme-surface-alt: #30373d;
+  --theme-row-alternate: #252b30;
+  --theme-text: #ffffff;
+  --theme-text-strong: #d4af37;
+  --theme-text-muted: #c5cbd1;
+  --theme-border: #41494f;
+  --theme-stat-background: #343a40;
+  --theme-stat-text: #ffffff;
+  --theme-link: #d4af37;
+  --theme-life-input-background: #191e22;
+  --theme-life-input-text: #ffffff;
+}
+
+p-inputnumber.player-life-points {
+  display: inline-flex;
+  width: 40px;
+  min-width: 40px;
+  box-sizing: border-box;
+}
+
+p-inputnumber.player-life-points .player-life-points-input {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  color: var(--theme-life-input-text);
+  background-color: var(--theme-life-input-background);
+}
+
+p-inputnumber.player-life-points .p-inputnumber-button-group {
+  flex: 0 0 16px;
+  width: 16px;
 }

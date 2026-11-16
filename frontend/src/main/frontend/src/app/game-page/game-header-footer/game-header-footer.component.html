@@ -1,15 +1,15 @@
 <!-- Game Footer -->
 <footer class="game-footer">
   <div class="phase-info">
-    <ng-container *ngFor="let phase of phases">
+    @for (phase of phases; track phase) {
       <span class="phase" [ngClass]="{'current-phase': currentPhase === phase}">{{phase}}</span>
-    </ng-container>
+    }
   </div>
-  
+
   <div class="turn-info">
     Turn: {{turnNumber}}
   </div>
-  
+
   <div class="footer-controls">
     <button>Previous Phase</button>
     <button>Next Phase</button>

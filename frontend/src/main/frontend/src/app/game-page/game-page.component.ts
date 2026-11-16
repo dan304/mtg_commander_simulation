@@ -4,21 +4,22 @@ import { Phase } from '../../entities/Phase';
 import { Player } from '../../entities/Player';
 
 @Component({
-  selector: 'app-game-page',
-  templateUrl: './game-page.component.html',
-  styleUrls: ['./game-page.component.scss']
+    selector: 'app-game-page',
+    templateUrl: './game-page.component.html',
+    styleUrls: ['./game-page.component.scss'],
+    standalone: false
 })
 export class GamePageComponent implements OnInit {
-  title = 'Commander Game';
+  title: string = 'Commander Game';
   selectedCard: Card | null = null;
   battlefieldCards: Card[] = [];
-  currentPlayer = 1;
+  currentPlayer: number = 1;
   currentPhase: Phase = Phase.DRAW;
-  turnNumber = 14;
+  turnNumber: number = 14;
 
   players: Player[] = [];
-  selectedPlayerName = '';
-
+  selectedPlayerName: string = '';
+  
   ngOnInit(): void {
     this.init();
   }
@@ -31,6 +32,10 @@ export class GamePageComponent implements OnInit {
   selectCard(card: Card, playerName: string): void {
     this.selectedCard = card;
     this.selectedPlayerName = playerName;
+  }
+
+  togglePlayerEdit(player: Player): void {
+    player.editmode = !player.editmode;
   }
 
   drawCard(playerId: number) {
