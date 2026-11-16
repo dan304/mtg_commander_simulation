@@ -94,8 +94,17 @@
 .mana-cost,
 .creature-stats {
   overflow: hidden;
+  align-self: right;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.creature-stats-additional {
+  overflow: hidden;
+  align-self: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: green
 }
 
 .mana-cost {

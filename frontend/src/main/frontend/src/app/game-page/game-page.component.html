@@ -1,8 +1,9 @@
 <!-- Main Grid Layout -->
 <div class="main-container">
   <app-game-footer
-    [currentPhase]="currentPhase" 
-    [turnNumber]="turnNumber">
+    [turnNumber]="turnNumber"
+    (phaseChange)="setPhase($event)"
+    (nextTurn)="nextTurn()">
   </app-game-footer>
 
   <main class="main-content">
@@ -67,32 +68,32 @@
         <div class="player-info">
           <app-card-area
             areaTitle="Hand"
-            [playerName]="player.name"
+            [playerName]="player.name" [playerId]="player.playerId"
             [cards]="player.hand"
             (cardSelected)="selectCard($event, player.name)">
           </app-card-area>
           <app-card-area
             areaTitle="Battlefield"
-            [playerName]="player.name"
+            [playerName]="player.name" [playerId]="player.playerId"
             [cards]="player.battlefield"
             [expanded]="true"
             (cardSelected)="selectCard($event, player.name)">
           </app-card-area>
           <app-card-area
             areaTitle="Graveyard"
-            [playerName]="player.name"
+            [playerName]="player.name" [playerId]="player.playerId"
             [cards]="player.graveyard"
             (cardSelected)="selectCard($event, player.name)">
           </app-card-area>
           <app-card-area
             areaTitle="In Exile"
-            [playerName]="player.name"
+            [playerName]="player.name" [playerId]="player.playerId"
             [cards]="player.exiled"
             (cardSelected)="selectCard($event, player.name)">
           </app-card-area>
           <app-card-area
             areaTitle="Lands"
-            [playerName]="player.name"
+            [playerName]="player.name" [playerId]="player.playerId"
             [cards]="player.lands"
             (cardSelected)="selectCard($event, player.name)">
           </app-card-area>

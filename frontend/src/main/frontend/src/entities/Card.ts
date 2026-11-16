@@ -1,4 +1,5 @@
 import { Counter } from './Counter';
+import { CounterType } from './CounterType';
 export class Card {
 
     private name: string;
@@ -16,7 +17,10 @@ export class Card {
     public isCommander: boolean = false;
     public commanderManaTax: number = 0; // increases by two everytime it is cast from the command zone
     public inCommanderZone: boolean = false; // true if the card is in the command zone
-
+    public inExilePlayable: boolean = false; // true if the card is in exile and playable , like after an adventure was cast or certain red cards that exile top of library to play
+    public powerIncreaseFromText: number = 0; // some cards have text that increases equipped creatures power and toughness, like equipment or auras, this is the amount of increase from that text
+    public toughnessIncreaseFromText: number = 0; // some cards have text that increases equipped creatures power and toughness, like equipment or auras, this is the amount of increase from that text
+    public rawStats: boolean  = true // if true, show regular power toughness, if false, show power and toughness with equipment and counters applied
 
     constructor(name: string, text: string, manaCost: string, types: string[], power: number = 0, toughness: number = 0) {
         this.name = name;
@@ -25,6 +29,8 @@ export class Card {
         this.power = power;
         this.toughness = toughness;
         this.types = types;
+
+        this.parsePTIncreasesFromText();
     }
 
     getName(): string {
@@ -51,6 +57,14 @@ export class Card {
         return this.toughness;
     }
 
+    getPowerIncreaseFromText(): number {
+        return this.powerIncreaseFromText;
+    }
+
+    getToughnessIncreaseFromText(): number {
+        return this.toughnessIncreaseFromText;
+    }
+
     addCounter(counter: Counter): void {
         if(!this.counters) {
             this.counters = [];
@@ -64,4 +78,28 @@ export class Card {
             this.counters.push(counter);
         }
     }
- }
+
+    reduceCounterAmount(counterType: CounterType, amount: number): void {
+        const counter = this.counters.find(c => c.getType() === counterType);
+        if (counter) {
+            const newAmount = counter.getAmount() - amount;
+            if (newAmount <= 0) {
+                this.counters = this.counters.filter(c => c !== counter);
+            } else {
+                counter.setAmount(newAmount);
+            }
+        }
+    }
+
+    /**
+     * parses Power and toughness increases  (! and decreaes -+3/-3 cards exist!) from the card text and sets the powerIncreaseFromText and toughnessIncreaseFromText properties accordingly
+     * setting it in fields saves on cpu cycles when calculating power and toughness
+     */
+    private parsePTIncreasesFromText(): void {
+        const powerIncreaseMatch = this.text.match(/(?:Equipped|Enchanted) creature gets \+(\d+)\/\+(\d+)/);
+        if (powerIncreaseMatch) {
+            this.powerIncreaseFromText = parseInt(powerIncreaseMatch[1], 10);
+            this.toughnessIncreaseFromText = parseInt(powerIncreaseMatch[2], 10);
+        }
+    }
+}

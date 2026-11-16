@@ -5,9 +5,10 @@ export enum CounterType {
     LOYALTY = 'Loyalty',
     POISON = 'Poison',
     ENERGY = 'Energy',
+    STUN = 'Stun',
     SAGA = 'Saga',
     QUEST = 'Quest',
     PERSIST = 'Persist',
     PROGRESS = 'Progress',
-    "OTHER" = 'Other'
+    OTHER = 'Other'
 }

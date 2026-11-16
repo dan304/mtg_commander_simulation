@@ -2,7 +2,7 @@
 <footer class="game-footer">
   <div class="phase-info">
     @for (phase of phases; track phase) {
-      <span class="phase" [ngClass]="{'current-phase': currentPhase === phase}">{{phase}}</span>
+      <button class="phase-button" (click)="setPhase(phase)" [ngClass]="{'current-phase': currentPhase === phase}">{{phase}}</button>
     }
   </div>
 
@@ -11,8 +11,6 @@
   </div>
 
   <div class="footer-controls">
-    <button>Previous Phase</button>
-    <button>Next Phase</button>
     <button>End Turn</button>
   </div>
 </footer>

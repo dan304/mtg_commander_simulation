@@ -1,4 +1,4 @@
-import { Component, Input } from '@angular/core';
+import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { Phase } from '../../../entities/Phase';
 
 @Component({
@@ -10,6 +10,8 @@ import { Phase } from '../../../entities/Phase';
 export class GameHeaderFooterComponent {
   @Input() currentPhase: Phase = Phase.UPKEEP;
   @Input() turnNumber: number = 1;
+  @Output() phaseChange: EventEmitter<Phase> = new EventEmitter<Phase>();
+  @Output() nextTurn: EventEmitter<void> = new EventEmitter<void>();
 
   public phases = [
     Phase.UPKEEP,
@@ -19,4 +21,14 @@ export class GameHeaderFooterComponent {
     Phase.MAIN_2,
     Phase.END_STEP
   ];
+
+  setPhase(phase: Phase) {
+    this.currentPhase = phase;
+  }
+
+  endTurn() {
+    this.turnNumber++;
+    this.currentPhase = Phase.UPKEEP;
+    this.nextTurn.emit();
+  }
 }

@@ -74,8 +74,11 @@
                   role="img">
                 </i>
                 @if (isCreature(card)) {
-                  <span class="creature-stats">
-                    P/T: {{card.getPower()}} / {{card.getToughness()}}
+                  <span *ngIf="card.rawStats" class="creature-stats" onclick="card.rawStats = false" title="Click to show full stats with equipment and counters applied">
+                    {{card.getPower()}} / {{card.getToughness()}}
+                  </span>
+                  <span *ngIf="!card.rawStats" class="creature-stats-additional"  onclick="card.rawStats = true">
+                    {{calculateFullPower(card)}} / {{calculateFullToughness(card)}}
                   </span>
                 }
               </div>

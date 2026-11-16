@@ -1,7 +1,10 @@
 import { Component, OnInit } from '@angular/core';
 import { Card } from '../../entities/Card';
-import { Phase } from '../../entities/Phase';
+import { PlayerService } from '../../services/PlayerService';
 import { Player } from '../../entities/Player';
+import { Counter } from '../../entities/Counter';
+import { CounterType } from '../../entities/CounterType';
+import { Phase } from '../../entities/Phase';
 
 type PlayerInteraction = 'draw' | 'poison' | 'commander-damage' | 'life' | 'hand' | 'scry' | 'surveil';
 type TopCardDestination = 'top' | 'bottom' | 'graveyard';
@@ -17,7 +20,6 @@ export class GamePageComponent implements OnInit {
   selectedCard: Card | null = null;
   battlefieldCards: Card[] = [];
   currentPlayer: number = 1;
-  currentPhase: Phase = Phase.DRAW;
   turnNumber: number = 14;
 
   players: Player[] = [];
@@ -31,14 +33,15 @@ export class GamePageComponent implements OnInit {
   selectedDeckCard: Card | null = null;
   interactionPreviewCards: Card[] = [];
   interactionCardDestinations: TopCardDestination[] = [];
+  playerService: PlayerService = new PlayerService();
   
   ngOnInit(): void {
     this.init();
   }
 
   init() {
-    this.initialize4Players();
-    this.battlefieldCards = this.players[0].battlefield;
+    this.playerService.initialize4Players();
+    this.players = this.playerService.getPlayers();
   }
 
   selectCard(card: Card, playerName: string): void {
@@ -285,14 +288,25 @@ export class GamePageComponent implements OnInit {
     console.log(`Playing card for player ${playerId}`);
   }
 
-  public initialize4Players():  void {
-    this.players = [];
-    for (let i = 1; i <= 4; i++) {
-        const player = new Player(`Player ${i}`, i);
-        player.initTestData();
-        this.players.push(player);
-    }
+  nextTurn() {
+    this.currentPlayer = (this.currentPlayer % this.players.length) + 1;
   }
 
-
+  setPhase(phase: Phase) {
+    console.log(`Setting phase to ${phase}`);
+    if (phase === Phase.UPKEEP) {
+      this.playerService.getPlayerBattlefieldById(this.currentPlayer).forEach(card => {
+        if (card.tapped) {
+          if(card.counters.some(counter => counter.getType() === CounterType.STUN)) {
+            card.reduceCounterAmount(CounterType.STUN, 1);
+          }else {
+            card.tapped = false;
+          }
+        }
+        if(card.getTypes().includes('Saga')) {
+          card.addCounter(new Counter(CounterType.SAGA, 1, 'Saga Counter'));
+        }
+      });
+    }
+  }
 }

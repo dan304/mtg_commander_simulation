@@ -16,3 +16,1779 @@ Build at: 2026-11-16T22:04:36.704Z - Hash: 65cfcbea515fabc8 - Time: 1196ms
 
 
 √ Compiled successfully.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m275.24 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-16T22:40:09.373Z - Hash: de4b45211a9b4573 - Time: 642ms
+
+√ Compiled successfully.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m275.95 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-16T22:40:44.492Z - Hash: 367daa283b61d7fc - Time: 463ms
+
+√ Compiled successfully.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m275.99 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-16T22:43:00.451Z - Hash: 03a1168ad82f0c81 - Time: 198ms
+
+√ Compiled successfully.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m276.00 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-16T22:43:41.573Z - Hash: fb315139fe72d76e - Time: 155ms
+
+√ Compiled successfully.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m276.47 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-16T22:44:07.381Z - Hash: ea58625c4755e3d2 - Time: 194ms
+
+√ Compiled successfully.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m276.52 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-16T22:44:55.423Z - Hash: 38285caad69a527b - Time: 207ms
+
+√ Compiled successfully.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m277.03 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-16T22:47:40.744Z - Hash: b3f95f9c22f00912 - Time: 269ms
+
+√ Compiled successfully.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m277.63 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-16T22:54:46.703Z - Hash: 8116bb2a518439f6 - Time: 353ms
+[1m[31m
+Error: [96msrc/app/game-page/game-page.component.html[0m:[93m6[0m:[93m20[0m - [91merror[0m[90m TS2339: [0mProperty 'setPhase' does not exist on type 'GamePageComponent'.
+
+[7m6[0m     (phaseChange)="setPhase($event)"
+[7m [0m [91m                   ~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-page.component.ts[0m:[93m11[0m:[93m18[0m
+    [7m11[0m     templateUrl: './game-page.component.html',
+    [7m  [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component GamePageComponent.
+
+
+Error: [96msrc/app/game-page/game-page.component.html[0m:[93m7[0m:[93m17[0m - [91merror[0m[90m TS2339: [0mProperty 'nextTurn' does not exist on type 'GamePageComponent'.
+
+[7m7[0m     (nextTurn)="nextTurn()">
+[7m [0m [91m                ~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-page.component.ts[0m:[93m11[0m:[93m18[0m
+    [7m11[0m     templateUrl: './game-page.component.html',
+    [7m  [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component GamePageComponent.
+
+
+Error: [96msrc/app/game-page/game-page.component.html[0m:[93m72[0m:[93m40[0m - [91merror[0m[90m NG8002: [0mCan't bind to 'playerId' since it isn't a known property of 'app-card-area'.
+1. If 'app-card-area' is an Angular component and it has 'playerId' input, then verify that it is part of this module.
+2. If 'app-card-area' is a Web Component then add 'CUSTOM_ELEMENTS_SCHEMA' to the '@NgModule.schemas' of this component to suppress this message.
+3. To allow any property add 'NO_ERRORS_SCHEMA' to the '@NgModule.schemas' of this component.
+
+[7m72[0m             [playerName]="player.name" [playerId]="player.playerId"
+[7m  [0m [91m                                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-page.component.ts[0m:[93m11[0m:[93m18[0m
+    [7m11[0m     templateUrl: './game-page.component.html',
+    [7m  [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component GamePageComponent.
+
+
+Error: [96msrc/app/game-page/game-page.component.html[0m:[93m78[0m:[93m40[0m - [91merror[0m[90m NG8002: [0mCan't bind to 'playerId' since it isn't a known property of 'app-card-area'.
+1. If 'app-card-area' is an Angular component and it has 'playerId' input, then verify that it is part of this module.
+2. If 'app-card-area' is a Web Component then add 'CUSTOM_ELEMENTS_SCHEMA' to the '@NgModule.schemas' of this component to suppress this message.
+3. To allow any property add 'NO_ERRORS_SCHEMA' to the '@NgModule.schemas' of this component.
+
+[7m78[0m             [playerName]="player.name" [playerId]="player.playerId"
+[7m  [0m [91m                                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-page.component.ts[0m:[93m11[0m:[93m18[0m
+    [7m11[0m     templateUrl: './game-page.component.html',
+    [7m  [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component GamePageComponent.
+
+
+Error: [96msrc/app/game-page/game-page.component.html[0m:[93m85[0m:[93m40[0m - [91merror[0m[90m NG8002: [0mCan't bind to 'playerId' since it isn't a known property of 'app-card-area'.
+1. If 'app-card-area' is an Angular component and it has 'playerId' input, then verify that it is part of this module.
+2. If 'app-card-area' is a Web Component then add 'CUSTOM_ELEMENTS_SCHEMA' to the '@NgModule.schemas' of this component to suppress this message.
+3. To allow any property add 'NO_ERRORS_SCHEMA' to the '@NgModule.schemas' of this component.
+
+[7m85[0m             [playerName]="player.name" [playerId]="player.playerId"
+[7m  [0m [91m                                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-page.component.ts[0m:[93m11[0m:[93m18[0m
+    [7m11[0m     templateUrl: './game-page.component.html',
+    [7m  [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component GamePageComponent.
+
+
+Error: [96msrc/app/game-page/game-page.component.html[0m:[93m91[0m:[93m40[0m - [91merror[0m[90m NG8002: [0mCan't bind to 'playerId' since it isn't a known property of 'app-card-area'.
+1. If 'app-card-area' is an Angular component and it has 'playerId' input, then verify that it is part of this module.
+2. If 'app-card-area' is a Web Component then add 'CUSTOM_ELEMENTS_SCHEMA' to the '@NgModule.schemas' of this component to suppress this message.
+3. To allow any property add 'NO_ERRORS_SCHEMA' to the '@NgModule.schemas' of this component.
+
+[7m91[0m             [playerName]="player.name" [playerId]="player.playerId"
+[7m  [0m [91m                                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-page.component.ts[0m:[93m11[0m:[93m18[0m
+    [7m11[0m     templateUrl: './game-page.component.html',
+    [7m  [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component GamePageComponent.
+
+
+Error: [96msrc/app/game-page/game-page.component.html[0m:[93m97[0m:[93m40[0m - [91merror[0m[90m NG8002: [0mCan't bind to 'playerId' since it isn't a known property of 'app-card-area'.
+1. If 'app-card-area' is an Angular component and it has 'playerId' input, then verify that it is part of this module.
+2. If 'app-card-area' is a Web Component then add 'CUSTOM_ELEMENTS_SCHEMA' to the '@NgModule.schemas' of this component to suppress this message.
+3. To allow any property add 'NO_ERRORS_SCHEMA' to the '@NgModule.schemas' of this component.
+
+[7m97[0m             [playerName]="player.name" [playerId]="player.playerId"
+[7m  [0m [91m                                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-page.component.ts[0m:[93m11[0m:[93m18[0m
+    [7m11[0m     templateUrl: './game-page.component.html',
+    [7m  [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component GamePageComponent.
+
+
+[39m[22m
+
+× Failed to compile.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m278.52 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-16T22:58:35.899Z - Hash: 64950e9309ef11f9 - Time: 287ms
+[1m[31m
+Error: [96msrc/app/game-page/game-page.component.html[0m:[93m6[0m:[93m20[0m - [91merror[0m[90m TS2339: [0mProperty 'setPhase' does not exist on type 'GamePageComponent'.
+
+[7m6[0m     (phaseChange)="setPhase($event)"
+[7m [0m [91m                   ~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-page.component.ts[0m:[93m11[0m:[93m18[0m
+    [7m11[0m     templateUrl: './game-page.component.html',
+    [7m  [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component GamePageComponent.
+
+
+Error: [96msrc/app/game-page/game-page.component.html[0m:[93m7[0m:[93m17[0m - [91merror[0m[90m TS2339: [0mProperty 'nextTurn' does not exist on type 'GamePageComponent'.
+
+[7m7[0m     (nextTurn)="nextTurn()">
+[7m [0m [91m                ~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-page.component.ts[0m:[93m11[0m:[93m18[0m
+    [7m11[0m     templateUrl: './game-page.component.html',
+    [7m  [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component GamePageComponent.
+
+
+Error: [96msrc/app/game-page/game-page.component.html[0m:[93m72[0m:[93m40[0m - [91merror[0m[90m NG8002: [0mCan't bind to 'playerId' since it isn't a known property of 'app-card-area'.
+1. If 'app-card-area' is an Angular component and it has 'playerId' input, then verify that it is part of this module.
+2. If 'app-card-area' is a Web Component then add 'CUSTOM_ELEMENTS_SCHEMA' to the '@NgModule.schemas' of this component to suppress this message.
+3. To allow any property add 'NO_ERRORS_SCHEMA' to the '@NgModule.schemas' of this component.
+
+[7m72[0m             [playerName]="player.name" [playerId]="player.playerId"
+[7m  [0m [91m                                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-page.component.ts[0m:[93m11[0m:[93m18[0m
+    [7m11[0m     templateUrl: './game-page.component.html',
+    [7m  [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component GamePageComponent.
+
+
+Error: [96msrc/app/game-page/game-page.component.html[0m:[93m78[0m:[93m40[0m - [91merror[0m[90m NG8002: [0mCan't bind to 'playerId' since it isn't a known property of 'app-card-area'.
+1. If 'app-card-area' is an Angular component and it has 'playerId' input, then verify that it is part of this module.
+2. If 'app-card-area' is a Web Component then add 'CUSTOM_ELEMENTS_SCHEMA' to the '@NgModule.schemas' of this component to suppress this message.
+3. To allow any property add 'NO_ERRORS_SCHEMA' to the '@NgModule.schemas' of this component.
+
+[7m78[0m             [playerName]="player.name" [playerId]="player.playerId"
+[7m  [0m [91m                                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-page.component.ts[0m:[93m11[0m:[93m18[0m
+    [7m11[0m     templateUrl: './game-page.component.html',
+    [7m  [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component GamePageComponent.
+
+
+Error: [96msrc/app/game-page/game-page.component.html[0m:[93m85[0m:[93m40[0m - [91merror[0m[90m NG8002: [0mCan't bind to 'playerId' since it isn't a known property of 'app-card-area'.
+1. If 'app-card-area' is an Angular component and it has 'playerId' input, then verify that it is part of this module.
+2. If 'app-card-area' is a Web Component then add 'CUSTOM_ELEMENTS_SCHEMA' to the '@NgModule.schemas' of this component to suppress this message.
+3. To allow any property add 'NO_ERRORS_SCHEMA' to the '@NgModule.schemas' of this component.
+
+[7m85[0m             [playerName]="player.name" [playerId]="player.playerId"
+[7m  [0m [91m                                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-page.component.ts[0m:[93m11[0m:[93m18[0m
+    [7m11[0m     templateUrl: './game-page.component.html',
+    [7m  [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component GamePageComponent.
+
+
+Error: [96msrc/app/game-page/game-page.component.html[0m:[93m91[0m:[93m40[0m - [91merror[0m[90m NG8002: [0mCan't bind to 'playerId' since it isn't a known property of 'app-card-area'.
+1. If 'app-card-area' is an Angular component and it has 'playerId' input, then verify that it is part of this module.
+2. If 'app-card-area' is a Web Component then add 'CUSTOM_ELEMENTS_SCHEMA' to the '@NgModule.schemas' of this component to suppress this message.
+3. To allow any property add 'NO_ERRORS_SCHEMA' to the '@NgModule.schemas' of this component.
+
+[7m91[0m             [playerName]="player.name" [playerId]="player.playerId"
+[7m  [0m [91m                                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-page.component.ts[0m:[93m11[0m:[93m18[0m
+    [7m11[0m     templateUrl: './game-page.component.html',
+    [7m  [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component GamePageComponent.
+
+
+Error: [96msrc/app/game-page/game-page.component.html[0m:[93m97[0m:[93m40[0m - [91merror[0m[90m NG8002: [0mCan't bind to 'playerId' since it isn't a known property of 'app-card-area'.
+1. If 'app-card-area' is an Angular component and it has 'playerId' input, then verify that it is part of this module.
+2. If 'app-card-area' is a Web Component then add 'CUSTOM_ELEMENTS_SCHEMA' to the '@NgModule.schemas' of this component to suppress this message.
+3. To allow any property add 'NO_ERRORS_SCHEMA' to the '@NgModule.schemas' of this component.
+
+[7m97[0m             [playerName]="player.name" [playerId]="player.playerId"
+[7m  [0m [91m                                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-page.component.ts[0m:[93m11[0m:[93m18[0m
+    [7m11[0m     templateUrl: './game-page.component.html',
+    [7m  [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component GamePageComponent.
+
+
+[39m[22m
+
+× Failed to compile.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m282.40 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-16T23:03:14.749Z - Hash: 538e484aeb51f805 - Time: 557ms
+[1m[31m
+Error: [96msrc/app/game-page/game-page.component.html[0m:[93m4[0m:[93m21[0m - [91merror[0m[90m TS2339: [0mProperty 'currentPhase' does not exist on type 'GamePageComponent'.
+
+[7m4[0m     [currentPhase]="currentPhase"
+[7m [0m [91m                    ~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-page.component.ts[0m:[93m11[0m:[93m18[0m
+    [7m11[0m     templateUrl: './game-page.component.html',
+    [7m  [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component GamePageComponent.
+
+
+Error: [96msrc/app/game-page/game-page.component.html[0m:[93m6[0m:[93m20[0m - [91merror[0m[90m TS2339: [0mProperty 'setPhase' does not exist on type 'GamePageComponent'.
+
+[7m6[0m     (phaseChange)="setPhase($event)"
+[7m [0m [91m                   ~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-page.component.ts[0m:[93m11[0m:[93m18[0m
+    [7m11[0m     templateUrl: './game-page.component.html',
+    [7m  [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component GamePageComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m77[0m:[93m32[0m - [91merror[0m[90m TS2339: [0mProperty 'rawStats' does not exist on type 'CardAreaComponent'.
+
+[7m77[0m                   <span *ngIf="rawStats" class="creature-stats">
+[7m  [0m [91m                               ~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m7[0m:[93m18[0m
+    [7m7[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m80[0m:[93m33[0m - [91merror[0m[90m TS2339: [0mProperty 'rawStats' does not exist on type 'CardAreaComponent'.
+
+[7m80[0m                   <span *ngIf="!rawStats" class="creature-stats">
+[7m  [0m [91m                                ~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m7[0m:[93m18[0m
+    [7m7[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m81[0m:[93m59[0m - [91merror[0m[90m TS2339: [0mProperty 'calculateFullToughness' does not exist on type 'CardAreaComponent'.
+
+[7m81[0m                     P/T: {{calculateFullPower(card)}} / {{calculateFullToughness(card)}}
+[7m  [0m [91m                                                          ~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m7[0m:[93m18[0m
+    [7m7[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m54[0m:[93m34[0m - [91merror[0m[90m TS2339: [0mProperty 'getPowerIncreaseFromText' does not exist on type 'Card'.
+
+[7m54[0m         rawPower += attachedCard.getPowerIncreaseFromText();
+[7m  [0m [91m                                 ~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m57[0m:[93m12[0m - [91merror[0m[90m TS2339: [0mProperty 'playerService' does not exist on type 'CardAreaComponent'.
+
+[7m57[0m       this.playerService.getPlayerById(this.playerId)?.battlefield.forEach(battlefieldCard => {
+[7m  [0m [91m           ~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m57[0m:[93m76[0m - [91merror[0m[90m TS7006: [0mParameter 'battlefieldCard' implicitly has an 'any' type.
+
+[7m57[0m       this.playerService.getPlayerById(this.playerId)?.battlefield.forEach(battlefieldCard => {
+[7m  [0m [91m                                                                           ~~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m63[0m:[93m5[0m - [91merror[0m[90m TS1005: [0m',' expected.
+
+[7m63[0m     return rawPower;
+[7m  [0m [91m    ~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m66[0m:[93m3[0m - [91merror[0m[90m TS2304: [0mCannot find name 'calculateFullToughness'.
+
+[7m66[0m   calculateFullToughness(card: Card): number {
+[7m  [0m [91m  ~~~~~~~~~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m66[0m:[93m30[0m - [91merror[0m[90m TS1005: [0m',' expected.
+
+[7m66[0m   calculateFullToughness(card: Card): number {
+[7m  [0m [91m                             ~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m66[0m:[93m37[0m - [91merror[0m[90m TS1005: [0m';' expected.
+
+[7m66[0m   calculateFullToughness(card: Card): number {
+[7m  [0m [91m                                    ~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m66[0m:[93m39[0m - [91merror[0m[90m TS1434: [0mUnexpected keyword or identifier.
+
+[7m66[0m   calculateFullToughness(card: Card): number {
+[7m  [0m [91m                                      ~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m66[0m:[93m39[0m - [91merror[0m[90m TS2693: [0m'number' only refers to a type, but is being used as a value here.
+
+[7m66[0m   calculateFullToughness(card: Card): number {
+[7m  [0m [91m                                      ~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m80[0m:[93m1[0m - [91merror[0m[90m TS1005: [0m'}' expected.
+
+[7m80[0m 
+[7m  [0m [91m[0m
+
+
+[39m[22m
+
+× Failed to compile.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m282.38 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-16T23:03:26.406Z - Hash: 0e3dd2c1240d532d - Time: 237ms
+[1m[31m
+Error: [96msrc/app/game-page/game-page.component.html[0m:[93m4[0m:[93m21[0m - [91merror[0m[90m TS2339: [0mProperty 'currentPhase' does not exist on type 'GamePageComponent'.
+
+[7m4[0m     [currentPhase]="currentPhase"
+[7m [0m [91m                    ~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-page.component.ts[0m:[93m11[0m:[93m18[0m
+    [7m11[0m     templateUrl: './game-page.component.html',
+    [7m  [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component GamePageComponent.
+
+
+Error: [96msrc/app/game-page/game-page.component.html[0m:[93m6[0m:[93m20[0m - [91merror[0m[90m TS2339: [0mProperty 'setPhase' does not exist on type 'GamePageComponent'.
+
+[7m6[0m     (phaseChange)="setPhase($event)"
+[7m [0m [91m                   ~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-page.component.ts[0m:[93m11[0m:[93m18[0m
+    [7m11[0m     templateUrl: './game-page.component.html',
+    [7m  [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component GamePageComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m77[0m:[93m32[0m - [91merror[0m[90m TS2339: [0mProperty 'rawStats' does not exist on type 'CardAreaComponent'.
+
+[7m77[0m                   <span *ngIf="rawStats" class="creature-stats">
+[7m  [0m [91m                               ~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m7[0m:[93m18[0m
+    [7m7[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m80[0m:[93m33[0m - [91merror[0m[90m TS2339: [0mProperty 'rawStats' does not exist on type 'CardAreaComponent'.
+
+[7m80[0m                   <span *ngIf="!rawStats" class="creature-stats">
+[7m  [0m [91m                                ~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m7[0m:[93m18[0m
+    [7m7[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m81[0m:[93m59[0m - [91merror[0m[90m TS2339: [0mProperty 'calculateFullToughness' does not exist on type 'CardAreaComponent'.
+
+[7m81[0m                     P/T: {{calculateFullPower(card)}} / {{calculateFullToughness(card)}}
+[7m  [0m [91m                                                          ~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m7[0m:[93m18[0m
+    [7m7[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m58[0m:[93m12[0m - [91merror[0m[90m TS2339: [0mProperty 'playerService' does not exist on type 'CardAreaComponent'.
+
+[7m58[0m       this.playerService.getPlayerById(this.playerId)?.battlefield.forEach(battlefieldCard => {
+[7m  [0m [91m           ~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m58[0m:[93m76[0m - [91merror[0m[90m TS7006: [0mParameter 'battlefieldCard' implicitly has an 'any' type.
+
+[7m58[0m       this.playerService.getPlayerById(this.playerId)?.battlefield.forEach(battlefieldCard => {
+[7m  [0m [91m                                                                           ~~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m64[0m:[93m5[0m - [91merror[0m[90m TS1005: [0m',' expected.
+
+[7m64[0m     return rawPower;
+[7m  [0m [91m    ~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m67[0m:[93m3[0m - [91merror[0m[90m TS2304: [0mCannot find name 'calculateFullToughness'.
+
+[7m67[0m   calculateFullToughness(card: Card): number {
+[7m  [0m [91m  ~~~~~~~~~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m67[0m:[93m30[0m - [91merror[0m[90m TS1005: [0m',' expected.
+
+[7m67[0m   calculateFullToughness(card: Card): number {
+[7m  [0m [91m                             ~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m67[0m:[93m37[0m - [91merror[0m[90m TS1005: [0m';' expected.
+
+[7m67[0m   calculateFullToughness(card: Card): number {
+[7m  [0m [91m                                    ~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m67[0m:[93m39[0m - [91merror[0m[90m TS1434: [0mUnexpected keyword or identifier.
+
+[7m67[0m   calculateFullToughness(card: Card): number {
+[7m  [0m [91m                                      ~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m67[0m:[93m39[0m - [91merror[0m[90m TS2693: [0m'number' only refers to a type, but is being used as a value here.
+
+[7m67[0m   calculateFullToughness(card: Card): number {
+[7m  [0m [91m                                      ~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m81[0m:[93m1[0m - [91merror[0m[90m TS1005: [0m'}' expected.
+
+[7m81[0m 
+[7m  [0m [91m[0m
+
+
+[39m[22m
+
+× Failed to compile.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m282.40 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-16T23:03:31.051Z - Hash: 910f642e79d283f1 - Time: 240ms
+[1m[31m
+Error: [96msrc/app/game-page/game-page.component.html[0m:[93m4[0m:[93m21[0m - [91merror[0m[90m TS2339: [0mProperty 'currentPhase' does not exist on type 'GamePageComponent'.
+
+[7m4[0m     [currentPhase]="currentPhase"
+[7m [0m [91m                    ~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-page.component.ts[0m:[93m11[0m:[93m18[0m
+    [7m11[0m     templateUrl: './game-page.component.html',
+    [7m  [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component GamePageComponent.
+
+
+Error: [96msrc/app/game-page/game-page.component.html[0m:[93m6[0m:[93m20[0m - [91merror[0m[90m TS2339: [0mProperty 'setPhase' does not exist on type 'GamePageComponent'.
+
+[7m6[0m     (phaseChange)="setPhase($event)"
+[7m [0m [91m                   ~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-page.component.ts[0m:[93m11[0m:[93m18[0m
+    [7m11[0m     templateUrl: './game-page.component.html',
+    [7m  [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component GamePageComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m77[0m:[93m32[0m - [91merror[0m[90m TS2339: [0mProperty 'rawStats' does not exist on type 'CardAreaComponent'.
+
+[7m77[0m                   <span *ngIf="rawStats" class="creature-stats">
+[7m  [0m [91m                               ~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m7[0m:[93m18[0m
+    [7m7[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m80[0m:[93m33[0m - [91merror[0m[90m TS2339: [0mProperty 'rawStats' does not exist on type 'CardAreaComponent'.
+
+[7m80[0m                   <span *ngIf="!rawStats" class="creature-stats">
+[7m  [0m [91m                                ~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m7[0m:[93m18[0m
+    [7m7[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m81[0m:[93m59[0m - [91merror[0m[90m TS2339: [0mProperty 'calculateFullToughness' does not exist on type 'CardAreaComponent'.
+
+[7m81[0m                     P/T: {{calculateFullPower(card)}} / {{calculateFullToughness(card)}}
+[7m  [0m [91m                                                          ~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m7[0m:[93m18[0m
+    [7m7[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m55[0m:[93m34[0m - [91merror[0m[90m TS2339: [0mProperty 'getPowerIncreaseFromText' does not exist on type 'Card'.
+
+[7m55[0m         rawPower += attachedCard.getPowerIncreaseFromText();
+[7m  [0m [91m                                 ~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m58[0m:[93m12[0m - [91merror[0m[90m TS2339: [0mProperty 'playerService' does not exist on type 'CardAreaComponent'.
+
+[7m58[0m       this.playerService.getPlayerById(this.playerId)?.battlefield.forEach(battlefieldCard => {
+[7m  [0m [91m           ~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m58[0m:[93m76[0m - [91merror[0m[90m TS7006: [0mParameter 'battlefieldCard' implicitly has an 'any' type.
+
+[7m58[0m       this.playerService.getPlayerById(this.playerId)?.battlefield.forEach(battlefieldCard => {
+[7m  [0m [91m                                                                           ~~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m64[0m:[93m5[0m - [91merror[0m[90m TS1005: [0m',' expected.
+
+[7m64[0m     return rawPower;
+[7m  [0m [91m    ~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m67[0m:[93m3[0m - [91merror[0m[90m TS2304: [0mCannot find name 'calculateFullToughness'.
+
+[7m67[0m   calculateFullToughness(card: Card): number {
+[7m  [0m [91m  ~~~~~~~~~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m67[0m:[93m30[0m - [91merror[0m[90m TS1005: [0m',' expected.
+
+[7m67[0m   calculateFullToughness(card: Card): number {
+[7m  [0m [91m                             ~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m67[0m:[93m37[0m - [91merror[0m[90m TS1005: [0m';' expected.
+
+[7m67[0m   calculateFullToughness(card: Card): number {
+[7m  [0m [91m                                    ~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m67[0m:[93m39[0m - [91merror[0m[90m TS1434: [0mUnexpected keyword or identifier.
+
+[7m67[0m   calculateFullToughness(card: Card): number {
+[7m  [0m [91m                                      ~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m67[0m:[93m39[0m - [91merror[0m[90m TS2693: [0m'number' only refers to a type, but is being used as a value here.
+
+[7m67[0m   calculateFullToughness(card: Card): number {
+[7m  [0m [91m                                      ~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m81[0m:[93m1[0m - [91merror[0m[90m TS1005: [0m'}' expected.
+
+[7m81[0m 
+[7m  [0m [91m[0m
+
+
+[39m[22m
+
+× Failed to compile.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m283.56 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-16T23:22:42.460Z - Hash: ce0e7329f39fea5d - Time: 308ms
+[1m[31m
+Error: [96msrc/app/game-page/game-page.component.html[0m:[93m4[0m:[93m21[0m - [91merror[0m[90m TS2339: [0mProperty 'currentPhase' does not exist on type 'GamePageComponent'.
+
+[7m4[0m     [currentPhase]="currentPhase"
+[7m [0m [91m                    ~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-page.component.ts[0m:[93m11[0m:[93m18[0m
+    [7m11[0m     templateUrl: './game-page.component.html',
+    [7m  [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component GamePageComponent.
+
+
+Error: [96msrc/app/game-page/game-page.component.html[0m:[93m6[0m:[93m20[0m - [91merror[0m[90m TS2339: [0mProperty 'setPhase' does not exist on type 'GamePageComponent'.
+
+[7m6[0m     (phaseChange)="setPhase($event)"
+[7m [0m [91m                   ~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-page.component.ts[0m:[93m11[0m:[93m18[0m
+    [7m11[0m     templateUrl: './game-page.component.html',
+    [7m  [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component GamePageComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m77[0m:[93m32[0m - [91merror[0m[90m TS2339: [0mProperty 'rawStats' does not exist on type 'CardAreaComponent'.
+
+[7m77[0m                   <span *ngIf="rawStats" class="creature-stats">
+[7m  [0m [91m                               ~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m7[0m:[93m18[0m
+    [7m7[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m80[0m:[93m33[0m - [91merror[0m[90m TS2339: [0mProperty 'rawStats' does not exist on type 'CardAreaComponent'.
+
+[7m80[0m                   <span *ngIf="!rawStats" class="creature-stats">
+[7m  [0m [91m                                ~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m7[0m:[93m18[0m
+    [7m7[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m81[0m:[93m59[0m - [91merror[0m[90m TS2339: [0mProperty 'calculateFullToughness' does not exist on type 'CardAreaComponent'.
+
+[7m81[0m                     P/T: {{calculateFullPower(card)}} / {{calculateFullToughness(card)}}
+[7m  [0m [91m                                                          ~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m7[0m:[93m18[0m
+    [7m7[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m55[0m:[93m34[0m - [91merror[0m[90m TS2551: [0mProperty 'getPowerIncreaseFromText' does not exist on type 'Card'. Did you mean 'powerIncreaseFromText'?
+
+[7m55[0m         rawPower += attachedCard.getPowerIncreaseFromText();
+[7m  [0m [91m                                 ~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/entities/Card.ts[0m:[93m20[0m:[93m12[0m
+    [7m20[0m     public powerIncreaseFromText: number = 0; // some cards have text that increases equipped creatures power and toughness, like equipment or auras, this is the amount of increase from that text
+    [7m  [0m [96m           ~~~~~~~~~~~~~~~~~~~~~[0m
+    'powerIncreaseFromText' is declared here.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m58[0m:[93m12[0m - [91merror[0m[90m TS2339: [0mProperty 'playerService' does not exist on type 'CardAreaComponent'.
+
+[7m58[0m       this.playerService.getPlayerById(this.playerId)?.battlefield.forEach(battlefieldCard => {
+[7m  [0m [91m           ~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m58[0m:[93m76[0m - [91merror[0m[90m TS7006: [0mParameter 'battlefieldCard' implicitly has an 'any' type.
+
+[7m58[0m       this.playerService.getPlayerById(this.playerId)?.battlefield.forEach(battlefieldCard => {
+[7m  [0m [91m                                                                           ~~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m64[0m:[93m5[0m - [91merror[0m[90m TS1005: [0m',' expected.
+
+[7m64[0m     return rawPower;
+[7m  [0m [91m    ~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m67[0m:[93m3[0m - [91merror[0m[90m TS2304: [0mCannot find name 'calculateFullToughness'.
+
+[7m67[0m   calculateFullToughness(card: Card): number {
+[7m  [0m [91m  ~~~~~~~~~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m67[0m:[93m30[0m - [91merror[0m[90m TS1005: [0m',' expected.
+
+[7m67[0m   calculateFullToughness(card: Card): number {
+[7m  [0m [91m                             ~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m67[0m:[93m37[0m - [91merror[0m[90m TS1005: [0m';' expected.
+
+[7m67[0m   calculateFullToughness(card: Card): number {
+[7m  [0m [91m                                    ~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m67[0m:[93m39[0m - [91merror[0m[90m TS1434: [0mUnexpected keyword or identifier.
+
+[7m67[0m   calculateFullToughness(card: Card): number {
+[7m  [0m [91m                                      ~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m67[0m:[93m39[0m - [91merror[0m[90m TS2693: [0m'number' only refers to a type, but is being used as a value here.
+
+[7m67[0m   calculateFullToughness(card: Card): number {
+[7m  [0m [91m                                      ~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m81[0m:[93m1[0m - [91merror[0m[90m TS1005: [0m'}' expected.
+
+[7m81[0m 
+[7m  [0m [91m[0m
+
+
+[39m[22m
+
+× Failed to compile.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m283.51 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-16T23:23:25.482Z - Hash: 452de38b9c3e0fd3 - Time: 267ms
+[1m[31m
+Error: [96msrc/app/game-page/game-page.component.html[0m:[93m5[0m:[93m20[0m - [91merror[0m[90m TS2339: [0mProperty 'setPhase' does not exist on type 'GamePageComponent'.
+
+[7m5[0m     (phaseChange)="setPhase($event)"
+[7m [0m [91m                   ~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-page.component.ts[0m:[93m11[0m:[93m18[0m
+    [7m11[0m     templateUrl: './game-page.component.html',
+    [7m  [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component GamePageComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m77[0m:[93m32[0m - [91merror[0m[90m TS2339: [0mProperty 'rawStats' does not exist on type 'CardAreaComponent'.
+
+[7m77[0m                   <span *ngIf="rawStats" class="creature-stats">
+[7m  [0m [91m                               ~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m7[0m:[93m18[0m
+    [7m7[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m80[0m:[93m33[0m - [91merror[0m[90m TS2339: [0mProperty 'rawStats' does not exist on type 'CardAreaComponent'.
+
+[7m80[0m                   <span *ngIf="!rawStats" class="creature-stats">
+[7m  [0m [91m                                ~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m7[0m:[93m18[0m
+    [7m7[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m81[0m:[93m59[0m - [91merror[0m[90m TS2339: [0mProperty 'calculateFullToughness' does not exist on type 'CardAreaComponent'.
+
+[7m81[0m                     P/T: {{calculateFullPower(card)}} / {{calculateFullToughness(card)}}
+[7m  [0m [91m                                                          ~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m7[0m:[93m18[0m
+    [7m7[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m55[0m:[93m34[0m - [91merror[0m[90m TS2551: [0mProperty 'getPowerIncreaseFromText' does not exist on type 'Card'. Did you mean 'powerIncreaseFromText'?
+
+[7m55[0m         rawPower += attachedCard.getPowerIncreaseFromText();
+[7m  [0m [91m                                 ~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/entities/Card.ts[0m:[93m20[0m:[93m12[0m
+    [7m20[0m     public powerIncreaseFromText: number = 0; // some cards have text that increases equipped creatures power and toughness, like equipment or auras, this is the amount of increase from that text
+    [7m  [0m [96m           ~~~~~~~~~~~~~~~~~~~~~[0m
+    'powerIncreaseFromText' is declared here.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m58[0m:[93m12[0m - [91merror[0m[90m TS2339: [0mProperty 'playerService' does not exist on type 'CardAreaComponent'.
+
+[7m58[0m       this.playerService.getPlayerById(this.playerId)?.battlefield.forEach(battlefieldCard => {
+[7m  [0m [91m           ~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m58[0m:[93m76[0m - [91merror[0m[90m TS7006: [0mParameter 'battlefieldCard' implicitly has an 'any' type.
+
+[7m58[0m       this.playerService.getPlayerById(this.playerId)?.battlefield.forEach(battlefieldCard => {
+[7m  [0m [91m                                                                           ~~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m64[0m:[93m5[0m - [91merror[0m[90m TS1005: [0m',' expected.
+
+[7m64[0m     return rawPower;
+[7m  [0m [91m    ~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m67[0m:[93m3[0m - [91merror[0m[90m TS2304: [0mCannot find name 'calculateFullToughness'.
+
+[7m67[0m   calculateFullToughness(card: Card): number {
+[7m  [0m [91m  ~~~~~~~~~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m67[0m:[93m30[0m - [91merror[0m[90m TS1005: [0m',' expected.
+
+[7m67[0m   calculateFullToughness(card: Card): number {
+[7m  [0m [91m                             ~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m67[0m:[93m37[0m - [91merror[0m[90m TS1005: [0m';' expected.
+
+[7m67[0m   calculateFullToughness(card: Card): number {
+[7m  [0m [91m                                    ~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m67[0m:[93m39[0m - [91merror[0m[90m TS1434: [0mUnexpected keyword or identifier.
+
+[7m67[0m   calculateFullToughness(card: Card): number {
+[7m  [0m [91m                                      ~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m67[0m:[93m39[0m - [91merror[0m[90m TS2693: [0m'number' only refers to a type, but is being used as a value here.
+
+[7m67[0m   calculateFullToughness(card: Card): number {
+[7m  [0m [91m                                      ~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m81[0m:[93m1[0m - [91merror[0m[90m TS1005: [0m'}' expected.
+
+[7m81[0m 
+[7m  [0m [91m[0m
+
+
+[39m[22m
+
+× Failed to compile.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m283.64 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-16T23:28:45.185Z - Hash: 8c047500a981becf - Time: 202ms
+[1m[31m
+Error: [96msrc/app/game-page/game-page.component.html[0m:[93m5[0m:[93m20[0m - [91merror[0m[90m TS2339: [0mProperty 'setPhase' does not exist on type 'GamePageComponent'.
+
+[7m5[0m     (phaseChange)="setPhase($event)"
+[7m [0m [91m                   ~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-page.component.ts[0m:[93m11[0m:[93m18[0m
+    [7m11[0m     templateUrl: './game-page.component.html',
+    [7m  [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component GamePageComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m77[0m:[93m32[0m - [91merror[0m[90m TS2339: [0mProperty 'rawStats' does not exist on type 'CardAreaComponent'.
+
+[7m77[0m                   <span *ngIf="rawStats" class="creature-stats">
+[7m  [0m [91m                               ~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m7[0m:[93m18[0m
+    [7m7[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m80[0m:[93m33[0m - [91merror[0m[90m TS2339: [0mProperty 'rawStats' does not exist on type 'CardAreaComponent'.
+
+[7m80[0m                   <span *ngIf="!rawStats" class="creature-stats">
+[7m  [0m [91m                                ~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m7[0m:[93m18[0m
+    [7m7[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m81[0m:[93m59[0m - [91merror[0m[90m TS2339: [0mProperty 'calculateFullToughness' does not exist on type 'CardAreaComponent'.
+
+[7m81[0m                     P/T: {{calculateFullPower(card)}} / {{calculateFullToughness(card)}}
+[7m  [0m [91m                                                          ~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m7[0m:[93m18[0m
+    [7m7[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m55[0m:[93m34[0m - [91merror[0m[90m TS2551: [0mProperty 'getPowerIncreaseFromText' does not exist on type 'Card'. Did you mean 'powerIncreaseFromText'?
+
+[7m55[0m         rawPower += attachedCard.getPowerIncreaseFromText();
+[7m  [0m [91m                                 ~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/entities/Card.ts[0m:[93m20[0m:[93m12[0m
+    [7m20[0m     public powerIncreaseFromText: number = 0; // some cards have text that increases equipped creatures power and toughness, like equipment or auras, this is the amount of increase from that text
+    [7m  [0m [96m           ~~~~~~~~~~~~~~~~~~~~~[0m
+    'powerIncreaseFromText' is declared here.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m58[0m:[93m12[0m - [91merror[0m[90m TS2339: [0mProperty 'playerService' does not exist on type 'CardAreaComponent'.
+
+[7m58[0m       this.playerService.getPlayerById(this.playerId)?.battlefield.forEach(battlefieldCard => {
+[7m  [0m [91m           ~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m58[0m:[93m76[0m - [91merror[0m[90m TS7006: [0mParameter 'battlefieldCard' implicitly has an 'any' type.
+
+[7m58[0m       this.playerService.getPlayerById(this.playerId)?.battlefield.forEach(battlefieldCard => {
+[7m  [0m [91m                                                                           ~~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m64[0m:[93m5[0m - [91merror[0m[90m TS1005: [0m',' expected.
+
+[7m64[0m     return rawPower;
+[7m  [0m [91m    ~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m67[0m:[93m3[0m - [91merror[0m[90m TS2304: [0mCannot find name 'calculateFullToughness'.
+
+[7m67[0m   calculateFullToughness(card: Card): number {
+[7m  [0m [91m  ~~~~~~~~~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m67[0m:[93m30[0m - [91merror[0m[90m TS1005: [0m',' expected.
+
+[7m67[0m   calculateFullToughness(card: Card): number {
+[7m  [0m [91m                             ~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m67[0m:[93m37[0m - [91merror[0m[90m TS1005: [0m';' expected.
+
+[7m67[0m   calculateFullToughness(card: Card): number {
+[7m  [0m [91m                                    ~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m67[0m:[93m39[0m - [91merror[0m[90m TS1434: [0mUnexpected keyword or identifier.
+
+[7m67[0m   calculateFullToughness(card: Card): number {
+[7m  [0m [91m                                      ~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m67[0m:[93m39[0m - [91merror[0m[90m TS2693: [0m'number' only refers to a type, but is being used as a value here.
+
+[7m67[0m   calculateFullToughness(card: Card): number {
+[7m  [0m [91m                                      ~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m81[0m:[93m1[0m - [91merror[0m[90m TS1005: [0m'}' expected.
+
+[7m81[0m 
+[7m  [0m [91m[0m
+
+
+[39m[22m
+
+× Failed to compile.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m283.80 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-16T23:29:30.760Z - Hash: bfb214ac2a66f56b - Time: 273ms
+[1m[31m
+Error: [96msrc/app/game-page/game-page.component.html[0m:[93m5[0m:[93m20[0m - [91merror[0m[90m TS2339: [0mProperty 'setPhase' does not exist on type 'GamePageComponent'.
+
+[7m5[0m     (phaseChange)="setPhase($event)"
+[7m [0m [91m                   ~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-page.component.ts[0m:[93m11[0m:[93m18[0m
+    [7m11[0m     templateUrl: './game-page.component.html',
+    [7m  [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component GamePageComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m77[0m:[93m32[0m - [91merror[0m[90m TS2339: [0mProperty 'rawStats' does not exist on type 'CardAreaComponent'.
+
+[7m77[0m                   <span *ngIf="rawStats" class="creature-stats">
+[7m  [0m [91m                               ~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m7[0m:[93m18[0m
+    [7m7[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m80[0m:[93m33[0m - [91merror[0m[90m TS2339: [0mProperty 'rawStats' does not exist on type 'CardAreaComponent'.
+
+[7m80[0m                   <span *ngIf="!rawStats" class="creature-stats">
+[7m  [0m [91m                                ~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m7[0m:[93m18[0m
+    [7m7[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m81[0m:[93m59[0m - [91merror[0m[90m TS2339: [0mProperty 'calculateFullToughness' does not exist on type 'CardAreaComponent'.
+
+[7m81[0m                     P/T: {{calculateFullPower(card)}} / {{calculateFullToughness(card)}}
+[7m  [0m [91m                                                          ~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m7[0m:[93m18[0m
+    [7m7[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m58[0m:[93m12[0m - [91merror[0m[90m TS2339: [0mProperty 'playerService' does not exist on type 'CardAreaComponent'.
+
+[7m58[0m       this.playerService.getPlayerById(this.playerId)?.battlefield.forEach(battlefieldCard => {
+[7m  [0m [91m           ~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m58[0m:[93m76[0m - [91merror[0m[90m TS7006: [0mParameter 'battlefieldCard' implicitly has an 'any' type.
+
+[7m58[0m       this.playerService.getPlayerById(this.playerId)?.battlefield.forEach(battlefieldCard => {
+[7m  [0m [91m                                                                           ~~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m64[0m:[93m5[0m - [91merror[0m[90m TS1005: [0m',' expected.
+
+[7m64[0m     return rawPower;
+[7m  [0m [91m    ~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m67[0m:[93m3[0m - [91merror[0m[90m TS2304: [0mCannot find name 'calculateFullToughness'.
+
+[7m67[0m   calculateFullToughness(card: Card): number {
+[7m  [0m [91m  ~~~~~~~~~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m67[0m:[93m30[0m - [91merror[0m[90m TS1005: [0m',' expected.
+
+[7m67[0m   calculateFullToughness(card: Card): number {
+[7m  [0m [91m                             ~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m67[0m:[93m37[0m - [91merror[0m[90m TS1005: [0m';' expected.
+
+[7m67[0m   calculateFullToughness(card: Card): number {
+[7m  [0m [91m                                    ~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m67[0m:[93m39[0m - [91merror[0m[90m TS1434: [0mUnexpected keyword or identifier.
+
+[7m67[0m   calculateFullToughness(card: Card): number {
+[7m  [0m [91m                                      ~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m67[0m:[93m39[0m - [91merror[0m[90m TS2693: [0m'number' only refers to a type, but is being used as a value here.
+
+[7m67[0m   calculateFullToughness(card: Card): number {
+[7m  [0m [91m                                      ~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m81[0m:[93m1[0m - [91merror[0m[90m TS1005: [0m'}' expected.
+
+[7m81[0m 
+[7m  [0m [91m[0m
+
+
+[39m[22m
+
+× Failed to compile.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m285.75 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-16T23:30:07.743Z - Hash: 34d8a8e1f4f1b778 - Time: 263ms
+[1m[31m
+Error: [96msrc/app/game-page/game-page.component.html[0m:[93m5[0m:[93m20[0m - [91merror[0m[90m TS2339: [0mProperty 'setPhase' does not exist on type 'GamePageComponent'.
+
+[7m5[0m     (phaseChange)="setPhase($event)"
+[7m [0m [91m                   ~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-page.component.ts[0m:[93m11[0m:[93m18[0m
+    [7m11[0m     templateUrl: './game-page.component.html',
+    [7m  [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component GamePageComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m77[0m:[93m32[0m - [91merror[0m[90m TS2339: [0mProperty 'rawStats' does not exist on type 'CardAreaComponent'.
+
+[7m77[0m                   <span *ngIf="rawStats" class="creature-stats">
+[7m  [0m [91m                               ~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m8[0m:[93m18[0m
+    [7m8[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m80[0m:[93m33[0m - [91merror[0m[90m TS2339: [0mProperty 'rawStats' does not exist on type 'CardAreaComponent'.
+
+[7m80[0m                   <span *ngIf="!rawStats" class="creature-stats">
+[7m  [0m [91m                                ~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m8[0m:[93m18[0m
+    [7m8[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+[39m[22m
+
+× Failed to compile.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m285.26 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-16T23:30:28.772Z - Hash: 3e1d53734e71e774 - Time: 172ms
+[1m[31m
+Error: [96msrc/app/game-page/game-page.component.html[0m:[93m5[0m:[93m20[0m - [91merror[0m[90m TS2339: [0mProperty 'setPhase' does not exist on type 'GamePageComponent'.
+
+[7m5[0m     (phaseChange)="setPhase($event)"
+[7m [0m [91m                   ~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-page.component.ts[0m:[93m11[0m:[93m18[0m
+    [7m11[0m     templateUrl: './game-page.component.html',
+    [7m  [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component GamePageComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m77[0m:[93m32[0m - [91merror[0m[90m TS2339: [0mProperty 'rawStats' does not exist on type 'CardAreaComponent'.
+
+[7m77[0m                   <span *ngIf="rawStats" class="creature-stats">
+[7m  [0m [91m                               ~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m8[0m:[93m18[0m
+    [7m8[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m80[0m:[93m33[0m - [91merror[0m[90m TS2339: [0mProperty 'rawStats' does not exist on type 'CardAreaComponent'.
+
+[7m80[0m                   <span *ngIf="!rawStats" class="creature-stats">
+[7m  [0m [91m                                ~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m8[0m:[93m18[0m
+    [7m8[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+[39m[22m
+
+× Failed to compile.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m285.27 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-16T23:37:10.500Z - Hash: 1730cf9e7a27c54e - Time: 206ms
+[1m[31m
+Error: [96msrc/app/game-page/game-page.component.html[0m:[93m5[0m:[93m20[0m - [91merror[0m[90m TS2339: [0mProperty 'setPhase' does not exist on type 'GamePageComponent'.
+
+[7m5[0m     (phaseChange)="setPhase($event)"
+[7m [0m [91m                   ~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-page.component.ts[0m:[93m11[0m:[93m18[0m
+    [7m11[0m     templateUrl: './game-page.component.html',
+    [7m  [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component GamePageComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m77[0m:[93m32[0m - [91merror[0m[90m TS2339: [0mProperty 'rawStats' does not exist on type 'CardAreaComponent'.
+
+[7m77[0m                   <span *ngIf="rawStats" class="creature-stats">
+[7m  [0m [91m                               ~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m8[0m:[93m18[0m
+    [7m8[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m80[0m:[93m33[0m - [91merror[0m[90m TS2339: [0mProperty 'rawStats' does not exist on type 'CardAreaComponent'.
+
+[7m80[0m                   <span *ngIf="!rawStats" class="creature-stats">
+[7m  [0m [91m                                ~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m8[0m:[93m18[0m
+    [7m8[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+[39m[22m
+
+× Failed to compile.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m285.31 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-16T23:38:54.827Z - Hash: d96362e17424db27 - Time: 184ms
+[1m[31m
+Error: [96msrc/app/game-page/game-page.component.html[0m:[93m5[0m:[93m20[0m - [91merror[0m[90m TS2339: [0mProperty 'setPhase' does not exist on type 'GamePageComponent'.
+
+[7m5[0m     (phaseChange)="setPhase($event)"
+[7m [0m [91m                   ~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-page.component.ts[0m:[93m11[0m:[93m18[0m
+    [7m11[0m     templateUrl: './game-page.component.html',
+    [7m  [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component GamePageComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m77[0m:[93m32[0m - [91merror[0m[90m TS2339: [0mProperty 'rawStats' does not exist on type 'CardAreaComponent'.
+
+[7m77[0m                   <span *ngIf="rawStats" class="creature-stats">
+[7m  [0m [91m                               ~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m8[0m:[93m18[0m
+    [7m8[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m80[0m:[93m33[0m - [91merror[0m[90m TS2339: [0mProperty 'rawStats' does not exist on type 'CardAreaComponent'.
+
+[7m80[0m                   <span *ngIf="!rawStats" class="creature-stats">
+[7m  [0m [91m                                ~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m8[0m:[93m18[0m
+    [7m8[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+[39m[22m
+
+× Failed to compile.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m285.31 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-16T23:39:01.100Z - Hash: 6f99d5bf94cc7644 - Time: 164ms
+[1m[31m
+Error: [96msrc/app/game-page/game-page.component.html[0m:[93m5[0m:[93m20[0m - [91merror[0m[90m TS2339: [0mProperty 'setPhase' does not exist on type 'GamePageComponent'.
+
+[7m5[0m     (phaseChange)="setPhase($event)"
+[7m [0m [91m                   ~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-page.component.ts[0m:[93m11[0m:[93m18[0m
+    [7m11[0m     templateUrl: './game-page.component.html',
+    [7m  [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component GamePageComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m77[0m:[93m32[0m - [91merror[0m[90m TS2339: [0mProperty 'rawStats' does not exist on type 'CardAreaComponent'.
+
+[7m77[0m                   <span *ngIf="rawStats" class="creature-stats">
+[7m  [0m [91m                               ~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m8[0m:[93m18[0m
+    [7m8[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m80[0m:[93m33[0m - [91merror[0m[90m TS2339: [0mProperty 'rawStats' does not exist on type 'CardAreaComponent'.
+
+[7m80[0m                   <span *ngIf="!rawStats" class="creature-stats">
+[7m  [0m [91m                                ~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m8[0m:[93m18[0m
+    [7m8[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+[39m[22m
+
+× Failed to compile.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m286.07 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-16T23:39:39.821Z - Hash: 060d29628ee20a72 - Time: 374ms
+[1m[31m
+Error: [96msrc/app/game-page/game-page.component.ts[0m:[93m307[0m:[93m2[0m - [91merror[0m[90m TS1005: [0m'}' expected.
+
+[7m307[0m }
+[7m   [0m [91m [0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m77[0m:[93m32[0m - [91merror[0m[90m TS2339: [0mProperty 'rawStats' does not exist on type 'CardAreaComponent'.
+
+[7m77[0m                   <span *ngIf="rawStats" class="creature-stats">
+[7m  [0m [91m                               ~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m8[0m:[93m18[0m
+    [7m8[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m80[0m:[93m33[0m - [91merror[0m[90m TS2339: [0mProperty 'rawStats' does not exist on type 'CardAreaComponent'.
+
+[7m80[0m                   <span *ngIf="!rawStats" class="creature-stats">
+[7m  [0m [91m                                ~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m8[0m:[93m18[0m
+    [7m8[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+[39m[22m
+
+× Failed to compile.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m286.11 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-16T23:40:24.279Z - Hash: 466000ba140df4e8 - Time: 265ms
+[1m[31m
+Error: [96msrc/app/game-page/game-page.component.ts[0m:[93m307[0m:[93m2[0m - [91merror[0m[90m TS1005: [0m'}' expected.
+
+[7m307[0m }
+[7m   [0m [91m [0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m77[0m:[93m32[0m - [91merror[0m[90m TS2339: [0mProperty 'rawStats' does not exist on type 'CardAreaComponent'.
+
+[7m77[0m                   <span *ngIf="rawStats" class="creature-stats">
+[7m  [0m [91m                               ~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m8[0m:[93m18[0m
+    [7m8[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m80[0m:[93m33[0m - [91merror[0m[90m TS2339: [0mProperty 'rawStats' does not exist on type 'CardAreaComponent'.
+
+[7m80[0m                   <span *ngIf="!rawStats" class="creature-stats">
+[7m  [0m [91m                                ~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m8[0m:[93m18[0m
+    [7m8[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+[39m[22m
+
+× Failed to compile.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m286.75 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-16T23:42:03.804Z - Hash: 115d271087327615 - Time: 282ms
+[1m[31m
+Error: [96msrc/app/game-page/game-page.component.ts[0m:[93m307[0m:[93m2[0m - [91merror[0m[90m TS1005: [0m'}' expected.
+
+[7m307[0m }
+[7m   [0m [91m [0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m77[0m:[93m32[0m - [91merror[0m[90m TS2339: [0mProperty 'rawStats' does not exist on type 'CardAreaComponent'.
+
+[7m77[0m                   <span *ngIf="rawStats" class="creature-stats">
+[7m  [0m [91m                               ~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m8[0m:[93m18[0m
+    [7m8[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m80[0m:[93m33[0m - [91merror[0m[90m TS2339: [0mProperty 'rawStats' does not exist on type 'CardAreaComponent'.
+
+[7m80[0m                   <span *ngIf="!rawStats" class="creature-stats">
+[7m  [0m [91m                                ~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m8[0m:[93m18[0m
+    [7m8[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+Error: [96msrc/entities/Card.ts[0m:[93m96[0m:[93m5[0m - [91merror[0m[90m TS1128: [0mDeclaration or statement expected.
+
+[7m96[0m     private parsePTIncreasesFromText(): void {
+[7m  [0m [91m    ~~~~~~~[0m
+
+
+[39m[22m
+
+× Failed to compile.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m286.46 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-16T23:42:07.743Z - Hash: df4efaf8edff497c - Time: 211ms
+[1m[31m
+Error: [96msrc/app/game-page/game-page.component.ts[0m:[93m307[0m:[93m2[0m - [91merror[0m[90m TS1005: [0m'}' expected.
+
+[7m307[0m }
+[7m   [0m [91m [0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m77[0m:[93m32[0m - [91merror[0m[90m TS2339: [0mProperty 'rawStats' does not exist on type 'CardAreaComponent'.
+
+[7m77[0m                   <span *ngIf="rawStats" class="creature-stats">
+[7m  [0m [91m                               ~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m8[0m:[93m18[0m
+    [7m8[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m80[0m:[93m33[0m - [91merror[0m[90m TS2339: [0mProperty 'rawStats' does not exist on type 'CardAreaComponent'.
+
+[7m80[0m                   <span *ngIf="!rawStats" class="creature-stats">
+[7m  [0m [91m                                ~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m8[0m:[93m18[0m
+    [7m8[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+[39m[22m
+
+× Failed to compile.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m286.46 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-16T23:42:49.131Z - Hash: 1fc3d21a2802af31 - Time: 170ms
+[1m[31m
+Error: [96msrc/app/game-page/game-page.component.ts[0m:[93m307[0m:[93m2[0m - [91merror[0m[90m TS1005: [0m'}' expected.
+
+[7m307[0m }
+[7m   [0m [91m [0m
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m77[0m:[93m32[0m - [91merror[0m[90m TS2339: [0mProperty 'rawStats' does not exist on type 'CardAreaComponent'.
+
+[7m77[0m                   <span *ngIf="rawStats" class="creature-stats">
+[7m  [0m [91m                               ~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m8[0m:[93m18[0m
+    [7m8[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m80[0m:[93m33[0m - [91merror[0m[90m TS2339: [0mProperty 'rawStats' does not exist on type 'CardAreaComponent'.
+
+[7m80[0m                   <span *ngIf="!rawStats" class="creature-stats">
+[7m  [0m [91m                                ~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m8[0m:[93m18[0m
+    [7m8[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+[39m[22m
+
+× Failed to compile.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m286.74 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-16T23:43:19.227Z - Hash: 6baecf99fe7275ea - Time: 293ms
+[1m[31m
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m77[0m:[93m32[0m - [91merror[0m[90m TS2339: [0mProperty 'rawStats' does not exist on type 'CardAreaComponent'.
+
+[7m77[0m                   <span *ngIf="rawStats" class="creature-stats">
+[7m  [0m [91m                               ~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m8[0m:[93m18[0m
+    [7m8[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m80[0m:[93m33[0m - [91merror[0m[90m TS2339: [0mProperty 'rawStats' does not exist on type 'CardAreaComponent'.
+
+[7m80[0m                   <span *ngIf="!rawStats" class="creature-stats">
+[7m  [0m [91m                                ~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m8[0m:[93m18[0m
+    [7m8[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+[39m[22m
+
+× Failed to compile.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m286.74 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-16T23:43:30.411Z - Hash: 4d01dbf42c758aa5 - Time: 259ms
+[1m[31m
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m77[0m:[93m32[0m - [91merror[0m[90m TS2339: [0mProperty 'rawStats' does not exist on type 'CardAreaComponent'.
+
+[7m77[0m                   <span *ngIf="rawStats" class="creature-stats">
+[7m  [0m [91m                               ~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m8[0m:[93m18[0m
+    [7m8[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m80[0m:[93m33[0m - [91merror[0m[90m TS2339: [0mProperty 'rawStats' does not exist on type 'CardAreaComponent'.
+
+[7m80[0m                   <span *ngIf="!rawStats" class="creature-stats">
+[7m  [0m [91m                                ~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m8[0m:[93m18[0m
+    [7m8[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+[39m[22m
+
+× Failed to compile.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m286.88 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-16T23:46:42.491Z - Hash: e90d27e65f182ede - Time: 277ms
+[1m[31m
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m77[0m:[93m32[0m - [91merror[0m[90m TS2339: [0mProperty 'rawStats' does not exist on type 'CardAreaComponent'.
+
+[7m77[0m                   <span *ngIf="rawStats" class="creature-stats">
+[7m  [0m [91m                               ~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m8[0m:[93m18[0m
+    [7m8[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+Error: [96msrc/app/shared/card-area/card-area.component.html[0m:[93m80[0m:[93m33[0m - [91merror[0m[90m TS2339: [0mProperty 'rawStats' does not exist on type 'CardAreaComponent'.
+
+[7m80[0m                   <span *ngIf="!rawStats" class="creature-stats">
+[7m  [0m [91m                                ~~~~~~~~[0m
+
+  [96msrc/app/shared/card-area/card-area.component.ts[0m:[93m8[0m:[93m18[0m
+    [7m8[0m     templateUrl: './card-area.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardAreaComponent.
+
+
+[39m[22m
+
+× Failed to compile.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m286.88 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-16T23:47:22.528Z - Hash: 643635a7ac5db7fa - Time: 178ms
+
+√ Compiled successfully.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m286.96 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-16T23:48:06.287Z - Hash: c32e912873289a1d - Time: 218ms
+
+√ Compiled successfully.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m285.73 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-16T23:51:15.485Z - Hash: 27ab1edd69536b8a - Time: 206ms
+
+√ Compiled successfully.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m287.25 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-16T23:52:45.906Z - Hash: 67ec2cef465f39e9 - Time: 227ms
+
+√ Compiled successfully.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m286.03 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-16T23:53:04.997Z - Hash: f03b4f19ba96e584 - Time: 293ms
+
+√ Compiled successfully.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m287.25 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-16T23:53:11.200Z - Hash: 67ec2cef465f39e9 - Time: 222ms
+
+√ Compiled successfully.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m287.30 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-16T23:53:38.655Z - Hash: 42afd1bbf0f3c910 - Time: 280ms
+
+√ Compiled successfully.
