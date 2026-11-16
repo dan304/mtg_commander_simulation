@@ -55,11 +55,11 @@ export class Card {
         if(!this.counters) {
             this.counters = [];
         }
-        if(this.counters.map(c => c.getName()).includes(counter.getName())) {
-            const existingCounter = this.counters.find(c => c.getName() === counter.getName());
-            if(existingCounter) {
-                existingCounter.setAmount(existingCounter.getAmount() + counter.getAmount());
-            }
+        const existingCounter = this.counters.find(c =>
+            c.getType() === counter.getType() && c.getName() === counter.getName()
+        );
+        if(existingCounter) {
+            existingCounter.setAmount(existingCounter.getAmount() + counter.getAmount());
         } else {
             this.counters.push(counter);
         }

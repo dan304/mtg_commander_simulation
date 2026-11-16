@@ -12,6 +12,8 @@ export class Player {
     public exiled: Card[];
     public editmode: boolean = false;
     public commander: Card | null = null; // each player always has a commander, a legendary creature or planeswalker that starts in the command zone, can be played as if in hand
+    public poisonCounters = 0;
+    public commanderDamageByPlayerId: Record<number, number> = {};
 
     constructor(name: string, playerId: number) {
         this.name = name;
@@ -45,6 +47,29 @@ export class Player {
         this.exiled = [
             new Card('Pacifism', 'Enchanted creature cannot attack or block.', '{1}{W}', ['Enchantment'])
         ];
+        this.deck = [
+            new Card('Forest', 'Tap: Add G.', '', ['Land']),
+            new Card('Mountain', 'Tap: Add R.', '', ['Land']),
+            new Card('Lightning Bolt', 'Deal 3 damage to any target.', '{R}', ['Instant']),
+            new Card('Counterspell', 'Counter target spell.', '{U}{U}', ['Instant']),
+            new Card('Doom Blade', 'Destroy target nonblack creature.', '{1}{B}', ['Instant']),
+            new Card('Sol Ring', 'Tap: Add two colorless mana.', '{1}', ['Artifact']),
+            new Card('Command Tower', 'Add one mana of any color in your commander’s color identity.', '', ['Land']),
+            new Card('Arcane Signet', 'Tap: Add one mana of any color in your commander’s color identity.', '{2}', ['Artifact']),
+            new Card('Pacifism', 'Enchanted creature cannot attack or block.', '{1}{W}', ['Enchantment']),
+            new Card('Shivan Dragon', 'Flying. {R}: Shivan Dragon gets +1/+0 until end of turn.', '{4}{R}{R}', ['Creature'], 5, 5)
+        ];
+        this.commander = new Card(
+            `${this.name}'s Commander`,
+            'Demo commander card for interaction testing.',
+            '{2}{G}',
+            ['Legendary', 'Creature'],
+            3,
+            3
+        );
+        this.commander.isCommander = true;
+        this.commander.legendary = true;
+        this.commander.inCommanderZone = true;
     }
 
     public addLife(amount: number): void {

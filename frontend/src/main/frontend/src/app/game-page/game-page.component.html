@@ -47,10 +47,21 @@
             incrementButtonIcon="pi pi-plus"
             decrementButtonIcon="pi pi-minus">
           </p-inputnumber>
+          @if (player.commander; as commander) {
+            <button
+              type="button"
+              class="commander-selector"
+              [title]="getCommanderTooltip(commander)"
+              [attr.aria-label]="'View ' + commander.getName() + ' in card details'"
+              (click)="selectCommander(player)">
+              {{commander.getName()}}
+            </button>
+          }
           <span class="player-stats">
             <span class="player-stat">Hand: {{player.hand.length}}</span>
             <span class="player-stat">Lands: {{player.lands.length}}</span>
             <span class="player-stat">Deck: {{player.deck.length}}</span>
+            <span class="player-stat">Poison: {{player.poisonCounters}}</span>
           </span>
         </div>
         <div class="player-info">
@@ -87,7 +98,24 @@
           </app-card-area>
         </div>
         <div class="player-controls">
-          <button>Interaction Menu</button>
+          <button
+            type="button"
+            class="interaction-menu-button"
+            [attr.aria-expanded]="interactionMenuPlayerId === player.playerId"
+            (click)="toggleInteractionMenu(player)">
+            Interaction Menu
+          </button>
+          @if (interactionMenuPlayerId === player.playerId) {
+            <div class="interaction-menu" role="group" [attr.aria-label]="player.name + ' interactions'">
+              <button type="button" (click)="openInteraction(player, 'draw')">Draw cards</button>
+              <button type="button" (click)="openInteraction(player, 'poison')">Set poison counters</button>
+              <button type="button" (click)="openInteraction(player, 'commander-damage')">Set commander damage</button>
+              <button type="button" (click)="openInteraction(player, 'life')">Set life</button>
+              <button type="button" (click)="openInteraction(player, 'hand')">Edit hand</button>
+              <button type="button" (click)="openInteraction(player, 'scry')">Scry</button>
+              <button type="button" (click)="openInteraction(player, 'surveil')">Surveil</button>
+            </div>
+          }
         </div>
       </div>
     </div>
@@ -110,4 +138,126 @@
       </div>
     </div>
   </main>
+
+  @if (activeInteraction && interactionPlayer; as player) {
+    <div class="game-dialog-backdrop" (click)="closeInteraction()">
+      <section
+        class="game-dialog"
+        role="dialog"
+        aria-modal="true"
+        [attr.aria-labelledby]="'interaction-dialog-title'"
+        (click)="$event.stopPropagation()">
+        <header class="game-dialog-header">
+          <h2 id="interaction-dialog-title">{{getInteractionTitle()}} — {{player.name}}</h2>
+          <button type="button" class="dialog-close" aria-label="Close dialog" (click)="closeInteraction()">×</button>
+        </header>
+
+        @if (activeInteraction === 'draw') {
+          <label class="interaction-field">
+            Cards to draw
+            <input [(ngModel)]="interactionAmount" type="number" min="1" max="999" step="1">
+          </label>
+          <p>Cards in deck: {{player.deck.length}}</p>
+        }
+        @if (activeInteraction === 'poison') {
+          <label class="interaction-field">
+            Poison counters
+            <input [(ngModel)]="interactionAmount" type="number" min="0" max="999" step="1">
+          </label>
+        }
+        @if (activeInteraction === 'commander-damage') {
+          <label class="interaction-field">
+            Commander source
+            <select [(ngModel)]="commanderDamageSourcePlayerId">
+              @for (opponent of players; track opponent.playerId) {
+                @if (opponent.playerId !== player.playerId) {
+                  <option [ngValue]="opponent.playerId">{{opponent.name}}</option>
+                }
+              }
+            </select>
+          </label>
+          <label class="interaction-field">
+            Commander damage
+            <input [(ngModel)]="interactionAmount" type="number" min="0" max="999" step="1">
+          </label>
+        }
+        @if (activeInteraction === 'life') {
+          <label class="interaction-field">
+            Life total
+            <input [(ngModel)]="interactionAmount" type="number" min="-999" max="999" step="1">
+          </label>
+        }
+        @if (activeInteraction === 'hand') {
+          <div class="hand-editor">
+            <h3>Cards in hand ({{player.hand.length}})</h3>
+            @if (player.hand.length === 0) {
+              <p>The hand is empty.</p>
+            }
+            @for (card of player.hand; track $index) {
+              <div class="hand-card-row">
+                <span>{{card.getName()}}</span>
+                <button type="button" (click)="moveHandCardToDeck(player, card)">Return to deck</button>
+              </div>
+            }
+            <label class="interaction-field">
+              Add a card from the deck
+              <select [(ngModel)]="selectedDeckCard">
+                <option [ngValue]="null">Select a card</option>
+                @for (card of player.deck; track $index) {
+                  <option [ngValue]="card">{{card.getName()}}</option>
+                }
+              </select>
+            </label>
+            <button
+              type="button"
+              class="dialog-action"
+              [disabled]="!selectedDeckCard"
+              (click)="moveDeckCardToHand()">
+              Add to hand
+            </button>
+          </div>
+        }
+        @if (activeInteraction === 'scry' || activeInteraction === 'surveil') {
+          <label class="interaction-field">
+            Cards to inspect
+            <input
+              [(ngModel)]="interactionAmount"
+              (ngModelChange)="refreshTopCardPreview()"
+              type="number"
+              min="1"
+              [max]="player.deck.length"
+              step="1">
+          </label>
+          @if (interactionPreviewCards.length === 0) {
+            <p>There are no cards left in this player’s deck.</p>
+          }
+          @for (card of interactionPreviewCards; track $index) {
+            <label class="top-card-row">
+              <span>{{card.getName()}}</span>
+              <select
+                [ngModel]="interactionCardDestinations[$index]"
+                (ngModelChange)="interactionCardDestinations[$index] = $event">
+                <option value="top">Keep on top</option>
+                @if (activeInteraction === 'scry') {
+                  <option value="bottom">Put on bottom</option>
+                } @else {
+                  <option value="graveyard">Put in graveyard</option>
+                }
+              </select>
+            </label>
+          }
+        }
+
+        @if (interactionError) {
+          <p class="interaction-error" role="alert">{{interactionError}}</p>
+        }
+        <footer class="game-dialog-actions">
+          @if (activeInteraction !== 'hand') {
+            <button type="button" class="dialog-action" (click)="applyInteraction()">Apply</button>
+          }
+          <button type="button" class="dialog-secondary" (click)="closeInteraction()">Close</button>
+        </footer>
+      </section>
+    </div>
+  }
 </div>

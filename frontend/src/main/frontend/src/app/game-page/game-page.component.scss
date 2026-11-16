@@ -72,6 +72,7 @@ body {
 
 .player-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -82,6 +83,7 @@ body {
 
 .player-name-control {
   display: flex;
+  flex: 1 1 12ch;
   align-items: center;
   gap: 4px;
   min-width: 0;
@@ -117,6 +119,7 @@ body {
 
 .player-stats {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   font-size: 0.9rem;
 }

@@ -62,3 +62,195 @@ p-inputnumber.player-life-points .player-life-points-input {
   color: var(--theme-life-input-text);
   background-color: var(--theme-life-input-background);
 }
+
+app-game-page .commander-selector {
+  display: -webkit-box;
+  flex: 0 1 16ch;
+  min-width: 7ch;
+  max-width: 18ch;
+  max-height: 2.4em;
+  overflow: hidden;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--theme-text-strong);
+  font: inherit;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: underline;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  cursor: pointer;
+}
+
+app-game-page .player-controls {
+  position: relative;
+}
+
+app-game-page .interaction-menu {
+  position: absolute;
+  z-index: 20;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  display: flex;
+  width: max-content;
+  max-width: min(280px, calc(100vw - 32px));
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  transform: translateX(-50%);
+  border: 1px solid var(--theme-border);
+  border-radius: 6px;
+  background: var(--theme-surface);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+}
+
+app-game-page .interaction-menu button,
+app-game-page .dialog-action,
+app-game-page .dialog-secondary,
+app-game-page .dialog-close {
+  border: 0;
+  border-radius: 4px;
+  padding: 7px 10px;
+  background: #3498db;
+  color: white;
+  cursor: pointer;
+}
+
+app-game-page .interaction-menu button {
+  text-align: left;
+  white-space: nowrap;
+}
+
+app-game-page .interaction-menu button:hover,
+app-game-page .dialog-action:hover {
+  background: #2980b9;
+}
+
+app-game-page .dialog-secondary {
+  background: #7f8c8d;
+}
+
+app-game-page .dialog-secondary:hover {
+  background: #667780;
+}
+
+app-game-page .dialog-close {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  font-size: 1.25rem;
+}
+
+app-game-page .dialog-action:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.game-dialog-backdrop {
+  position: fixed;
+  z-index: 2000;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.65);
+}
+
+.game-dialog {
+  box-sizing: border-box;
+  width: min(480px, 100%);
+  max-height: 90vh;
+  overflow: auto;
+  padding: 16px;
+  border: 1px solid var(--theme-border);
+  border-radius: 8px;
+  background: var(--theme-surface);
+  color: var(--theme-text);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+}
+
+.game-dialog-header,
+.game-dialog-actions,
+.hand-card-row,
+.top-card-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.game-dialog-header {
+  margin-bottom: 16px;
+}
+
+.game-dialog-header h2 {
+  margin: 0;
+  color: var(--theme-text-strong);
+  font-size: 1.15rem;
+}
+
+.game-dialog p {
+  margin: 8px 0;
+}
+
+.interaction-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 10px 0;
+  color: var(--theme-text-strong);
+}
+
+.interaction-field input,
+.interaction-field select,
+.top-card-row select {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 7px;
+  border: 1px solid var(--theme-border);
+  border-radius: 4px;
+  background: var(--theme-surface);
+  color: var(--theme-text);
+}
+
+.hand-editor h3 {
+  margin: 0 0 8px;
+  color: var(--theme-text-strong);
+}
+
+.hand-card-row {
+  margin: 5px 0;
+  padding: 6px;
+  border-radius: 4px;
+  background: var(--theme-surface-muted);
+}
+
+.hand-card-row button {
+  border: 0;
+  border-radius: 4px;
+  padding: 5px 8px;
+  background: #7f8c8d;
+  color: white;
+  cursor: pointer;
+}
+
+.top-card-row {
+  margin: 8px 0;
+}
+
+.top-card-row span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.interaction-error {
+  color: #b91c1c;
+  font-weight: 600;
+}
+
+.game-dialog-actions {
+  justify-content: flex-end;
+  margin-top: 16px;
+}

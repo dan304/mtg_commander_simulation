@@ -8,6 +8,43 @@
       }
     </div>
     <div class="card-text">{{selectedCard.getText()}}</div>
+    <section class="counter-section">
+      <div class="section-title">Counters:</div>
+      <ul class="counter-list">
+        @for (counter of selectedCard.counters; track $index) {
+          <li>{{counter.getName()}}: {{counter.getAmount()}}</li>
+        } @empty {
+          <li>No counters on this card.</li>
+        }
+      </ul>
+      <div class="counter-editor">
+        <label>
+          Type
+          <select [(ngModel)]="selectedCounterType" aria-label="Counter type">
+            @for (counterType of counterTypes; track counterType) {
+              <option [ngValue]="counterType">{{counterType}}</option>
+            }
+          </select>
+        </label>
+        @if (selectedCounterType === CounterType.OTHER) {
+          <label>
+            Name
+            <input [(ngModel)]="otherCounterName" type="text" aria-label="Other counter name">
+          </label>
+        }
+        <label>
+          Amount
+          <input [(ngModel)]="counterAmount" type="number" min="1" step="1" aria-label="Counter amount">
+        </label>
+        <div class="counter-actions">
+          <button type="button" class="counter-action" (click)="addCounter()">Add</button>
+          <button type="button" class="counter-action" (click)="removeCounter()">Remove</button>
+        </div>
+      </div>
+      @if (counterMessage) {
+        <p class="counter-message" role="status">{{counterMessage}}</p>
+      }
+    </section>
     <label class="tapped-control">
       <input type="checkbox" [(ngModel)]="selectedCard.tapped">
       <span>Tapped</span>
