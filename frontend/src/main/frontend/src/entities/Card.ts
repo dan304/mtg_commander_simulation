@@ -13,6 +13,9 @@ export class Card {
     public legendary: boolean = false;
     public planeswalkerLoyalty: number = 0;
     public isToken: boolean = false;
+    public isCommander: boolean = false;
+    public commanderManaTax: number = 0; // increases by two everytime it is cast from the command zone
+    public inCommanderZone: boolean = false; // true if the card is in the command zone
 
 
     constructor(name: string, text: string, manaCost: string, types: string[], power: number = 0, toughness: number = 0) {

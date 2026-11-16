@@ -25,7 +25,7 @@ app-root {
   --theme-stat-text: #000000;
   --theme-link: #3498db;
   --theme-life-input-background: #f0f7ff;
-  --theme-life-input-text: #166534;
+  --theme-life-input-text: #8a6d00;
 }
 
 app-root.dark-mode {
@@ -47,20 +47,18 @@ app-root.dark-mode {
 
 p-inputnumber.player-life-points {
   display: inline-flex;
-  width: 40px;
-  min-width: 40px;
+  flex: 0 0 100px;
+  width: 100px;
+  min-width: 100px;
   box-sizing: border-box;
 }
 
 p-inputnumber.player-life-points .player-life-points-input {
+  box-sizing: border-box;
   flex: 1 1 0;
   width: 0;
   min-width: 0;
+  text-align: center;
   color: var(--theme-life-input-text);
   background-color: var(--theme-life-input-background);
-}
-
-p-inputnumber.player-life-points .p-inputnumber-button-group {
-  flex: 0 0 16px;
-  width: 16px;
 }

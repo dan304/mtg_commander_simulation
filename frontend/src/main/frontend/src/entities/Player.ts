@@ -11,6 +11,7 @@ export class Player {
     public battlefield: Card[];
     public exiled: Card[];
     public editmode: boolean = false;
+    public commander: Card | null = null; // each player always has a commander, a legendary creature or planeswalker that starts in the command zone, can be played as if in hand
 
     constructor(name: string, playerId: number) {
         this.name = name;
@@ -25,6 +26,8 @@ export class Player {
     }
 
     public initTestData(): void {
+        // TOD: add randomized commander test data , each of the 4 player ids needs a unique one
+
         this.hand = [
             new Card('Lightning Bolt', 'Deal 3 damage to any target.', '{R}', ['Instant']),
             new Card('Counterspell', 'Counter target spell.', '{U}{U}', ['Instant'])

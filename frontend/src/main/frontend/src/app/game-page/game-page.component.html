@@ -13,18 +13,28 @@
         class="player-area"
         [class.current-player]="player.playerId === currentPlayer">
         <div class="player-header">
-          <span *ngIf="!player.editmode" class="player-name">{{ player.name }}</span>
-          <button
-            type="button"
-            (click)="togglePlayerEdit(player)"
-            class="edit-icon"
-            [attr.aria-label]="player.editmode ? 'Save player name' : 'Edit player name'">
-            <i
-              aria-hidden="true"
-              [ngClass]="player.editmode ? 'pi pi-check' : 'pi pi-pencil'">
-            </i>
-          </button>
-          <input class="player-name-input" *ngIf="player.editmode" type="text" [(ngModel)]="player.name" placeholder="Enter player name" />
+          <div class="player-name-control">
+            <button
+              type="button"
+              (click)="togglePlayerEdit(player)"
+              class="edit-icon"
+              [attr.aria-label]="player.editmode ? 'Save player name' : 'Edit player name'">
+              <i
+                class="pi"
+                [class.pi-check]="player.editmode"
+                [class.pi-pencil]="!player.editmode"
+                aria-hidden="true">
+              </i>
+            </button>
+            <span *ngIf="!player.editmode" class="player-name">{{ player.name }}</span>
+            <input
+              class="player-name-input"
+              *ngIf="player.editmode"
+              type="text"
+              [(ngModel)]="player.name"
+              maxlength="20"
+              placeholder="Enter player name" />
+          </div>
           <p-inputnumber
             styleClass="player-life-points"
             inputStyleClass="player-life-points-input"
