@@ -92,6 +92,14 @@ public class CardRepository {
         cards.put(card.getId(), card);
         return card;
     }
+
+    public List<Card> saveAll(Iterable<Card> cardsToSave) {
+        List<Card> savedCards = new ArrayList<>();
+        for (Card card : cardsToSave) {
+            savedCards.add(save(card));
+        }
+        return savedCards;
+    }
     
     public void deleteById(Long id) {
         Card card = cards.get(id);

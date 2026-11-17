@@ -43,12 +43,15 @@
   <div class="import-controls">
     <h3>Import Controls</h3>
     <button (click)="startTestImport()" [disabled]="importInProgress" class="import-btn">
-      {{importInProgress ? 'Importing...' : 'Start Test Import (1000 lines)'}}
+      {{importInProgress ? 'Importing...' : 'Test Import (no changes)'}}
     </button>
     <button (click)="startImport()" [disabled]="importInProgress" class="import-btn">
-      {{importInProgress ? 'Importing...' : 'Start Full Import (10000 lines)'}}
+      {{importInProgress ? 'Importing...' : 'Start Full Import'}}
     </button>
   </div>
+
+  <p *ngIf="importMessage" role="status">{{importMessage}}</p>
+  <p *ngIf="importError" role="alert">{{importError}}</p>
 
   <div class="actions">
     <button (click)="loadDatabaseStats()" class="refresh-btn">Refresh Statistics</button>

@@ -16,15 +16,14 @@ A Java Spring Boot application with Angular frontend for simulating Magic: The G
 - Connect to PostgreSQL database for card information
 - Load decks from .txt files
 - API access control for human vs AI player interactions
-- Import statistics tracking
-- Full card import functionality
+- Full JSONL card import (currently held in memory until the backend restarts)
 
 ## Running the Application
 
 ### Backend (Spring Boot)
 1. Navigate to `backend` directory
 2. Run: `mvn spring-boot:run`
-3. The backend will start on port 8081
+3. The backend will start on port 8080
 
 ### Frontend (Angular)
 1. Navigate to `frontend/src/main/frontend` directory
@@ -74,10 +73,10 @@ A Java Spring Boot application with Angular frontend for simulating Magic: The G
 - POST `/api/access/generate` - Generate access code for specific endpoint
 - POST `/api/access/validate` - Validate an access code
 
-### Import Statistics
-- GET `/api/import/statistics` - Get latest import statistics
-- GET `/api/database/import-statistics` - Get latest import statistics (alternative endpoint)
-- POST `/api/import/cards?lines=10000&testOnly=false` - Start card import process
+### Card Import
+- POST `/api/import/cards?lines=0&testOnly=false` - Import all available JSONL records
+- POST `/api/import/cards?lines=1000&testOnly=false` - Import up to 1,000 records
+- POST `/api/import/cards?lines=1000&testOnly=true` - Test-mode acknowledgement; imports nothing
 
 ## Security Features
 
@@ -115,7 +114,7 @@ The application includes dummy cards for testing:
 ## Testing the Application
 
 1. Start backend: `mvn spring-boot:run`
-2. Access API at: `http://localhost:8081/api/demo`
+2. Access API at: `http://localhost:8080/api/demo`
 3. Start frontend: `ng serve --port 4201` 
 4. Access UI at: `http://localhost:4201`
 
@@ -182,7 +181,7 @@ The project now includes scripts for managing the PostgreSQL database:
 
 - `run-complete.sh` - Starts the complete system:
   1. Starts PostgreSQL database
-  2. Starts Spring Boot backend (port 8081)
+  2. Starts Spring Boot backend (port 8080)
   3. Waits for initialization and provides status information
 
 ### Docker Setup Notes
@@ -219,141 +218,27 @@ Use `stop-db.sh` to stop just the database.
 
 ## Data Import
 
-### JSON File Structure
-The application will process a JSONL file containing Magic: The Gathering card data with the following key fields:
-- `name`: Card name
-- `oracle_text`: Card effect text (this is the primary text field we use)
-- `mana_cost`: Mana cost string (e.g., "{1}{U}{R}{W}")
-- `cmc`: Converted mana cost (sum of all mana costs)
-- `type_line`: Full type line with card types and subtypes
-- `id`: Sryfall ID for duplicate detection
+The frontend's Database Overview starts imports through `POST /api/import/cards`. The endpoint accepts:
 
-### Example JSON Structure
-```json
-{
-  "name": "Lightning Bolt",
-  "oracle_text": "Deal 3 damage to any target.",
-  "mana_cost": "{R}",
-  "cmc": 1,
-  "type_line": "Instant"
-}
+- `lines`: number of JSONL records to process; `0` imports the complete file
+- `testOnly`: `true` acknowledges a test request without parsing or storing cards; `false` runs the import
+
+The full-import button sends `lines=0&testOnly=false`. The service reads the path configured by
+`cards.import.file-path`, defaulting to `../import cards/default-cards-20261109100640.jsonl` when run
+from the documented `backend/` directory. Override the property if the backend starts elsewhere. It parses records in batches of 1,000 through
+`CardsFromJsonParserFactory`, and the controller returns the imported-card count or an HTTP error.
+Malformed JSON records are logged and skipped by the parser.
+
+**Current limitation:** `CardRepository` is an in-memory repository. Imported cards are available only
+until the backend restarts; they are not persisted to PostgreSQL. Duplicate Scryfall IDs are indexed but
+not skipped, import statistics endpoints are not implemented, and the Database Overview statistics
+remain placeholders. Do not treat the import response as proof of durable database storage.
+
+Example request:
+
+```text
+POST http://localhost:8080/api/import/cards?lines=0&testOnly=false
 ```
-
-### Import Process Features
-The card import system includes:
-
-1. **Parallel Processing**: 
-   - Uses batch processing of 1000 lines at a time
-   - Processes large JSONL files efficiently without memory issues
-   - Saves batches to database in chunks
-
-2. **Error Handling**:
-   - Graceful handling of malformed JSON lines
-   - Logs each problematic line with line number and error details
-   - Continues processing even if individual lines fail
-   - No single point of failure during import
-
-3. **Duplicate Prevention**:
-   - Checks for duplicate Sryfall IDs to prevent database conflicts
-   - Skips cards that already exist in the database
-   - Maintains data integrity
-
-4. **Progress Tracking**:
-   - Logs progress every 5,000 cards processed
-   - Shows percentage completion relative to total file size
-   - Provides real-time feedback during long imports
-
-5. **Memory Efficiency**:
-   - Processes files in batches (no loading entire 600MB file into memory)
-   - Handles large JSONL files without performance issues
-   - Efficient parsing and object creation
-
-### Import Endpoint
-The application provides an API endpoint for importing cards:
-- `POST /api/import/cards?lines=10000&testOnly=false`
-- `lines`: Number of lines to process (default 10,000)
-- `testOnly`: Set to true for test mode without actual database changes
-
-### Testing Import
-To test the import functionality:
-1. Run `./run-complete.sh` to start database and backend
-2. Make a POST request to `/api/import/cards?lines=10000&testOnly=false`
-3. Monitor logs for progress and errors
-4. Check database for imported cards
-
-### Example Test Output
-```
-INFO  Starting card import from G:\default-cards-20261109100640.jsonl
-INFO  Processing batch 1 with 1000 lines
-INFO  Saved batch 1 with 1000 cards
-INFO  Processing batch 2 with 1000 lines
-INFO  ...
-INFO  Import completed successfully. Total cards: 10000, Unique types: 14
-```
-
-### Card Type Parsing
-- `type_line` is parsed to extract card types:
-  - "Creature" → CREATURE type
-  - "Instant" → INSTANT type  
-  - "Sorcery" → SORCERY type
-  - "Enchantment" → ENCHANTMENT type
-  - "Artifact" → ARTIFACT type
-  - "Land" → LAND type
-  - "Planeswalker" → PLANESWALKER type
-  - "Legendary" → LEGENDARY type
-
-### Mana Cost Parsing
-- `mana_cost` is parsed into:
-  - Colorless mana amount (e.g., "1" from "{1}{U}{R}{W}")
-  - Colored mana costs (W, U, B, R, G)
-  - Phyrexian mana (e.g., "W/P") treated as base color
-  - Stored in `manaAsString` field for later processing
-
-## Import Process
-
-The import system will:
-1. Read JSONL file in batches of 1000 lines
-2. Convert each card to our internal Card format
-3. Extract all relevant information including type line parsing
-4. Check for duplicate Sryfall IDs to avoid database conflicts
-5. Write converted cards to database in batches for efficient storage
-
-## Memory Optimization
-
-- Cards are stored as base `Card` objects unless they are creatures (when `isCreature()` returns true)
-- Only creature cards are converted to `CreatureCard` subclass when more detailed information is available
-- This approach saves memory by avoiding unnecessary object hierarchy
-
-## Import Statistics Tracking
-
-The application now tracks import statistics including:
-1. **Import Date**: Timestamp of when the import occurred
-2. **Cards Imported**: Total number of cards processed in this import
-3. **Unique Types Imported**: Number of unique card types found during import
-4. **Status Message**: Status information about the import (success, error, etc.)
-
-### API Endpoints for Import Statistics:
-- `GET /api/import/statistics` - Get latest import statistics
-- `GET /api/database/import-statistics` - Get latest import statistics (alternative endpoint)
-
-These endpoints return an ImportStats object with the following fields:
-- `importDate`: Date and time of import
-- `cardsImported`: Count of cards imported
-- `uniqueTypesImported`: Count of unique card types
-- `statusMessage`: Status message ("never" if no imports yet, or error messages)
-
-## Import Button in Database Overview
-
-The database overview page now includes buttons to trigger card import:
-
-1. **Start Test Import (1000 lines)** - Run a test import with 1000 lines for quick testing
-2. **Start Full Import (10000 lines)** - Run a full import with 10,000 lines
-
-The import process will:
-- Read from `G:/project-mtg-commander-simulator/import cards/default-cards-20261109100640.jsonl`
-- Parse cards in batches of 1000 lines
-- Save to the database
-- Track and save statistics automatically
 
 ## New Game Page Implementation
 
@@ -379,3 +264,73 @@ A new game page has been implemented at `/cmdgame` with a grid layout featuring:
 1. This is a local-use web application. The Angular initial-bundle budget may be increased up to 3 MB as needed.
 2. After Angular frontend changes, verify compilation with `scripts/run-angular-serve.sh` and inspect `frontend/src/main/frontend/angular-serve-feedback.txt`. If compilation fails, make up to two corrective attempts. Once compilation succeeds, report completion.
 3. Do not run browser automation (including Playwright or browser MCP tools) unless the user explicitly requests it. The user will test visual changes in their browser and provide feedback.
+
+## Planned Backend Game-State Persistence Refactor (Todo 3)
+
+The current backend does not yet have a complete, durable game-state model. `Player` is currently a
+plain object containing arrays, the player repository/service work is incomplete, and `Card` combines
+catalog data with fields that are explicitly transient. Implement this refactor separately from the
+catalog-card import work. Keep catalog definitions immutable during gameplay; counters, tapped state,
+attachments, zone membership, and other mutable values belong to a game-specific card instance.
+
+### Target data model
+
+1. Keep `cards` as the shared catalog, keyed by its database ID and unique Scryfall ID. Store printed
+   name/title, oracle text, mana cost, types, colors, and permanent classification there. Do not store a
+   player's mutable copy of a card on this row.
+2. Add `game_session` with an ID, optional name, creation/update timestamps, turn number, current phase,
+   current-player reference, and an optimistic-lock version.
+3. Add `game_player` with a generated ID, game-session foreign key, seat number (1-4), display name,
+   life total, poison counters, human/AI flag, and commander reference. Enforce one player per seat in a
+   game and exactly four players when a game is initialized.
+4. Add `game_card_instance` to represent each physical/logical copy in a game. It should reference a
+   catalog card when applicable and record owner, controller, token status/name for tokens without a
+   catalog row, tapped state, commander tax, and other per-copy state. Zone membership should live only
+   in the zone tables. Counters should be
+   child rows keyed by card instance and counter type/name; attachments should use a join table between
+   card instances with foreign keys and self-attachment protection.
+5. Implement the explicitly requested ordered zone tables: `player_deck`, `player_hand`,
+   `player_graveyard`, `player_battlefield`, `player_exile`, `player_lands`, and `player_command_zone`.
+   Each row should reference a player and a `game_card_instance`, include a zero-based position, and
+   have a uniqueness constraint on `(player_id, position)`. Ensure an instance belongs to exactly one
+   zone through service-level validation inside the same transaction; never duplicate a catalog card
+   just to move it between zones.
+6. Add foreign keys, indexes for game/player/zone lookups, unique seat and position constraints, and
+   Liquibase migrations. Define delete behavior explicitly: deleting a game removes its player/instance/
+   zone state but must not delete shared catalog cards.
+
+### Implementation phases
+
+1. **Audit and contract:** inventory the existing card/player fields and frontend zones; define DTOs for
+   game creation, full-state load/save, zone moves, counters, and attachments. Decide which fields are
+   canonical catalog data versus per-game state before writing migrations.
+2. **Schema and entities:** add versioned Liquibase changesets and JPA entities/relationships for the
+   game, players, instances, counters, attachments, and each required zone table. Add repository
+   interfaces with narrowly scoped queries. Keep database entities out of controller responses.
+3. **Transactional services:** implement idempotent initialization of exactly four seats and a default
+   game; implement atomic state save/load and zone movement. Validate ownership, controller, valid
+   positions, attachment cycles, commander uniqueness, and cross-game references before commit. Use
+   optimistic locking to reject stale saves rather than silently overwriting newer state.
+4. **API and seed migration:** expose versioned DTO-based endpoints to create/load/save a game and
+   mutate player/zone state. Replace hard-coded in-memory player/card fixtures only after equivalent
+   database-backed behavior exists. Make default demo-game creation idempotent so application restart
+   does not append duplicate players/cards.
+5. **Frontend integration:** add an Angular game-state service; load a game at `/cmdgame`, persist edits
+   through the API, and preserve stable instance IDs across hand, battlefield, graveyard, exile, lands,
+   deck, and command-zone moves. Keep the current local fixture available only as an explicit demo or
+   offline fallback, not as a success-shaped response to API failures.
+6. **Verification and rollout:** test Liquibase against an empty database and an existing catalog,
+   validate four-player constraints, save/load round trips, ordering, tokens, counters, tapped state,
+   attachments, commander state, and rollback on invalid moves. Add repository/service/controller tests,
+   then run an end-to-end game-state test before removing old transient arrays and fixtures.
+
+### Acceptance criteria
+
+- Restarting the backend and loading the saved game reproduces all four seats, life totals, every zone's
+  card order, tokens, tapped state, counters, attachments, and commander state.
+- Moving a card between zones is atomic, preserves its game-card instance identity, and cannot create
+  duplicate zone membership.
+- Saving a game never mutates or deletes the shared catalog card.
+- Creating the default game more than once is idempotent; concurrent stale writes are reported instead
+  of silently losing changes.
+- Frontend errors are surfaced to the user, and the API never substitutes mock state for failed loads.

@@ -1,13 +1,26 @@
 import { Counter } from './Counter';
 import { CounterType } from './CounterType';
+import { CardType } from './CardType';
+import { ManaCost } from './ManaCost';
 export class Card {
+
+    public id: number | null = null;
+    public alternativeTitle: string | null = null;
+    public permanent: boolean;
+    public manaAsString: string;
+    public mana: ManaCost;
+    public type: CardType[];
+    public colour: string[] = [];
+    public sfyllId: string | null = null;
+    public inExile: boolean = false;
+    public inGraveyard: boolean = false;
+    public canBePlayedFromExile: boolean = false;
+    public canBePlayedFromGraveyard: boolean = false;
 
     private name: string;
     private text : string;
-    private manaCost: string;
     private power: number;
     private toughness: number;
-    private types : string[];
     public tapped: boolean = false;
     public counters : Counter[] = new Array<Counter>();
     public attached: Card[] = [];
@@ -22,13 +35,28 @@ export class Card {
     public toughnessIncreaseFromText: number = 0; // some cards have text that increases equipped creatures power and toughness, like equipment or auras, this is the amount of increase from that text
     public rawStats: boolean  = true // if true, show regular power toughness, if false, show power and toughness with equipment and counters applied
 
-    constructor(name: string, text: string, manaCost: string, types: string[], power: number = 0, toughness: number = 0) {
+    constructor(
+        name: string,
+        text: string,
+        manaCost: string | ManaCost,
+        types: Array<string | CardType>,
+        power: number = 0,
+        toughness: number = 0
+    ) {
         this.name = name;
         this.text = text;
-        this.manaCost = manaCost;
+        this.mana = typeof manaCost === 'string' ? ManaCost.parse(manaCost) : manaCost;
+        this.manaAsString = typeof manaCost === 'string' ? manaCost : manaCost.toString();
         this.power = power;
         this.toughness = toughness;
-        this.types = types;
+        this.type = types.map(type => CardType.from(type));
+        this.permanent = this.type.some(type =>
+            type.is(CardType.CREATURE) ||
+            type.is(CardType.ARTIFACT) ||
+            type.is(CardType.ENCHANTMENT) ||
+            type.is(CardType.LAND) ||
+            type.is(CardType.PLANESWALKER)
+        );
 
         this.parsePTIncreasesFromText();
     }
@@ -42,11 +70,56 @@ export class Card {
     }
 
     getManaCost(): string {
-        return this.manaCost;
+        return this.manaAsString || this.mana.toString();
+    }
+
+    getMana(): ManaCost {
+        return this.mana;
+    }
+
+    setMana(mana: ManaCost): void {
+        this.mana = mana;
+        this.manaAsString = mana.toString();
+    }
+
+    setManaAsString(manaAsString: string): void {
+        this.manaAsString = manaAsString;
+        this.mana = ManaCost.parse(manaAsString);
+    }
+
+    getType(): CardType[] {
+        return this.type;
+    }
+
+    setType(types: Array<string | CardType>): void {
+        this.type = types.map(type => CardType.from(type));
+        this.permanent = this.type.some(type =>
+            type.is(CardType.CREATURE) ||
+            type.is(CardType.ARTIFACT) ||
+            type.is(CardType.ENCHANTMENT) ||
+            type.is(CardType.LAND) ||
+            type.is(CardType.PLANESWALKER)
+        );
     }
 
     getTypes(): string[] {
-        return this.types;
+        return this.type.map(type => type.name);
+    }
+
+    getAttachedEquipmentOrAuras(): Card[] {
+        return this.attached;
+    }
+
+    setAttachedEquipmentOrAuras(cards: Card[]): void {
+        this.attached = cards;
+    }
+
+    get attachedEquipmentOrAuras(): Card[] {
+        return this.attached;
+    }
+
+    set attachedEquipmentOrAuras(cards: Card[]) {
+        this.attached = cards;
     }
 
     getPower(): number {

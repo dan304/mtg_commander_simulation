@@ -30,6 +30,7 @@ public class Card {
     @Enumerated(EnumType.STRING)
     private List<Colour> colour;
     
+    // These are per-game values; keep catalog cards immutable and persist them on game-card instances.
     @Transient
     private boolean inExile;
     

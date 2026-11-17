@@ -82,13 +82,13 @@ public class ManaCost {
         // Calculate colorless mana (no life cost)
         int remainingColorless = this.colorless;
 
-        String coloredString = "";
-        remainingMana.stream().forEach(key, value -> {
-            for (inti=0 ; i< value; i++) {
-                coloredString.append(key);
+        StringBuilder coloredString = new StringBuilder();
+        remainingMana.forEach((key, value) -> {
+            for (int i = 0; i < value; i++) {
+                coloredString.append("{").append(key).append("}");
             }
         });
 
-        return "LP -" + lifeCost ",  colored:  " + coloredString +", colourless: "+ remainingColorless;
+        return "LP -" + lifeCost + ", colored: " + coloredString + ", colorless: " + remainingColorless;
     }
 }

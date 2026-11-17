@@ -1,4 +1,5 @@
 import { Component, OnInit } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { ImportService } from '../import.service';
 
 @Component({
@@ -15,6 +16,8 @@ export class DatabaseOverviewComponent implements OnInit {
   cardsImported = 0;
   uniqueTypesImported = 0;
   importInProgress = false;
+  importMessage = '';
+  importError = '';
 
   constructor(private importService: ImportService) { }
 
@@ -37,39 +40,42 @@ export class DatabaseOverviewComponent implements OnInit {
 
   startImport(): void {
     this.importInProgress = true;
-    
-    // Call the import service to start the import process
-    this.importService.importCards(10000, false).subscribe({
+
+    this.importMessage = '';
+    this.importError = '';
+    this.importService.importCards(0, false).subscribe({
       next: (response) => {
-        console.log('Import started successfully:', response);
+        this.importMessage = response;
         this.importInProgress = false;
-        // Refresh stats after import
-        this.loadDatabaseStats();
       },
       error: (error) => {
-        console.error('Import failed:', error);
+        this.importError = this.getErrorMessage(error);
         this.importInProgress = false;
-        alert('Import failed. Check console for details.');
       }
     });
   }
 
   startTestImport(): void {
     this.importInProgress = true;
-    
-    // Call the import service to start a test import process
+
+    this.importMessage = '';
+    this.importError = '';
     this.importService.importCards(1000, true).subscribe({
       next: (response) => {
-        console.log('Test import started successfully:', response);
+        this.importMessage = response;
         this.importInProgress = false;
-        // Refresh stats after import
-        this.loadDatabaseStats();
       },
       error: (error) => {
-        console.error('Test import failed:', error);
+        this.importError = this.getErrorMessage(error);
         this.importInProgress = false;
-        alert('Test import failed. Check console for details.');
       }
     });
+  }
+
+  private getErrorMessage(error: unknown): string {
+    if (error instanceof HttpErrorResponse) {
+      return typeof error.error === 'string' ? error.error : error.message;
+    }
+    return error instanceof Error ? error.message : 'An unknown import error occurred.';
   }
 }
