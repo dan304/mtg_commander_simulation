@@ -67,6 +67,12 @@ export class GamePageComponent implements OnInit {
     this.draggedCard = null;
   }
 
+  onCardPlayed(area: CardAreaKey): void {
+    if (area === 'battlefield') {
+      this.refreshBattlefieldCards();
+    }
+  }
+
   dropCardOnArea(target: CardDropTargetEvent): void {
     const draggedCard = this.draggedCard;
     this.draggedCard = null;

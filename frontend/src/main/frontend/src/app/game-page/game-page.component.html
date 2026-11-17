@@ -71,56 +71,71 @@
             areaKey="hand"
             [playerName]="player.name" [playerId]="player.playerId"
             [cards]="player.hand"
+            [playerHand]="player.hand"
+            [playerDeck]="player.deck"
             [selectedCard]="selectedCard"
             (cardSelected)="selectCard($event, player.name)"
             (cardDragStarted)="startCardDrag($event)"
             (cardDragEnded)="endCardDrag()"
-            (cardDropped)="dropCardOnArea($event)">
+            (cardDropped)="dropCardOnArea($event)"
+            (cardPlayed)="onCardPlayed($event)">
           </app-card-area>
           <app-card-area
             areaTitle="Battlefield"
             areaKey="battlefield"
             [playerName]="player.name" [playerId]="player.playerId"
             [cards]="player.battlefield"
+            [playerHand]="player.hand"
+            [playerDeck]="player.deck"
             [selectedCard]="selectedCard"
             [expanded]="true"
             (cardSelected)="selectCard($event, player.name)"
             (cardDragStarted)="startCardDrag($event)"
             (cardDragEnded)="endCardDrag()"
-            (cardDropped)="dropCardOnArea($event)">
+            (cardDropped)="dropCardOnArea($event)"
+            (cardPlayed)="onCardPlayed($event)">
           </app-card-area>
           <app-card-area
             areaTitle="Graveyard"
             areaKey="graveyard"
             [playerName]="player.name" [playerId]="player.playerId"
             [cards]="player.graveyard"
+            [playerHand]="player.hand"
+            [playerDeck]="player.deck"
             [selectedCard]="selectedCard"
             (cardSelected)="selectCard($event, player.name)"
             (cardDragStarted)="startCardDrag($event)"
             (cardDragEnded)="endCardDrag()"
-            (cardDropped)="dropCardOnArea($event)">
+            (cardDropped)="dropCardOnArea($event)"
+            (cardPlayed)="onCardPlayed($event)">
           </app-card-area>
           <app-card-area
             areaTitle="In Exile"
             areaKey="exiled"
             [playerName]="player.name" [playerId]="player.playerId"
             [cards]="player.exiled"
+            [playerHand]="player.hand"
+            [playerDeck]="player.deck"
             [selectedCard]="selectedCard"
             (cardSelected)="selectCard($event, player.name)"
             (cardDragStarted)="startCardDrag($event)"
             (cardDragEnded)="endCardDrag()"
-            (cardDropped)="dropCardOnArea($event)">
+            (cardDropped)="dropCardOnArea($event)"
+            (cardPlayed)="onCardPlayed($event)">
           </app-card-area>
           <app-card-area
             areaTitle="Lands"
             areaKey="lands"
             [playerName]="player.name" [playerId]="player.playerId"
             [cards]="player.lands"
+            [playerHand]="player.hand"
+            [playerDeck]="player.deck"
             [selectedCard]="selectedCard"
             (cardSelected)="selectCard($event, player.name)"
             (cardDragStarted)="startCardDrag($event)"
             (cardDragEnded)="endCardDrag()"
-            (cardDropped)="dropCardOnArea($event)">
+            (cardDropped)="dropCardOnArea($event)"
+            (cardPlayed)="onCardPlayed($event)">
           </app-card-area>
         </div>
         <div class="player-controls">

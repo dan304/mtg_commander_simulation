@@ -57,6 +57,40 @@ export class Card {
         return this.toughness;
     }
 
+    getModifiedPower(): number {
+        const counterModifier = this.counters.reduce((total, counter) => {
+            if (counter.getType() === CounterType.PLUS_ONE_PLUS_ONE) {
+                return total + counter.getAmount();
+            }
+            if (counter.getType() === CounterType.MINUS_ONE_MINUS_ONE) {
+                return total - counter.getAmount();
+            }
+            return total;
+        }, 0);
+        const attachmentModifier = this.attached.reduce(
+            (total, attachedCard) => total + attachedCard.getPowerIncreaseFromText(),
+            0
+        );
+        return this.power + counterModifier + attachmentModifier;
+    }
+
+    getModifiedToughness(): number {
+        const counterModifier = this.counters.reduce((total, counter) => {
+            if (counter.getType() === CounterType.PLUS_ONE_PLUS_ONE) {
+                return total + counter.getAmount();
+            }
+            if (counter.getType() === CounterType.MINUS_ONE_MINUS_ONE) {
+                return total - counter.getAmount();
+            }
+            return total;
+        }, 0);
+        const attachmentModifier = this.attached.reduce(
+            (total, attachedCard) => total + attachedCard.getToughnessIncreaseFromText(),
+            0
+        );
+        return this.toughness + counterModifier + attachmentModifier;
+    }
+
     getPowerIncreaseFromText(): number {
         return this.powerIncreaseFromText;
     }

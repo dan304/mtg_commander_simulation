@@ -23,6 +23,15 @@
           (dragenter)="enterCardDropArea($event)"
           (dragleave)="leaveCardDropArea()"
           (drop)="dropCard($event)">
+          <button
+            type="button"
+            class="play-card-box"
+            [attr.aria-label]="'Play a card into ' + areaTitle"
+            title="Play..."
+            (click)="openPlayDialog()">
+            <span class="play-plus-symbol" aria-hidden="true">+</span>
+            <span class="play-card-label">Play...</span>
+          </button>
           @for (card of filteredCards; track card) {
             <div
               class="card-box"
@@ -84,10 +93,28 @@
                   role="img">
                 </i>
                 @if (isCreature(card)) {
-                  <span *ngIf="card.rawStats" class="creature-stats" onclick="card.rawStats = false" title="Click to show full stats with equipment and counters applied">
+                  <span
+                    *ngIf="card.rawStats"
+                    class="creature-stats stats-toggle"
+                    role="button"
+                    tabindex="0"
+                    title="Click to show stats with counters and attachments"
+                    aria-label="Show modified power and toughness"
+                    (click)="toggleRawStats(card)"
+                    (keydown.enter)="toggleRawStats(card)"
+                    (keydown.space)="toggleRawStats(card); $event.preventDefault()">
                     {{card.getPower()}} / {{card.getToughness()}}
                   </span>
-                  <span *ngIf="!card.rawStats" class="creature-stats-additional"  onclick="card.rawStats = true">
+                  <span
+                    *ngIf="!card.rawStats"
+                    class="creature-stats-additional stats-toggle"
+                    role="button"
+                    tabindex="0"
+                    title="Click to show base power and toughness"
+                    aria-label="Show base power and toughness"
+                    (click)="toggleRawStats(card)"
+                    (keydown.enter)="toggleRawStats(card)"
+                    (keydown.space)="toggleRawStats(card); $event.preventDefault()">
                     {{calculateFullPower(card)}} / {{calculateFullToughness(card)}}
                   </span>
                 }
@@ -102,3 +129,71 @@
         </div>
       }
     </section>
+
+    @if (showPlayDialog) {
+      <div class="play-dialog-backdrop" (click)="closePlayDialog()">
+        <section
+          class="play-dialog"
+          role="dialog"
+          aria-modal="true"
+          [attr.aria-labelledby]="playOptionsId + '-title'"
+          (click)="$event.stopPropagation()">
+          <header class="play-dialog-header">
+            <div>
+              <h2 [id]="playOptionsId + '-title'">Play...</h2>
+              <p>Choose a card for {{areaTitle}}.</p>
+            </div>
+            <button type="button" class="play-dialog-close" aria-label="Close dialog" (click)="closePlayDialog()">×</button>
+          </header>
+
+          <label class="play-field">
+            <span>Card name</span>
+            <input
+              type="text"
+              [(ngModel)]="playCardName"
+              [attr.list]="playOptionsId"
+              autocomplete="off"
+              placeholder="Start typing a card name"
+              aria-label="Card name">
+          </label>
+          <datalist [id]="playOptionsId">
+            @for (cardName of playCardNames; track cardName) {
+              <option [value]="cardName"></option>
+            }
+          </datalist>
+          @if (playSourceCards.length === 0) {
+            <p class="play-dialog-help">
+              {{playFromDeck ? 'This player has no cards in their deck.' : 'This player has no cards in their hand.'}}
+            </p>
+          }
+
+          <div class="play-options">
+            <label>
+              <input
+                type="checkbox"
+                [(ngModel)]="playFromDeck"
+                (ngModelChange)="onPlaySourceChanged()">
+              <span>From deck</span>
+            </label>
+            <label>
+              <input type="checkbox" [(ngModel)]="playAsToken">
+              <span>Token</span>
+            </label>
+            <label>
+              <input type="checkbox" [(ngModel)]="playTapped">
+              <span>Tapped</span>
+            </label>
+          </div>
+
+          @if (playError) {
+            <p class="play-dialog-error" role="alert">{{playError}}</p>
+          }
+          <footer class="play-dialog-actions">
+            <button type="button" class="play-add-button" [disabled]="!canAddSelectedCard" (click)="addSelectedPlayCard()">
+              Add
+            </button>
+            <button type="button" class="play-cancel-button" (click)="closePlayDialog()">Cancel</button>
+          </footer>
+        </section>
+      </div>
+    }

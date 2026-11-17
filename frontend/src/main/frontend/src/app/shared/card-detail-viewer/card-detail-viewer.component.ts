@@ -49,6 +49,10 @@ export class CardDetailViewerComponent {
     return card.getTypes().some(type => type.toLocaleLowerCase() === 'creature');
   }
 
+  toggleRawStats(card: Card): void {
+    card.rawStats = !card.rawStats;
+  }
+
   addCounter(): void {
     if (!this.card) {
       return;

@@ -1,7 +1,5 @@
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { Card } from '../../../entities/Card';
-import { CounterType } from 'src/entities/CounterType';
-import { PlayerService } from '../../../services/PlayerService';
 
 export type CardAreaKey = 'hand' | 'battlefield' | 'graveyard' | 'exiled' | 'lands';
 
@@ -23,21 +21,44 @@ export interface CardDropTargetEvent {
     standalone: false
 })
 export class CardAreaComponent {
+  private static nextPlayOptionsId = 0;
+
   @Input() areaTitle = 'Cards';
   @Input() areaKey: CardAreaKey = 'hand';
   @Input() playerId = 0;
   @Input() playerName = '';
   @Input() cards: Card[] = [];
+  @Input() playerHand: Card[] = [];
+  @Input() playerDeck: Card[] = [];
   @Input() expanded = false;
   @Input() selectedCard: Card | null = null;
   @Output() cardSelected = new EventEmitter<Card>();
   @Output() cardDragStarted = new EventEmitter<CardDragStartedEvent>();
   @Output() cardDragEnded = new EventEmitter<void>();
   @Output() cardDropped = new EventEmitter<CardDropTargetEvent>();
+  @Output() cardPlayed = new EventEmitter<CardAreaKey>();
 
-  playerService: PlayerService = new PlayerService();
+  readonly playOptionsId = `card-area-play-options-${CardAreaComponent.nextPlayOptionsId++}`;
   searchTerm = '';
   isDragOver = false;
+  showPlayDialog = false;
+  playCardName = '';
+  playFromDeck = false;
+  playAsToken = false;
+  playTapped = false;
+  playError = '';
+
+  get playSourceCards(): Card[] {
+    return this.playFromDeck ? this.playerDeck : this.playerHand;
+  }
+
+  get playCardNames(): string[] {
+    return [...new Set(this.playSourceCards.map(card => card.getName()))];
+  }
+
+  get canAddSelectedCard(): boolean {
+    return this.findSelectedPlayCard() !== null;
+  }
 
   get filteredCards(): Card[] {
     const searchTerm = this.searchTerm.trim().toLocaleLowerCase();
@@ -61,8 +82,61 @@ export class CardAreaComponent {
     this.cardSelected.emit(card);
   }
 
+  toggleRawStats(card: Card): void {
+    card.rawStats = !card.rawStats;
+  }
+
   isAttachedToSelected(card: Card): boolean {
     return this.selectedCard?.attached.includes(card) ?? false;
+  }
+
+  openPlayDialog(): void {
+    this.playCardName = '';
+    this.playFromDeck = false;
+    this.playAsToken = false;
+    this.playTapped = false;
+    this.playError = '';
+    this.showPlayDialog = true;
+  }
+
+  onPlaySourceChanged(): void {
+    this.playCardName = '';
+    this.playError = '';
+  }
+
+  addSelectedPlayCard(): void {
+    const card = this.findSelectedPlayCard();
+    if (!card) {
+      this.playError = 'Select a card name from the suggestions.';
+      return;
+    }
+
+    const sourceCards = this.playSourceCards;
+    const cardIndex = sourceCards.indexOf(card);
+    if (cardIndex === -1) {
+      this.playError = 'The selected card is no longer in the source area.';
+      return;
+    }
+
+    sourceCards.splice(cardIndex, 1);
+    card.isToken = this.playAsToken;
+    card.tapped = this.playTapped;
+    this.cards.push(card);
+    this.cardPlayed.emit(this.areaKey);
+    this.closePlayDialog();
+  }
+
+  closePlayDialog(): void {
+    this.showPlayDialog = false;
+    this.playCardName = '';
+    this.playError = '';
+  }
+
+  private findSelectedPlayCard(): Card | null {
+    const selectedName = this.playCardName.trim();
+    return selectedName
+      ? this.playSourceCards.find(card => card.getName() === selectedName) ?? null
+      : null;
   }
 
   startCardDrag(event: DragEvent, card: Card): void {
@@ -120,39 +194,10 @@ export class CardAreaComponent {
   }
 
   calculateFullPower(card: Card): number {
-    let rawPower = card.getPower();
-
-    for(const counter of card.counters) {
-      if(counter.getType() === CounterType.PLUS_ONE_PLUS_ONE) {
-        rawPower += counter.getAmount();
-      } else if(counter.getType() === CounterType.MINUS_ONE_MINUS_ONE) {
-        rawPower -= counter.getAmount();
-      }
-
-      for(const attachedCard of card.attached) {
-        rawPower += attachedCard.getPowerIncreaseFromText();
-      }
-
-    }
-
-    return rawPower;
+    return card.getModifiedPower();
   }
 
   calculateFullToughness(card: Card): number {
-    let rawToughness = card.getToughness();
-
-    for(const counter of card.counters) {
-      if(counter.getType() === CounterType.PLUS_ONE_PLUS_ONE) {
-        rawToughness += counter.getAmount();
-      } else if(counter.getType() === CounterType.MINUS_ONE_MINUS_ONE) {
-        rawToughness -= counter.getAmount();
-      }
-    }
-
-    for(const attachedCard of card.attached) {
-        rawToughness += attachedCard.getToughnessIncreaseFromText();
-      }
-
-    return rawToughness;
+    return card.getModifiedToughness();
   }
 }

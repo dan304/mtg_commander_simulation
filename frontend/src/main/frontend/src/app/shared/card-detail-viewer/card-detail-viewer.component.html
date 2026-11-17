@@ -45,11 +45,31 @@
     @if (isCreature(selectedCard)) {
       <div class="creature-stats">
         <div class="creature-stat">
-          <div class="stat-value">{{selectedCard.getPower()}}</div>
+          <span
+            class="stat-value stats-toggle"
+            role="button"
+            tabindex="0"
+            [title]="selectedCard.rawStats ? 'Click to show stats with counters and attachments' : 'Click to show base power and toughness'"
+            aria-label="Toggle displayed power and toughness"
+            (click)="toggleRawStats(selectedCard)"
+            (keydown.enter)="toggleRawStats(selectedCard)"
+            (keydown.space)="toggleRawStats(selectedCard); $event.preventDefault()">
+            {{selectedCard.rawStats ? selectedCard.getPower() : selectedCard.getModifiedPower()}}
+          </span>
           <div class="stat-label">Power</div>
         </div>
         <div class="creature-stat">
-          <div class="stat-value">{{selectedCard.getToughness()}}</div>
+          <span
+            class="stat-value stats-toggle"
+            role="button"
+            tabindex="0"
+            [title]="selectedCard.rawStats ? 'Click to show stats with counters and attachments' : 'Click to show base power and toughness'"
+            aria-label="Toggle displayed power and toughness"
+            (click)="toggleRawStats(selectedCard)"
+            (keydown.enter)="toggleRawStats(selectedCard)"
+            (keydown.space)="toggleRawStats(selectedCard); $event.preventDefault()">
+            {{selectedCard.rawStats ? selectedCard.getToughness() : selectedCard.getModifiedToughness()}}
+          </span>
           <div class="stat-label">Toughness</div>
         </div>
       </div>
