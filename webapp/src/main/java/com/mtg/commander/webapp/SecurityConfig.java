@@ -24,7 +24,7 @@ public class SecurityConfig {
             .csrf(AbstractHttpConfigurer::disable)
             .authorizeHttpRequests(authz -> authz
                 .requestMatchers("/api/cards/**").permitAll()
-                .requestMatchers("/api/game/**").authenticated() // Protect game endpoints
+                .requestMatchers("/api/game/**").permitAll()
                 .requestMatchers("/api/access/**").authenticated() // Protect access management
                 .anyRequest().permitAll()
             );

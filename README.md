@@ -4,26 +4,32 @@ A Java Spring Boot application with Angular frontend for simulating Magic: The G
 
 ## Project Structure
 
-- `backend/` - Spring Boot backend application
+- `backend/` - JPA domain, repositories, services, DTOs, and Liquibase migrations
 - `frontend/` - Angular frontend application
-- `webapp/` - New web module containing controllers, security config and main application class
+- `webapp/` - Executable Spring Boot application, controllers, security, and runtime configuration
 
 ## Features
 
 - Track 4 players' life points, hands, graveyards, and battlefields
 - Manage lands and mana resources
 - Display battlefield cards in a scrollable list with search functionality
-- Connect to PostgreSQL database for card information
+- Persist the card catalog, dynamic card types, and game state in PostgreSQL
+- Save and load games using the `default` and `last_saved` slots
 - Load decks from .txt files
-- API access control for human vs AI player interactions
-- Full JSONL card import (currently held in memory until the backend restarts)
+- Import JSONL card data in batches, skipping cards already stored by Scryfall ID
 
 ## Running the Application
 
-### Backend (Spring Boot)
-1. Navigate to `backend` directory
-2. Run: `mvn spring-boot:run`
-3. The backend will start on port 8080
+From the repository root, build the executable webapp and its backend dependency:
+
+```text
+mvn -pl webapp -am -DskipTests package
+java -jar webapp/target/webapp-0.0.1-SNAPSHOT.jar
+```
+
+The backend runs on port 8080 and expects PostgreSQL at `localhost:25600`. The Windows
+`scripts/run-backend.bat` builds and launches the webapp module. `scripts/run-complete.sh` starts
+the PostgreSQL container, builds the Maven reactor, and launches the backend.
 
 ### Frontend (Angular)
 1. Navigate to `frontend/src/main/frontend` directory
@@ -36,95 +42,63 @@ A Java Spring Boot application with Angular frontend for simulating Magic: The G
 - GET `/api/cards` - Get all cards
 - GET `/api/cards/{id}` - Get specific card
 
-### Game State (Human player access only)
-- GET `/api/game/read/players/{playerId}/life` - Get player life points
-- GET `/api/game/read/players/{playerId}/hand-size` - Get player hand size
-- GET `/api/game/read/players/{playerId}/battlefield` - Get battlefield cards
-- GET `/api/game/read/players/{playerId}/graveyard` - Get graveyard cards
-- GET `/api/game/read/phase` - Get current game phase
-
-### Read-Only Endpoints (AI Players)
-- GET `/api/game/read/players/{playerId}/battlefield/getAllCreatures` - Get all creatures on battlefield
-- GET `/api/game/read/players/{playerId}/battlefield/getAllArtifacts` - Get all artifacts on battlefield
-- GET `/api/game/read/players/{playerId}/battlefield/get/{cardid}` - Get specific card from battlefield
-- GET `/api/game/read/players/{playerId}/resources/getManaAvailable` - Get available mana
-- GET `/api/game/read/players/{playerId}/resources/getLandsTapped` - Get tapped lands count
-- GET `/api/game/read/players/{playerId}/resources/getTreasuretokensAvailable` - Get treasure tokens count
-- GET `/api/game/read/players/{playerId}/hand/getFullHand` - Get full hand (requires access code)
-- GET `/api/game/read/players/{playerId}/hand/getOneCardRandom` - Get random card from hand (requires access code)
-- GET `/api/game/read/players/{playerId}/deck/scry/{number}` - Scry top cards (requires access code)
-
-### Edit Endpoints (Human Player Only)
-- POST `/api/game/edit/players/{playerId}/battlefield/removeTargetCard` - Remove card from battlefield
-- POST `/api/game/edit/players/{playerId}/battlefield/exileTargetCard` - Exile card from battlefield
-- POST `/api/game/edit/players/{playerId}/battlefield/removeAll` - Remove all cards from battlefield
-- POST `/api/game/edit/players/{playerId}/graveyard/returntoHand` - Return card to hand
-- POST `/api/game/edit/players/{playerId}/graveyard/returnToBattlefield` - Return card to battlefield
-- POST `/api/game/edit/players/{playerId}/graveyard/exile` - Exile card from graveyard
-- POST `/api/game/edit/players/{playerId}/hand/addCard` - Add card to hand
-- POST `/api/game/edit/players/{playerId}/hand/removeCard` - Remove card from hand
-- POST `/api/game/edit/players/{playerId}/deck/search` - Search deck for card (requires access code)
-- POST `/api/game/edit/players/{playerId}/deck/mill/{number}` - Mill cards from top of deck (requires access code)
-- POST `/api/game/edit/players/{playerId}/deck/draw/{number}` - Draw cards from deck (requires access code)
-- POST `/api/game/edit/players/{playerId}/deck/drawForTurn` - Draw card for turn (automatic access)
-
-### Access Management (Human player only)
-- GET `/api/access/endpoints` - Get available endpoints for access codes
-- POST `/api/access/generate` - Generate access code for specific endpoint
-- POST `/api/access/validate` - Validate an access code
+### Game State
+- GET `/api/game/slots` - List the available save slots
+- GET `/api/game/{slot}` - Load a complete four-player game state
+- PUT `/api/game/{slot}` - Save the complete game state (optimistic version check)
 
 ### Card Import
 - POST `/api/import/cards?lines=0&testOnly=false` - Import all available JSONL records
 - POST `/api/import/cards?lines=1000&testOnly=false` - Import up to 1,000 records
 - POST `/api/import/cards?lines=1000&testOnly=true` - Test-mode acknowledgement; imports nothing
 
-## Security Features
+## Security
 
-1. **Access Control**: Only human players can perform destructive actions (destroy, exile, bounce)
-2. **API Keys**: AI players can only access specific endpoints with generated access codes
-3. **One-time Use Codes**: Access codes are single-use and expire after one hour
-4. **Restricted Endpoints**: Most write operations are restricted to human player only
+The current game and card APIs are permitted without authentication for local use. Access-management
+routes require authentication, but the frontend does not currently provide a login flow. Do not expose
+this development configuration to an untrusted network.
 
 ## Data Model
 
 ### Card Entity
-- `id`: Unique identifier
-- `name`: Card name
-- `alternativeTitle`: Alternative card title (for reprints)
-- `permanent`: Whether the card is permanent
-- `manaAsString`: Mana cost as string
-- `text`: Card effect text
-- `mana`: Embedded ManaCost object with colorless and colored mana
-- `type`: Set of card types (CREATURE, INSTANT, SORCERY, etc.)
-- `colour`: List of card colors (WHITE, BLUE, BLACK, RED, GREEN)
-- Transient fields for game state tracking
+- Shared catalog data includes card name, Scryfall/Oracle IDs, mana cost, type line, power/toughness,
+  card text, colors, and dynamically persisted card types.
+- The `mana` convenience object and legacy game-state fields are transient; mutable game state belongs
+  to `GameCardInstance` rows, not shared catalog cards.
 
-### Creature Card Subclass
-- `creatureType`: Enum of creature types
-- `power` and `toughness`: Creature stats
-- Special tracking flags for adventure/prepared status, summoning sickness, commander status
+### Game State
+- `GameSession` owns turn, phase, current player, and a save-slot key.
+- Each session has four persisted `Player` seats and ordered zone associations.
+- `GameCardInstance` stores per-copy state such as owner, tapped/commander state, counters, and
+  attachments; `GameCardCounter` stores individual counters.
 
 ## Dummy Data
 
-The application includes dummy cards for testing:
-1. "Card 1" - Creature with 1/1 power/toughness and tap effect
-2. "Card 2" - Instant spell with target creature effect
-3. "Card 3" - Aura enchantment with +2/+2 to target creature effect
+When a save slot is first created, it is initialized with four demo players and sample cards in their
+zones. Existing slots are retained on subsequent backend starts.
 
 ## Testing the Application
 
-1. Start backend: `mvn spring-boot:run`
-2. Access API at: `http://localhost:8080/api/demo`
+1. Start PostgreSQL and the backend using the instructions above.
+2. Verify game slots at: `http://localhost:8080/api/game/slots`
 3. Start frontend: `ng serve --port 4201` 
 4. Access UI at: `http://localhost:4201`
 
-## Next Steps
+## Backend Persistence Status
 
-1. Connect to PostgreSQL database with card data
-2. Implement full game state management
-3. Create proper AI player integration
-4. Add detailed battlefield and graveyard tracking
-5. Implement comprehensive game phase handling
+The backend module owns the PostgreSQL entities, Spring Data repositories, transactional services,
+DTOs, and Liquibase migrations. The webapp module is the only executable Spring Boot application and
+depends on the backend module. This root Maven reactor layout replaces the previous nested/missing
+webapp build references.
+
+The card catalog and discovered card types are persisted. Game state is persisted in the `default`
+and `last_saved` slots, including four player seats, ordered zones, game-card instances, counters,
+attachments, commander state, and commander damage. Game state is loaded and saved through the
+`/api/game` endpoints above. Startup initializes missing slots idempotently; it does not overwrite
+existing slot data.
+
+The game-state persistence plan and its acceptance criteria below document the intended data contract
+and follow-up verification scope; they are not a statement that the backend is still in-memory.
 
 ## Angular Frontend Structure
 
@@ -224,15 +198,14 @@ The frontend's Database Overview starts imports through `POST /api/import/cards`
 - `testOnly`: `true` acknowledges a test request without parsing or storing cards; `false` runs the import
 
 The full-import button sends `lines=0&testOnly=false`. The service reads the path configured by
-`cards.import.file-path`, defaulting to `../import cards/default-cards-20261109100640.jsonl` when run
-from the documented `backend/` directory. Override the property if the backend starts elsewhere. It parses records in batches of 1,000 through
+`cards.import.file-path`, defaulting to `import cards/default-cards-20261109100640.jsonl` relative to
+the repository root. Override the property if the backend starts elsewhere. It parses records in batches of 1,000 through
 `CardsFromJsonParserFactory`, and the controller returns the imported-card count or an HTTP error.
 Malformed JSON records are logged and skipped by the parser.
 
-**Current limitation:** `CardRepository` is an in-memory repository. Imported cards are available only
-until the backend restarts; they are not persisted to PostgreSQL. Duplicate Scryfall IDs are indexed but
-not skipped, import statistics endpoints are not implemented, and the Database Overview statistics
-remain placeholders. Do not treat the import response as proof of durable database storage.
+Imported cards and their dynamically discovered types are persisted to PostgreSQL. Existing cards are
+identified by Scryfall ID and skipped on subsequent imports. The full catalog import can be lengthy;
+use the `lines` parameter to run a smaller import first.
 
 Example request:
 
@@ -265,12 +238,11 @@ A new game page has been implemented at `/cmdgame` with a grid layout featuring:
 2. After Angular frontend changes, verify compilation with `scripts/run-angular-serve.sh` and inspect `frontend/src/main/frontend/angular-serve-feedback.txt`. If compilation fails, make up to two corrective attempts. Once compilation succeeds, report completion.
 3. Do not run browser automation (including Playwright or browser MCP tools) unless the user explicitly requests it. The user will test visual changes in their browser and provide feedback.
 
-## Planned Backend Game-State Persistence Refactor (Todo 3)
+## Game-State Persistence Design and Verification
 
-The current backend does not yet have a complete, durable game-state model. `Player` is currently a
-plain object containing arrays, the player repository/service work is incomplete, and `Card` combines
-catalog data with fields that are explicitly transient. Implement this refactor separately from the
-catalog-card import work. Keep catalog definitions immutable during gameplay; counters, tapped state,
+The implementation separates shared catalog card data from mutable game-card instances. The target
+schema and acceptance criteria below remain useful for reviewing completeness and planning additional
+tests. In particular, keep catalog definitions immutable during gameplay; counters, tapped state,
 attachments, zone membership, and other mutable values belong to a game-specific card instance.
 
 ### Target data model
@@ -302,7 +274,7 @@ attachments, zone membership, and other mutable values belong to a game-specific
 ### Implementation phases
 
 1. **Audit and contract:** inventory the existing card/player fields and frontend zones; define DTOs for
-   game creation, full-state load/save, zone moves, counters, and attachments. Decide which fields are
+   game creation, full-state load/save, zones, counters, and attachments. Decide which fields are
    canonical catalog data versus per-game state before writing migrations.
 2. **Schema and entities:** add versioned Liquibase changesets and JPA entities/relationships for the
    game, players, instances, counters, attachments, and each required zone table. Add repository

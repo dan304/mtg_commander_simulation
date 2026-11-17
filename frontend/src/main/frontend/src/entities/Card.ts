@@ -5,6 +5,7 @@ import { ManaCost } from './ManaCost';
 export class Card {
 
     public id: number | null = null;
+    public gameInstanceId: number | null = null;
     public alternativeTitle: string | null = null;
     public permanent: boolean;
     public manaAsString: string;

@@ -1,6 +1,14 @@
 package com.mtg.commander.model;
 
-import jakarta.persistence.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.Table;
+
+import java.time.Instant;
 import java.time.LocalDateTime;
 
 @Entity
@@ -9,62 +17,78 @@ public class ImportStats {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
-    
+
+    @Column(name = "import_date", nullable = false)
     private LocalDateTime importDate;
+
+    @Column(name = "cards_imported", nullable = false)
     private int cardsImported;
+
+    @Column(name = "unique_types_imported", nullable = false)
     private int uniqueTypesImported;
-    private String statusMessage; // For cases like 'never' when no import happened
-    private Instant importedAt
-    
-    // Constructors
-    public ImportStats() {}
-    
+
+    @Column(name = "status_message", nullable = false)
+    private String statusMessage = "Import completed";
+
+    @Column(name = "imported_at", nullable = false)
+    private Instant importedAt;
+
+    public ImportStats() {
+    }
+
     public ImportStats(LocalDateTime importDate, int cardsImported, int uniqueTypesImported) {
         this.importDate = importDate;
         this.cardsImported = cardsImported;
         this.uniqueTypesImported = uniqueTypesImported;
-        this.importedAt = Instant.now();
-        this.statusMessage = "Import completed";
     }
-    
-    // Getters and setters
+
+    @PrePersist
+    private void beforeInsert() {
+        if (importDate == null) {
+            importDate = LocalDateTime.now();
+        }
+        if (importedAt == null) {
+            importedAt = Instant.now();
+        }
+    }
+
     public Long getId() {
         return id;
     }
-    
-    public void setId(Long id) {
-        this.id = id;
-    }
-    
+
     public LocalDateTime getImportDate() {
         return importDate;
     }
-    
+
     public void setImportDate(LocalDateTime importDate) {
         this.importDate = importDate;
     }
-    
+
     public int getCardsImported() {
         return cardsImported;
     }
-    
+
     public void setCardsImported(int cardsImported) {
         this.cardsImported = cardsImported;
     }
-    
+
     public int getUniqueTypesImported() {
         return uniqueTypesImported;
     }
-    
+
     public void setUniqueTypesImported(int uniqueTypesImported) {
         this.uniqueTypesImported = uniqueTypesImported;
     }
-    
+
     public String getStatusMessage() {
         return statusMessage;
     }
-    
+
     public void setStatusMessage(String statusMessage) {
         this.statusMessage = statusMessage;
+    }
+
+    public Instant getImportedAt() {
+        return importedAt;
     }
 }

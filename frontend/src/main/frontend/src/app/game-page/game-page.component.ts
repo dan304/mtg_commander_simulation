@@ -1,10 +1,11 @@
 import { Component, OnInit } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Card } from '../../entities/Card';
-import { PlayerService } from '../../services/PlayerService';
 import { Player } from '../../entities/Player';
 import { Counter } from '../../entities/Counter';
 import { CounterType } from '../../entities/CounterType';
 import { Phase } from '../../entities/Phase';
+import { GameStateApiService, LoadedGameState } from '../../services/GameStateApiService';
 import type {
   CardAreaKey,
   CardDragStartedEvent,
@@ -33,7 +34,13 @@ export class GamePageComponent implements OnInit {
   pendingCardMove: PendingCardMove | null = null;
   cardMoveError = '';
   currentPlayer: number = 1;
-  turnNumber: number = 14;
+  turnNumber = 1;
+  currentPhase = Phase.UPKEEP;
+  saveSlot = 'default';
+  gameStateVersion = 0;
+  gameStateError = '';
+  gameStateStatus = '';
+  isSavingGame = false;
 
   players: Player[] = [];
   selectedPlayerName: string = '';
@@ -46,16 +53,73 @@ export class GamePageComponent implements OnInit {
   selectedDeckCard: Card | null = null;
   interactionPreviewCards: Card[] = [];
   interactionCardDestinations: TopCardDestination[] = [];
-  playerService: PlayerService = new PlayerService();
-  
+  constructor(private readonly gameStateApi: GameStateApiService) {}
+
   ngOnInit(): void {
     this.init();
   }
 
-  init() {
-    this.playerService.initialize4Players();
-    this.players = this.playerService.getPlayers();
+  init(): void {
+    this.loadGame();
+  }
+
+  loadGame(): void {
+    this.gameStateError = '';
+    this.gameStateStatus = '';
+    this.gameStateApi.load(this.saveSlot).subscribe({
+      next: state => this.applyGameState(this.gameStateApi.hydrate(state)),
+      error: error => {
+        this.gameStateError = this.getRequestError(error, 'Could not load the game from PostgreSQL.');
+        this.players = [];
+        this.battlefieldCards = [];
+      }
+    });
+  }
+
+  saveGame(): void {
+    if (this.players.length !== 4 || this.isSavingGame) {
+      return;
+    }
+    this.isSavingGame = true;
+    this.gameStateError = '';
+    this.gameStateStatus = '';
+    const state: LoadedGameState = {
+      slotKey: this.saveSlot,
+      turnNumber: this.turnNumber,
+      currentPhase: this.currentPhase,
+      currentPlayer: this.currentPlayer,
+      version: this.gameStateVersion,
+      players: this.players
+    };
+    this.gameStateApi.save(this.saveSlot, state).subscribe({
+      next: saved => {
+        this.applyGameState(this.gameStateApi.hydrate(saved));
+        this.gameStateStatus = `Saved to ${this.saveSlot}.`;
+        this.isSavingGame = false;
+      },
+      error: error => {
+        this.gameStateError = this.getRequestError(error, 'Could not save the game.');
+        this.isSavingGame = false;
+      }
+    });
+  }
+
+  private applyGameState(state: LoadedGameState): void {
+    this.players = state.players;
+    this.turnNumber = state.turnNumber;
+    this.currentPhase = state.currentPhase;
+    this.currentPlayer = state.currentPlayer;
+    this.gameStateVersion = state.version;
+    this.selectedCard = null;
+    this.selectedPlayerName = '';
     this.refreshBattlefieldCards();
+  }
+
+  private getRequestError(error: unknown, fallback: string): string {
+    if (error instanceof HttpErrorResponse && error.error?.message) {
+      return error.error.message;
+    }
+    return error instanceof Error ? error.message : fallback;
   }
 
   startCardDrag(event: CardDragStartedEvent): void {
@@ -413,13 +477,18 @@ export class GamePageComponent implements OnInit {
   }
 
   nextTurn() {
+    if (this.players.length !== 4) {
+      return;
+    }
+    this.turnNumber++;
     this.currentPlayer = (this.currentPlayer % this.players.length) + 1;
+    this.currentPhase = Phase.UPKEEP;
   }
 
   setPhase(phase: Phase) {
-    console.log(`Setting phase to ${phase}`);
+    this.currentPhase = phase;
     if (phase === Phase.UPKEEP) {
-      this.playerService.getPlayerBattlefieldById(this.currentPlayer).forEach(card => {
+      this.players.find(player => player.playerId === this.currentPlayer)?.battlefield.forEach(card => {
         if (card.tapped) {
           if(card.counters.some(counter => counter.getType() === CounterType.STUN)) {
             card.reduceCounterAmount(CounterType.STUN, 1);

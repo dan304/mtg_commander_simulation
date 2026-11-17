@@ -8,18 +8,23 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 @Service
 public class DatabaseStatisticsService {
     
-    @Autowired
-    private CardRepository cardRepository;
-    
-    @Autowired
-    private ImportStatsRepository importStatsRepository;
+    private final CardRepository cardRepository;
+    private final ImportStatsRepository importStatsRepository;
+    private final com.mtg.commander.repository.PlayerRepository playerRepository;
+
+    public DatabaseStatisticsService(
+            CardRepository cardRepository,
+            ImportStatsRepository importStatsRepository,
+            com.mtg.commander.repository.PlayerRepository playerRepository) {
+        this.cardRepository = cardRepository;
+        this.importStatsRepository = importStatsRepository;
+        this.playerRepository = playerRepository;
+    }
     
     /**
      * Get count of all cards in the database
@@ -35,9 +40,7 @@ public class DatabaseStatisticsService {
      * @return number of players
      */
     public long getPlayerCount() {
-        // In the current structure, there's no explicit Player entity, 
-        // so we return 0 for now
-        return 0;
+        return playerRepository.count();
     }
     
     /**
@@ -54,7 +57,7 @@ public class DatabaseStatisticsService {
             } else if (card.getType() != null) {
                 // Check if any of the types is LEGENDARY
                 for (com.mtg.commander.model.CardType type : card.getType()) {
-                    if (type.name().equalsIgnoreCase("LEGENDARY")) {
+                    if ("LEGENDARY".equalsIgnoreCase(type.getName())) {
                         count++;
                         break;
                     }
@@ -71,19 +74,14 @@ public class DatabaseStatisticsService {
      */
     public ImportStats getLastImportStats() {
         // Try to get the most recent import stats record
-        List<ImportStats> allStats = importStatsRepository.findAll();
-        
-        if (allStats.isEmpty()) {
+        return importStatsRepository.findFirstByOrderByImportedAtDesc().orElseGet(() -> {
             // Return default stats indicating no imports yet
             ImportStats defaultStats = new ImportStats();
             defaultStats.setStatusMessage("never");
             defaultStats.setCardsImported(0);
             defaultStats.setUniqueTypesImported(0);
             return defaultStats;
-        }
-        
-        // Return the most recent import attempt (assuming the repository returns in order)
-        return allStats.get(allStats.size() - 1);
+        });
     }
     
     /**

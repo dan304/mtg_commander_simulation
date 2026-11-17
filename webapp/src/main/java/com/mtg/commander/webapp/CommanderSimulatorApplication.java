@@ -1,36 +1,23 @@
 package com.mtg.commander.webapp;
 
-import com.mtg.commander.model.Card;
-import com.mtg.commander.model.DeckManager;
-import com.mtg.commander.repository.CardRepository;
-import com.mtg.commander.repository.ImportStatsRepository;
-import com.mtg.commander.service.GameService;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.web.servlet.support.SpringBootServletInitializer;
-import org.springframework.context.annotation.ComponentScan;
-import org.springframework.context.annotation.PropertySource;
+import org.springframework.boot.autoconfigure.domain.EntityScan;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+import com.mtg.commander.service.PlayerService;
 
-import java.util.*;
-
-@SpringBootApplication
-@ComponentScan(basePackages = {"com.mtg.commander"})
-@EnableJpaRepositories(basePackages = {"com.mtg.commander"})
-@PropertySource("classpath:application.properties")
+@SpringBootApplication(scanBasePackages = {"com.mtg.commander.webapp", "com.mtg.commander.service"})
+@EntityScan(basePackages = {"com.mtg.commander.model"})
+@EnableJpaRepositories(basePackages = {"com.mtg.commander.repository"})
 public class CommanderSimulatorApplication extends SpringBootServletInitializer implements CommandLineRunner {
-    
-    @Autowired
-    private GameService gameService;
-    
-    @Autowired
-    private CardRepository cardRepository;
-    
-    @Autowired
-    private ImportStatsRepository importStatsRepository;
+    private final PlayerService playerService;
+
+    public CommanderSimulatorApplication(PlayerService playerService) {
+        this.playerService = playerService;
+    }
     
     public static void main(String[] args) {
         SpringApplication.run(CommanderSimulatorApplication.class, args);
@@ -43,10 +30,6 @@ public class CommanderSimulatorApplication extends SpringBootServletInitializer 
     
     @Override
     public void run(String... args) throws Exception {
-        // Initialize decks with test cards if they're empty
-        List<Card> allCards = cardRepository.findAll();
-        if (allCards.size() > 0) {
-            gameService.populateDecksWithTestCards(allCards);
-        }
+        playerService.ensureSaveSlots();
     }
 }

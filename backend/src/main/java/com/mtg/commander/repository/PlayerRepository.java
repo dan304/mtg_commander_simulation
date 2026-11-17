@@ -1,12 +1,11 @@
 package com.mtg.commander.repository;
 
-import org.springframework.stereotype.Repository;
 import com.mtg.commander.model.Player;
+import org.springframework.stereotype.Repository;
 
-/** Player persistence queries will be used by the planned game-state save/load service. */
+import java.util.Optional;
+
 @Repository
-public class PlayerRepository extends BaseRepository<Player, Long>{
-
-    Player findByPlayerId(int id);
-    
+public interface PlayerRepository extends BaseRepository<Player, Long> {
+    Optional<Player> findByGameSessionIdAndPlayerId(Long gameSessionId, int playerId);
 }

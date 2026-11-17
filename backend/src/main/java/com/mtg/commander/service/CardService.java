@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Optional;
 
 @Service
 public class CardService {
@@ -17,7 +18,7 @@ public class CardService {
         return cardRepository.findAll();
     }
     
-    public Card getCardById(Long id) {
+    public Optional<Card> getCardById(Long id) {
         return cardRepository.findById(id);
     }
     

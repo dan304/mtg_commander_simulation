@@ -10,8 +10,14 @@ import { Phase } from '../../../entities/Phase';
 export class GameHeaderFooterComponent {
   @Input() currentPhase: Phase = Phase.UPKEEP;
   @Input() turnNumber: number = 1;
+  @Input() saveSlot = 'default';
+  @Input() isSaving = false;
+  @Input() canInteract = false;
   @Output() phaseChange: EventEmitter<Phase> = new EventEmitter<Phase>();
   @Output() nextTurn: EventEmitter<void> = new EventEmitter<void>();
+  @Output() saveSlotChange = new EventEmitter<string>();
+  @Output() saveGame = new EventEmitter<void>();
+  @Output() loadGame = new EventEmitter<void>();
 
   public phases = [
     Phase.UPKEEP,
@@ -23,12 +29,10 @@ export class GameHeaderFooterComponent {
   ];
 
   setPhase(phase: Phase) {
-    this.currentPhase = phase;
+    this.phaseChange.emit(phase);
   }
 
   endTurn() {
-    this.turnNumber++;
-    this.currentPhase = Phase.UPKEEP;
     this.nextTurn.emit();
   }
 }

@@ -1,0 +1,490 @@
+package com.mtg.commander.service;
+
+import com.mtg.commander.dto.GameStateDto;
+import com.mtg.commander.dto.GameStateDto.CardInstanceDto;
+import com.mtg.commander.dto.GameStateDto.CardTypeDto;
+import com.mtg.commander.dto.GameStateDto.CounterDto;
+import com.mtg.commander.dto.GameStateDto.PlayerStateDto;
+import com.mtg.commander.model.Card;
+import com.mtg.commander.model.CardType;
+import com.mtg.commander.model.GameCardCounter;
+import com.mtg.commander.model.GameCardInstance;
+import com.mtg.commander.model.GameSession;
+import com.mtg.commander.model.Player;
+import com.mtg.commander.repository.CardRepository;
+import com.mtg.commander.repository.GameCardInstanceRepository;
+import com.mtg.commander.repository.GameSessionRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+@Service
+public class GameStateService {
+    private static final Set<String> SAVE_SLOTS = Set.of(
+            PlayerService.DEFAULT_SLOT,
+            PlayerService.LAST_SAVED_SLOT);
+
+    private final GameSessionRepository gameSessionRepository;
+    private final GameCardInstanceRepository gameCardInstanceRepository;
+    private final CardRepository cardRepository;
+    private final PlayerService playerService;
+    private final EntityManager entityManager;
+
+    public GameStateService(
+            GameSessionRepository gameSessionRepository,
+            GameCardInstanceRepository gameCardInstanceRepository,
+            CardRepository cardRepository,
+            PlayerService playerService,
+            EntityManager entityManager) {
+        this.gameSessionRepository = gameSessionRepository;
+        this.gameCardInstanceRepository = gameCardInstanceRepository;
+        this.cardRepository = cardRepository;
+        this.playerService = playerService;
+        this.entityManager = entityManager;
+    }
+
+    @Transactional
+    public GameStateDto load(String requestedSlot) {
+        String slot = validateSlot(requestedSlot);
+        return toDto(playerService.ensureSlot(slot));
+    }
+
+    @Transactional
+    public GameStateDto save(String requestedSlot, GameStateDto state) {
+        String slot = validateSlot(requestedSlot);
+        if (state == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Game state is required.");
+        }
+
+        GameSession session = playerService.ensureSlot(slot);
+        if (state.version() != session.getVersion()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "This save slot changed since it was loaded. Reload it before saving.");
+        }
+        entityManager.lock(session, LockModeType.OPTIMISTIC_FORCE_INCREMENT);
+
+        List<PlayerStateDto> playerStates = state.players();
+        if (playerStates == null || playerStates.size() != 4) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "A saved Commander game must contain exactly four players.");
+        }
+        Map<Integer, PlayerStateDto> statesBySeat = new HashMap<>();
+        for (PlayerStateDto playerState : playerStates) {
+            if (playerState.playerId() < 1 || playerState.playerId() > 4
+                    || statesBySeat.put(playerState.playerId(), playerState) != null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Player seats must be unique values from 1 through 4.");
+            }
+        }
+
+        Map<Integer, Player> playersBySeat = new HashMap<>();
+        for (Player player : session.getPlayers()) {
+            playersBySeat.put(player.getPlayerId(), player);
+        }
+        if (playersBySeat.size() != 4) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "The save slot does not contain the expected four players.");
+        }
+
+        Map<Long, GameCardInstance> existingInstances = collectInstances(session.getPlayers());
+        Set<Long> originalIds = new HashSet<>(existingInstances.keySet());
+        IdentityHashMap<CardInstanceDto, GameCardInstance> dtoInstances = new IdentityHashMap<>();
+        Set<Long> usedExistingIds = new HashSet<>();
+
+        session.setTurnNumber(Math.max(1, state.turnNumber()));
+        session.setCurrentPhase(state.currentPhase() == null || state.currentPhase().isBlank()
+                ? "UPKEEP"
+                : state.currentPhase());
+        session.setCurrentPlayer(null);
+
+        for (int seat = 1; seat <= 4; seat++) {
+            Player player = playersBySeat.get(seat);
+            PlayerStateDto playerState = statesBySeat.get(seat);
+            if (playerState.name() == null || playerState.name().isBlank()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Player names must not be blank.");
+            }
+            player.setName(playerState.name().trim());
+            player.setLifePoints(playerState.lifePoints());
+            player.setPoisonCounters(playerState.poisonCounters());
+            player.setHumanPlayer(playerState.humanPlayer());
+            player.getCommanderDamageByPlayerId().clear();
+            if (playerState.commanderDamageByPlayerId() != null) {
+                player.getCommanderDamageByPlayerId().putAll(playerState.commanderDamageByPlayerId());
+            }
+            player.setCommander(null);
+            player.getDeck().clear();
+            player.getHand().clear();
+            player.getGraveyard().clear();
+            player.getBattlefield().clear();
+            player.getExiled().clear();
+            player.getLands().clear();
+            player.getCommandZone().clear();
+            for (GameCardInstance instance : existingInstances.values()) {
+                instance.getAttachedCards().clear();
+            }
+
+            addZone(player.getDeck(), player, playerState.deck(), existingInstances,
+                    usedExistingIds, dtoInstances);
+            addZone(player.getHand(), player, playerState.hand(), existingInstances,
+                    usedExistingIds, dtoInstances);
+            addZone(player.getGraveyard(), player, playerState.graveyard(), existingInstances,
+                    usedExistingIds, dtoInstances);
+            addZone(player.getBattlefield(), player, playerState.battlefield(), existingInstances,
+                    usedExistingIds, dtoInstances);
+            addZone(player.getExiled(), player, playerState.exiled(), existingInstances,
+                    usedExistingIds, dtoInstances);
+            addZone(player.getLands(), player, playerState.lands(), existingInstances,
+                    usedExistingIds, dtoInstances);
+            addZone(player.getCommandZone(), player, playerState.commandZone(), existingInstances,
+                    usedExistingIds, dtoInstances);
+
+            CardInstanceDto commanderDto = playerState.commander();
+            if (commanderDto != null) {
+                GameCardInstance commander = resolveInstance(commanderDto, player,
+                        existingInstances, usedExistingIds, dtoInstances, false);
+                commander.setCommander(true);
+                if (!containsInstance(player.getCommandZone(), commander)) {
+                    player.getCommandZone().add(commander);
+                }
+                player.setCommander(commander);
+            }
+            if (state.currentPlayerId() != null && seat == state.currentPlayerId()) {
+                session.setCurrentPlayer(player);
+            }
+        }
+
+        if (session.getCurrentPlayer() == null) {
+            session.setCurrentPlayer(playersBySeat.get(1));
+        }
+
+        gameSessionRepository.save(session);
+        entityManager.flush();
+
+        Map<Long, GameCardInstance> currentInstances = collectInstances(session.getPlayers());
+        for (Map.Entry<CardInstanceDto, GameCardInstance> entry : dtoInstances.entrySet()) {
+            CardInstanceDto cardDto = entry.getKey();
+            GameCardInstance card = entry.getValue();
+            if (card.getId() != null) {
+                currentInstances.put(card.getId(), card);
+            }
+            card.getAttachedCards().clear();
+            if (cardDto.attached() == null) {
+                continue;
+            }
+            for (CardInstanceDto attachedDto : cardDto.attached()) {
+                GameCardInstance attached = resolveAttachment(attachedDto, playerFor(attachedDto, dtoInstances),
+                        currentInstances, dtoInstances);
+                if (attached == card) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                            "A card cannot be attached to itself.");
+                }
+                card.getAttachedCards().add(attached);
+            }
+        }
+
+        entityManager.flush();
+        Set<Long> retainedIds = collectInstances(session.getPlayers()).keySet();
+        Set<Long> removedIds = new HashSet<>(originalIds);
+        removedIds.removeAll(retainedIds);
+        if (!removedIds.isEmpty()) {
+            gameCardInstanceRepository.deleteAllById(removedIds);
+        }
+        entityManager.flush();
+        return toDto(session);
+    }
+
+    private void addZone(
+            List<GameCardInstance> zone,
+            Player player,
+            List<CardInstanceDto> cards,
+            Map<Long, GameCardInstance> existingInstances,
+            Set<Long> usedExistingIds,
+            IdentityHashMap<CardInstanceDto, GameCardInstance> dtoInstances) {
+        if (cards == null) {
+            return;
+        }
+        for (CardInstanceDto cardDto : cards) {
+            zone.add(resolveInstance(cardDto, player, existingInstances, usedExistingIds,
+                    dtoInstances, true));
+        }
+    }
+
+    private GameCardInstance resolveInstance(
+            CardInstanceDto cardDto,
+            Player owner,
+            Map<Long, GameCardInstance> existingInstances,
+            Set<Long> usedExistingIds,
+            IdentityHashMap<CardInstanceDto, GameCardInstance> dtoInstances,
+            boolean rejectDuplicate) {
+        GameCardInstance instance;
+        if (cardDto.gameInstanceId() != null) {
+            instance = existingInstances.get(cardDto.gameInstanceId());
+            if (instance == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "The submitted game card does not belong to this save slot.");
+            }
+            if (rejectDuplicate && !usedExistingIds.add(instance.getId())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "A game card cannot occupy more than one zone.");
+            }
+        } else {
+            instance = new GameCardInstance();
+            instance.setOwner(owner);
+        }
+        instance.setOwner(owner);
+        applyCardState(cardDto, instance);
+        dtoInstances.put(cardDto, instance);
+        return instance;
+    }
+
+    private void applyCardState(CardInstanceDto dto, GameCardInstance instance) {
+        Card catalogCard = instance.getCatalogCard();
+        if (dto.id() != null) {
+            catalogCard = cardRepository.findById(dto.id()).orElseThrow(() ->
+                    new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                            "Catalog card " + dto.id() + " does not exist."));
+        } else if (dto.scryfallId() != null && !dto.scryfallId().isBlank()) {
+            catalogCard = cardRepository.findBySfyllId(dto.scryfallId()).orElse(catalogCard);
+        } else if (dto.sfyllId() != null && !dto.sfyllId().isBlank()) {
+            catalogCard = cardRepository.findBySfyllId(dto.sfyllId()).orElse(catalogCard);
+        }
+        instance.setCatalogCard(catalogCard);
+
+        String name = nonBlank(dto.name(), catalogCard == null ? null : catalogCard.getName());
+        if (name == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Game cards must have a name.");
+        }
+        instance.setName(name);
+        instance.setText(dto.text() == null && catalogCard != null ? catalogCard.getText() : dto.text());
+        instance.setManaCost(nonBlank(dto.manaAsString(), dto.manaCost()));
+        if (instance.getManaCost() == null && catalogCard != null) {
+            instance.setManaCost(catalogCard.getManaAsString());
+        }
+        instance.setTypeLine(nonBlank(dto.typeLine(), typeLineFrom(dto.type(),
+                catalogCard == null ? null : catalogCard.getTypeLine())));
+        instance.setPower(nonBlank(dto.power(), catalogCard == null ? null : catalogCard.getPower()));
+        instance.setToughness(nonBlank(dto.toughness(), catalogCard == null ? null : catalogCard.getToughness()));
+        instance.getColours().clear();
+        if (dto.colour() != null && !dto.colour().isEmpty()) {
+            instance.getColours().addAll(dto.colour());
+        } else if (catalogCard != null && catalogCard.getColour() != null) {
+            catalogCard.getColour().forEach(colour -> instance.getColours().add(colour.name()));
+        }
+        instance.setTapped(dto.tapped());
+        instance.setToken(dto.isToken());
+        instance.setCommander(dto.isCommander());
+        instance.setCommanderManaTax(dto.commanderManaTax());
+        instance.setPlaneswalkerLoyalty(dto.planeswalkerLoyalty());
+        instance.setPowerIncreaseFromText(dto.powerIncreaseFromText());
+        instance.setToughnessIncreaseFromText(dto.toughnessIncreaseFromText());
+        instance.setInExile(dto.inExile());
+        instance.setInGraveyard(dto.inGraveyard());
+        instance.setCanBePlayedFromExile(dto.canBePlayedFromExile());
+        instance.setCanBePlayedFromGraveyard(dto.canBePlayedFromGraveyard());
+        instance.setInExilePlayable(dto.inExilePlayable());
+        instance.getCounters().clear();
+        if (dto.counters() != null) {
+            for (CounterDto counter : dto.counters()) {
+                if (counter.amount() < 0) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                            "Counter amounts cannot be negative.");
+                }
+                if (counter.amount() > 0) {
+                    String type = nonBlank(counter.type(), "OTHER");
+                    instance.getCounters().add(new GameCardCounter(
+                            instance, type, nonBlank(counter.name(), type), counter.amount()));
+                }
+            }
+        }
+    }
+
+    private GameCardInstance resolveAttachment(
+            CardInstanceDto dto,
+            Player owner,
+            Map<Long, GameCardInstance> currentInstances,
+            IdentityHashMap<CardInstanceDto, GameCardInstance> dtoInstances) {
+        GameCardInstance instance = dto.gameInstanceId() == null
+                ? dtoInstances.get(dto)
+                : currentInstances.get(dto.gameInstanceId());
+        if (instance == null && dto.gameInstanceId() == null) {
+            List<GameCardInstance> matches = currentInstances.values().stream()
+                    .filter(candidate -> candidate.getOwner().getId().equals(owner.getId()))
+                    .filter(candidate -> candidate.getName().equals(dto.name()))
+                    .toList();
+            if (matches.size() == 1) {
+                instance = matches.get(0);
+            }
+        }
+        if (instance == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Attached cards must refer to a card instance in a saved zone.");
+        }
+        return instance;
+    }
+
+    private Player playerFor(
+            CardInstanceDto dto,
+            IdentityHashMap<CardInstanceDto, GameCardInstance> dtoInstances) {
+        GameCardInstance instance = dtoInstances.get(dto);
+        if (instance != null) {
+            return instance.getOwner();
+        }
+        if (dto.gameInstanceId() != null) {
+            return gameCardInstanceRepository.findById(dto.gameInstanceId())
+                    .map(GameCardInstance::getOwner)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                            "Attached card instance does not exist."));
+        }
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "Attached card instance could not be resolved.");
+    }
+
+    private static boolean containsInstance(List<GameCardInstance> instances, GameCardInstance target) {
+        return instances.stream().anyMatch(instance ->
+                target.getId() != null && target.getId().equals(instance.getId())
+                        || instance == target);
+    }
+
+    private static Map<Long, GameCardInstance> collectInstances(Collection<Player> players) {
+        Map<Long, GameCardInstance> instances = new HashMap<>();
+        for (Player player : players) {
+            addInstances(instances, player.getDeck());
+            addInstances(instances, player.getHand());
+            addInstances(instances, player.getGraveyard());
+            addInstances(instances, player.getBattlefield());
+            addInstances(instances, player.getExiled());
+            addInstances(instances, player.getLands());
+            addInstances(instances, player.getCommandZone());
+            if (player.getCommander() != null && player.getCommander().getId() != null) {
+                instances.put(player.getCommander().getId(), player.getCommander());
+            }
+        }
+        return instances;
+    }
+
+    private static void addInstances(Map<Long, GameCardInstance> instances, Collection<GameCardInstance> cards) {
+        for (GameCardInstance card : cards) {
+            if (card.getId() != null) {
+                instances.put(card.getId(), card);
+            }
+        }
+    }
+
+    private static GameStateDto toDto(GameSession session) {
+        List<PlayerStateDto> players = new ArrayList<>();
+        for (Player player : session.getPlayers()) {
+            players.add(new PlayerStateDto(
+                    player.getPlayerId(),
+                    player.getName(),
+                    player.getLifePoints(),
+                    player.getPoisonCounters(),
+                    player.isHumanPlayer(),
+                    new HashMap<>(player.getCommanderDamageByPlayerId()),
+                    player.getCommander() == null ? null : toCardDto(player.getCommander(), false),
+                    toCardList(player.getDeck()),
+                    toCardList(player.getHand()),
+                    toCardList(player.getGraveyard()),
+                    toCardList(player.getBattlefield()),
+                    toCardList(player.getExiled()),
+                    toCardList(player.getLands()),
+                    toCardList(player.getCommandZone())));
+        }
+        Integer currentPlayerId = session.getCurrentPlayer() == null
+                ? null
+                : session.getCurrentPlayer().getPlayerId();
+        return new GameStateDto(session.getSlotKey(), session.getTurnNumber(),
+                session.getCurrentPhase(), currentPlayerId, session.getVersion(), players);
+    }
+
+    private static List<CardInstanceDto> toCardList(List<GameCardInstance> cards) {
+        return cards.stream().map(card -> toCardDto(card, true)).toList();
+    }
+
+    private static CardInstanceDto toCardDto(GameCardInstance instance, boolean includeAttachments) {
+        Card card = instance.getCatalogCard();
+        List<CardTypeDto> types = new ArrayList<>();
+        if (card != null && card.getType() != null) {
+            for (CardType type : card.getType()) {
+                types.add(new CardTypeDto(type.getName(), type.getCategory()));
+            }
+        } else if (instance.getTypeLine() != null) {
+            for (String typeName : instance.getTypeLine().split("[\\s—–-]+")) {
+                if (!typeName.isBlank()) {
+                    types.add(new CardTypeDto(typeName, null));
+                }
+            }
+        }
+        List<String> colours = instance.getColours().isEmpty() && card != null
+                ? card.getColour().stream().map(Enum::name).toList()
+                : List.copyOf(instance.getColours());
+        List<CounterDto> counters = instance.getCounters().stream()
+                .map(counter -> new CounterDto(counter.getType(), counter.getAmount(), counter.getName()))
+                .toList();
+        List<CardInstanceDto> attached = includeAttachments
+                ? instance.getAttachedCards().stream().map(cardInstance -> toCardDto(cardInstance, false)).toList()
+                : List.of();
+        return new CardInstanceDto(
+                instance.getId(),
+                card == null ? null : card.getId(),
+                card == null ? null : card.getSfyllId(),
+                card == null ? null : card.getScryfallId(),
+                instance.getName(),
+                instance.getText(),
+                instance.getManaCost(),
+                instance.getManaCost(),
+                instance.getTypeLine(),
+                types,
+                colours,
+                instance.getPower(),
+                instance.getToughness(),
+                instance.isTapped(),
+                instance.isToken(),
+                instance.isCommander(),
+                instance.getCommanderManaTax(),
+                instance.getPlaneswalkerLoyalty(),
+                instance.getPowerIncreaseFromText(),
+                instance.getToughnessIncreaseFromText(),
+                instance.isInExile(),
+                instance.isInGraveyard(),
+                instance.isCanBePlayedFromExile(),
+                instance.isCanBePlayedFromGraveyard(),
+                instance.isInExilePlayable(),
+                counters,
+                attached);
+    }
+
+    private static String typeLineFrom(List<CardTypeDto> types, String fallback) {
+        if (types == null || types.isEmpty()) {
+            return fallback;
+        }
+        return String.join(" ", types.stream().map(CardTypeDto::name).toList());
+    }
+
+    private static String nonBlank(String value, String fallback) {
+        return value == null || value.isBlank() ? fallback : value;
+    }
+
+    private static String validateSlot(String slot) {
+        if (slot == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A save slot is required.");
+        }
+        String normalized = slot.trim().toLowerCase();
+        if (!SAVE_SLOTS.contains(normalized)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Save slot must be 'default' or 'last_saved'.");
+        }
+        return normalized;
+    }
+}

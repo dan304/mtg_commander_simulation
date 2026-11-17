@@ -3,7 +3,6 @@ package com.mtg.commander.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mtg.commander.model.Card;
-import com.mtg.commander.model.CreatureCard;
 import com.mtg.commander.model.ManaCost;
 import com.mtg.commander.model.Colour;
 import com.mtg.commander.model.CardType;
@@ -19,8 +18,7 @@ public class CardsFromJsonParserFactory {
     
     private static final int BATCH_SIZE = 1000;
     
-    // Static set to track all discovered creature types
-    private static final Set<String> discoveredCreatureTypes = new HashSet<>();
+    private static final Set<String> discoveredTypes = new HashSet<>();
     
     /**
      * Parses a JSONL file containing card data and converts it to our Card objects
@@ -56,8 +54,8 @@ public class CardsFromJsonParserFactory {
         }
         
         // Print discovered creature types
-        System.out.println("Discovered Creature Types:");
-        for (String type : discoveredCreatureTypes) {
+        System.out.println("Discovered Card Types:");
+        for (String type : discoveredTypes) {
             System.out.println("- " + type);
         }
 
@@ -120,20 +118,25 @@ public class CardsFromJsonParserFactory {
     private static Card convertJsonToCard(JsonNode node) {
         try {
             // Extract basic fields
-            String name = node.has("name") ? node.get("name").asText() : "Unknown";
-            String oracleText = node.has("oracle_text") ? node.get("oracle_text").asText() : "";
+            String name = node.path("name").asText("Unknown");
+            String oracleText = node.path("oracle_text").asText("");
             String manaCost = node.has("mana_cost") ? node.get("mana_cost").asText() : "";
             String typeLine = node.has("type_line") ? node.get("type_line").asText() : "";
-            String scryfallId = node.has("id") ? node.get("id").asText() : "";
+            String scryfallId = node.path("id").asText("");
             
             // Create base card
             Card card = new Card(name);
             card.setManaAsString(manaCost);
             card.setText(oracleText);
             card.setSfyllId(scryfallId);
+            card.setOracleId(node.path("oracle_id").asText(null));
+            card.setTypeLine(typeLine);
+            card.setPower(node.path("power").asText(null));
+            card.setToughness(node.path("toughness").asText(null));
             
             // Parse and set type information from type_line
-            parseTypeLine(card, typeLine);
+            parseTypeLine(card, node, typeLine);
+            parseColours(card, node.path("colors"));
             
             // Parse mana cost
             parseManaCost(card, manaCost);
@@ -150,50 +153,70 @@ public class CardsFromJsonParserFactory {
      * @param card The card to update
      * @param typeLine The type line from JSON
      */
-    private static void parseTypeLine(Card card, String typeLine) {
+    private static void parseTypeLine(Card card, JsonNode node, String typeLine) {
         Set<CardType> types = new HashSet<>();
-        
-        // Parse card types (CREATURE, INSTANT, SORCERY, etc.)
-        if (typeLine.contains("Creature")) {
-            types.add(CardType.CREATURE);
-            
-            // Extract creature subtypes from the type line
-            String[] parts = typeLine.split("\\s+");
-            
-            for (String part : parts) {
-                if (!part.equals("Creature") &&
-                    !part.equals("Legendary") && !part.equals("Artifact") &&
-                    !part.equals("Enchantment") && !part.equals("Instant") &&
-                    !part.equals("Sorcery") && !part.equals("Land") &&
-                    !part.equals("Planeswalker")) {
-                    // Add to discovered creature types
-                    discoveredCreatureTypes.add(part);
+        addTypeValues(types, node.path("supertypes"), "SUPERTYPE");
+        addTypeValues(types, node.path("types"), "CARD_TYPE");
+        addTypeValues(types, node.path("subtypes"), "SUBTYPE");
+
+        if (types.isEmpty() && typeLine != null && !typeLine.isBlank()) {
+            String[] halves = typeLine.split("\\s+[—–-]\\s+", 2);
+            for (String value : halves[0].trim().split("\\s+")) {
+                if (!value.isBlank()) {
+                    String category = isSupertype(value) ? "SUPERTYPE" : "CARD_TYPE";
+                    types.add(recordType(value, category));
+                }
+            }
+            if (halves.length > 1) {
+                for (String value : halves[1].trim().split("\\s+")) {
+                    if (!value.isBlank()) {
+                        types.add(recordType(value, "SUBTYPE"));
+                    }
                 }
             }
         }
-        if (typeLine.contains("Instant")) {
-            types.add(CardType.INSTANT);
-        }
-        if (typeLine.contains("Sorcery")) {
-            types.add(CardType.SORCERY);
-        }
-        if (typeLine.contains("Enchantment")) {
-            types.add(CardType.ENCHANTMENT);
-        }
-        if (typeLine.contains("Artifact")) {
-            types.add(CardType.ARTIFACT);
-        }
-        if (typeLine.contains("Land")) {
-            types.add(CardType.LAND);
-        }
-        if (typeLine.contains("Planeswalker")) {
-            types.add(CardType.PLANESWALKER);
-        }
-        if (typeLine.contains("Legendary")) {
-            types.add(CardType.LEGENDARY);
-        }
-        
         card.setType(types);
+    }
+
+    private static void addTypeValues(Set<CardType> types, JsonNode values, String category) {
+        if (!values.isArray()) {
+            return;
+        }
+        for (JsonNode value : values) {
+            if (value.isTextual() && !value.asText().isBlank()) {
+                types.add(recordType(value.asText(), category));
+            }
+        }
+    }
+
+    private static CardType recordType(String name, String category) {
+        discoveredTypes.add(name.trim().toLowerCase(Locale.ROOT));
+        return new CardType(name, category);
+    }
+
+    private static boolean isSupertype(String value) {
+        return Set.of("Basic", "Legendary", "Ongoing", "Snow", "World").contains(value);
+    }
+
+    private static void parseColours(Card card, JsonNode values) {
+        if (!values.isArray()) {
+            return;
+        }
+        List<Colour> colours = new ArrayList<>();
+        for (JsonNode value : values) {
+            if (!value.isTextual()) {
+                continue;
+            }
+            switch (value.asText()) {
+                case "W": colours.add(Colour.WHITE); break;
+                case "U": colours.add(Colour.BLUE); break;
+                case "B": colours.add(Colour.BLACK); break;
+                case "R": colours.add(Colour.RED); break;
+                case "G": colours.add(Colour.GREEN); break;
+                default: break;
+            }
+        }
+        card.setColour(colours);
     }
     
     /**
@@ -334,7 +357,7 @@ public class CardsFromJsonParserFactory {
      * @return Number of unique creature types
      */
     public static int getUniqueTypesImported() {
-        return discoveredCreatureTypes.size();
+        return discoveredTypes.size();
     }
     
     /**

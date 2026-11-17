@@ -86,11 +86,375 @@
         <addForeignKeyConstraint baseTableName="player_decks"
                                  baseColumnNames="player_id"
                                  referencedTableName="players"
-                                 referencedColumnNames="id"/>
+                                 referencedColumnNames="id"
+                                 constraintName="fk_player_decks_player"/>
         <addForeignKeyConstraint baseTableName="player_decks"
                                  baseColumnNames="deck_id"
                                  referencedTableName="decks"
-                                 referencedColumnNames="id"/>
+                                 referencedColumnNames="id"
+                                 constraintName="fk_player_decks_deck"/>
     </changeSet>
+
+<changeSet id="persist-card-catalog-types" author="copilot">
+    <createTable tableName="card_types">
+        <column name="id" type="BIGINT" autoIncrement="true">
+            <constraints primaryKey="true" nullable="false"/>
+        </column>
+        <column name="name" type="VARCHAR(100)">
+            <constraints nullable="false"/>
+        </column>
+        <column name="normalized_name" type="VARCHAR(100)">
+            <constraints nullable="false"/>
+        </column>
+        <column name="category" type="VARCHAR(20)">
+            <constraints nullable="false"/>
+        </column>
+    </createTable>
+    <addUniqueConstraint tableName="card_types" columnNames="name"
+                         constraintName="uq_card_type_name"/>
+    <addUniqueConstraint tableName="card_types" columnNames="normalized_name"
+                         constraintName="uq_card_type_normalized_name"/>
+    <createTable tableName="card_type_links">
+        <column name="card_id" type="BIGINT">
+            <constraints nullable="false" primaryKey="true"/>
+        </column>
+        <column name="card_type_id" type="BIGINT">
+            <constraints nullable="false" primaryKey="true"/>
+        </column>
+    </createTable>
+    <addForeignKeyConstraint baseTableName="card_type_links" baseColumnNames="card_id"
+                             referencedTableName="cards" referencedColumnNames="id"
+                             onDelete="CASCADE" constraintName="fk_card_type_link_card"/>
+    <addForeignKeyConstraint baseTableName="card_type_links" baseColumnNames="card_type_id"
+                             referencedTableName="card_types" referencedColumnNames="id"
+                             constraintName="fk_card_type_link_type"/>
+    <createTable tableName="card_colours">
+        <column name="card_id" type="BIGINT">
+            <constraints nullable="false" primaryKey="true"/>
+        </column>
+        <column name="colour" type="VARCHAR(20)">
+            <constraints nullable="false" primaryKey="true"/>
+        </column>
+    </createTable>
+    <addForeignKeyConstraint baseTableName="card_colours" baseColumnNames="card_id"
+                             referencedTableName="cards" referencedColumnNames="id"
+                             onDelete="CASCADE" constraintName="fk_card_colour_card"/>
+    <modifyDataType tableName="cards" columnName="power" newDataType="VARCHAR(40)"/>
+    <modifyDataType tableName="cards" columnName="toughness" newDataType="VARCHAR(40)"/>
+    <addColumn tableName="cards">
+        <column name="oracle_id" type="VARCHAR(255)"/>
+    </addColumn>
+    <createIndex tableName="cards" indexName="uq_cards_scryfall_id" unique="true">
+        <column name="scryfall_id"/>
+    </createIndex>
+</changeSet>
+
+<changeSet id="persist-game-sessions-and-players" author="copilot">
+    <createTable tableName="game_sessions">
+        <column name="id" type="BIGINT" autoIncrement="true">
+            <constraints primaryKey="true" nullable="false"/>
+        </column>
+        <column name="slot_key" type="VARCHAR(30)">
+            <constraints nullable="false" unique="true"/>
+        </column>
+        <column name="turn_number" type="INT" defaultValueNumeric="1">
+            <constraints nullable="false"/>
+        </column>
+        <column name="current_phase" type="VARCHAR(30)" defaultValue="UPKEEP">
+            <constraints nullable="false"/>
+        </column>
+        <column name="current_player_id" type="BIGINT"/>
+        <column name="version" type="BIGINT" defaultValueNumeric="0">
+            <constraints nullable="false"/>
+        </column>
+        <column name="created_at" type="TIMESTAMP WITH TIME ZONE">
+            <constraints nullable="false"/>
+        </column>
+        <column name="updated_at" type="TIMESTAMP WITH TIME ZONE">
+            <constraints nullable="false"/>
+        </column>
+    </createTable>
+    <createTable tableName="game_players">
+        <column name="id" type="BIGINT" autoIncrement="true">
+            <constraints primaryKey="true" nullable="false"/>
+        </column>
+        <column name="game_session_id" type="BIGINT">
+            <constraints nullable="false"/>
+        </column>
+        <column name="player_id" type="INT">
+            <constraints nullable="false"/>
+        </column>
+        <column name="name" type="VARCHAR(255)">
+            <constraints nullable="false"/>
+        </column>
+        <column name="life_points" type="INT" defaultValueNumeric="40">
+            <constraints nullable="false"/>
+        </column>
+        <column name="poison_counters" type="INT" defaultValueNumeric="0">
+            <constraints nullable="false"/>
+        </column>
+        <column name="human_player" type="BOOLEAN" defaultValueBoolean="true">
+            <constraints nullable="false"/>
+        </column>
+        <column name="commander_instance_id" type="BIGINT">
+            <constraints unique="true"/>
+        </column>
+    </createTable>
+    <addUniqueConstraint tableName="game_players" columnNames="game_session_id, player_id"
+                         constraintName="uq_game_player_seat"/>
+    <addForeignKeyConstraint baseTableName="game_players" baseColumnNames="game_session_id"
+                             referencedTableName="game_sessions" referencedColumnNames="id"
+                             onDelete="CASCADE" constraintName="fk_game_player_session"/>
+    <createTable tableName="player_commander_damage">
+        <column name="player_id" type="BIGINT">
+            <constraints nullable="false" primaryKey="true"/>
+        </column>
+        <column name="opponent_player_id" type="INT">
+            <constraints nullable="false" primaryKey="true"/>
+        </column>
+        <column name="damage" type="INT">
+            <constraints nullable="false"/>
+        </column>
+    </createTable>
+    <addForeignKeyConstraint baseTableName="player_commander_damage" baseColumnNames="player_id"
+                             referencedTableName="game_players" referencedColumnNames="id"
+                             onDelete="CASCADE" constraintName="fk_commander_damage_player"/>
+</changeSet>
+
+<changeSet id="persist-game-card-instances-and-zones" author="copilot">
+    <createTable tableName="game_card_instances">
+        <column name="id" type="BIGINT" autoIncrement="true">
+            <constraints primaryKey="true" nullable="false"/>
+        </column>
+        <column name="catalog_card_id" type="BIGINT"/>
+        <column name="owner_player_id" type="BIGINT">
+            <constraints nullable="false"/>
+        </column>
+        <column name="name" type="VARCHAR(255)">
+            <constraints nullable="false"/>
+        </column>
+        <column name="oracle_text" type="TEXT"/>
+        <column name="mana_cost" type="VARCHAR(100)"/>
+        <column name="type_line" type="VARCHAR(255)"/>
+        <column name="power" type="VARCHAR(40)"/>
+        <column name="toughness" type="VARCHAR(40)"/>
+        <column name="tapped" type="BOOLEAN" defaultValueBoolean="false">
+            <constraints nullable="false"/>
+        </column>
+        <column name="is_token" type="BOOLEAN" defaultValueBoolean="false">
+            <constraints nullable="false"/>
+        </column>
+        <column name="is_commander" type="BOOLEAN" defaultValueBoolean="false">
+            <constraints nullable="false"/>
+        </column>
+        <column name="in_exile" type="BOOLEAN" defaultValueBoolean="false">
+            <constraints nullable="false"/>
+        </column>
+        <column name="in_graveyard" type="BOOLEAN" defaultValueBoolean="false">
+            <constraints nullable="false"/>
+        </column>
+        <column name="can_be_played_from_exile" type="BOOLEAN" defaultValueBoolean="false">
+            <constraints nullable="false"/>
+        </column>
+        <column name="can_be_played_from_graveyard" type="BOOLEAN" defaultValueBoolean="false">
+            <constraints nullable="false"/>
+        </column>
+        <column name="in_exile_playable" type="BOOLEAN" defaultValueBoolean="false">
+            <constraints nullable="false"/>
+        </column>
+        <column name="commander_mana_tax" type="INT" defaultValueNumeric="0">
+            <constraints nullable="false"/>
+        </column>
+        <column name="planeswalker_loyalty" type="INT" defaultValueNumeric="0">
+            <constraints nullable="false"/>
+        </column>
+        <column name="power_increase_from_text" type="INT" defaultValueNumeric="0">
+            <constraints nullable="false"/>
+        </column>
+        <column name="toughness_increase_from_text" type="INT" defaultValueNumeric="0">
+            <constraints nullable="false"/>
+        </column>
+    </createTable>
+    <addForeignKeyConstraint baseTableName="game_card_instances" baseColumnNames="catalog_card_id"
+                             referencedTableName="cards" referencedColumnNames="id"
+                             constraintName="fk_game_card_catalog"/>
+    <addForeignKeyConstraint baseTableName="game_card_instances" baseColumnNames="owner_player_id"
+                             referencedTableName="game_players" referencedColumnNames="id"
+                             onDelete="CASCADE" constraintName="fk_game_card_owner"/>
+    <addForeignKeyConstraint baseTableName="game_players" baseColumnNames="commander_instance_id"
+                             referencedTableName="game_card_instances" referencedColumnNames="id"
+                             constraintName="fk_game_player_commander"/>
+    <addForeignKeyConstraint baseTableName="game_sessions" baseColumnNames="current_player_id"
+                             referencedTableName="game_players" referencedColumnNames="id"
+                             constraintName="fk_game_current_player"/>
+
+    <createTable tableName="game_card_instance_colours">
+        <column name="card_instance_id" type="BIGINT">
+            <constraints nullable="false" primaryKey="true"/>
+        </column>
+        <column name="colour" type="VARCHAR(20)">
+            <constraints nullable="false" primaryKey="true"/>
+        </column>
+    </createTable>
+    <addForeignKeyConstraint baseTableName="game_card_instance_colours"
+                             baseColumnNames="card_instance_id"
+                             referencedTableName="game_card_instances" referencedColumnNames="id"
+                             onDelete="CASCADE" constraintName="fk_game_card_instance_colour"/>
+
+    <createTable tableName="player_deck">
+        <column name="player_id" type="BIGINT"><constraints nullable="false"/></column>
+        <column name="card_instance_id" type="BIGINT"><constraints nullable="false" unique="true"/></column>
+        <column name="position" type="INT"><constraints nullable="false"/></column>
+    </createTable>
+    <createTable tableName="player_hand">
+        <column name="player_id" type="BIGINT"><constraints nullable="false"/></column>
+        <column name="card_instance_id" type="BIGINT"><constraints nullable="false" unique="true"/></column>
+        <column name="position" type="INT"><constraints nullable="false"/></column>
+    </createTable>
+    <createTable tableName="player_graveyard">
+        <column name="player_id" type="BIGINT"><constraints nullable="false"/></column>
+        <column name="card_instance_id" type="BIGINT"><constraints nullable="false" unique="true"/></column>
+        <column name="position" type="INT"><constraints nullable="false"/></column>
+    </createTable>
+    <createTable tableName="player_battlefield">
+        <column name="player_id" type="BIGINT"><constraints nullable="false"/></column>
+        <column name="card_instance_id" type="BIGINT"><constraints nullable="false" unique="true"/></column>
+        <column name="position" type="INT"><constraints nullable="false"/></column>
+    </createTable>
+    <createTable tableName="player_exile">
+        <column name="player_id" type="BIGINT"><constraints nullable="false"/></column>
+        <column name="card_instance_id" type="BIGINT"><constraints nullable="false" unique="true"/></column>
+        <column name="position" type="INT"><constraints nullable="false"/></column>
+    </createTable>
+    <createTable tableName="player_lands">
+        <column name="player_id" type="BIGINT"><constraints nullable="false"/></column>
+        <column name="card_instance_id" type="BIGINT"><constraints nullable="false" unique="true"/></column>
+        <column name="position" type="INT"><constraints nullable="false"/></column>
+    </createTable>
+    <createTable tableName="player_command_zone">
+        <column name="player_id" type="BIGINT"><constraints nullable="false"/></column>
+        <column name="card_instance_id" type="BIGINT"><constraints nullable="false" unique="true"/></column>
+        <column name="position" type="INT"><constraints nullable="false"/></column>
+    </createTable>
+    <createTable tableName="game_card_counters">
+        <column name="id" type="BIGINT" autoIncrement="true">
+            <constraints primaryKey="true" nullable="false"/>
+        </column>
+        <column name="card_instance_id" type="BIGINT">
+            <constraints nullable="false"/>
+        </column>
+        <column name="counter_type" type="VARCHAR(40)">
+            <constraints nullable="false"/>
+        </column>
+        <column name="counter_name" type="VARCHAR(100)">
+            <constraints nullable="false"/>
+        </column>
+        <column name="amount" type="INT">
+            <constraints nullable="false"/>
+        </column>
+    </createTable>
+    <addUniqueConstraint tableName="game_card_counters"
+                         columnNames="card_instance_id, counter_type, counter_name"
+                         constraintName="uq_game_card_counter"/>
+    <createTable tableName="game_card_attachments">
+        <column name="attached_to_id" type="BIGINT">
+            <constraints nullable="false" primaryKey="true"/>
+        </column>
+        <column name="attached_card_id" type="BIGINT">
+            <constraints nullable="false" primaryKey="true" unique="true"/>
+        </column>
+    </createTable>
+    <addForeignKeyConstraint baseTableName="game_card_counters" baseColumnNames="card_instance_id"
+                             referencedTableName="game_card_instances" referencedColumnNames="id"
+                             onDelete="CASCADE" constraintName="fk_game_card_counter_card"/>
+    <addForeignKeyConstraint baseTableName="game_card_attachments" baseColumnNames="attached_to_id"
+                             referencedTableName="game_card_instances" referencedColumnNames="id"
+                             onDelete="CASCADE" constraintName="fk_attachment_target"/>
+    <addForeignKeyConstraint baseTableName="game_card_attachments" baseColumnNames="attached_card_id"
+                             referencedTableName="game_card_instances" referencedColumnNames="id"
+                             onDelete="CASCADE" constraintName="fk_attachment_card"/>
+</changeSet>
+
+<changeSet id="add-game-zone-foreign-keys-and-ordering" author="copilot">
+    <addForeignKeyConstraint baseTableName="player_deck" baseColumnNames="player_id"
+                             referencedTableName="game_players" referencedColumnNames="id"
+                             onDelete="CASCADE" constraintName="fk_player_deck_player"/>
+    <addForeignKeyConstraint baseTableName="player_deck" baseColumnNames="card_instance_id"
+                             referencedTableName="game_card_instances" referencedColumnNames="id"
+                             onDelete="CASCADE" constraintName="fk_player_deck_card"/>
+    <addUniqueConstraint tableName="player_deck" columnNames="player_id, position"
+                         constraintName="uq_player_deck_position"/>
+    <addForeignKeyConstraint baseTableName="player_hand" baseColumnNames="player_id"
+                             referencedTableName="game_players" referencedColumnNames="id"
+                             onDelete="CASCADE" constraintName="fk_player_hand_player"/>
+    <addForeignKeyConstraint baseTableName="player_hand" baseColumnNames="card_instance_id"
+                             referencedTableName="game_card_instances" referencedColumnNames="id"
+                             onDelete="CASCADE" constraintName="fk_player_hand_card"/>
+    <addUniqueConstraint tableName="player_hand" columnNames="player_id, position"
+                         constraintName="uq_player_hand_position"/>
+    <addForeignKeyConstraint baseTableName="player_graveyard" baseColumnNames="player_id"
+                             referencedTableName="game_players" referencedColumnNames="id"
+                             onDelete="CASCADE" constraintName="fk_player_graveyard_player"/>
+    <addForeignKeyConstraint baseTableName="player_graveyard" baseColumnNames="card_instance_id"
+                             referencedTableName="game_card_instances" referencedColumnNames="id"
+                             onDelete="CASCADE" constraintName="fk_player_graveyard_card"/>
+    <addUniqueConstraint tableName="player_graveyard" columnNames="player_id, position"
+                         constraintName="uq_player_graveyard_position"/>
+    <addForeignKeyConstraint baseTableName="player_battlefield" baseColumnNames="player_id"
+                             referencedTableName="game_players" referencedColumnNames="id"
+                             onDelete="CASCADE" constraintName="fk_player_battlefield_player"/>
+    <addForeignKeyConstraint baseTableName="player_battlefield" baseColumnNames="card_instance_id"
+                             referencedTableName="game_card_instances" referencedColumnNames="id"
+                             onDelete="CASCADE" constraintName="fk_player_battlefield_card"/>
+    <addUniqueConstraint tableName="player_battlefield" columnNames="player_id, position"
+                         constraintName="uq_player_battlefield_position"/>
+    <addForeignKeyConstraint baseTableName="player_exile" baseColumnNames="player_id"
+                             referencedTableName="game_players" referencedColumnNames="id"
+                             onDelete="CASCADE" constraintName="fk_player_exile_player"/>
+    <addForeignKeyConstraint baseTableName="player_exile" baseColumnNames="card_instance_id"
+                             referencedTableName="game_card_instances" referencedColumnNames="id"
+                             onDelete="CASCADE" constraintName="fk_player_exile_card"/>
+    <addUniqueConstraint tableName="player_exile" columnNames="player_id, position"
+                         constraintName="uq_player_exile_position"/>
+    <addForeignKeyConstraint baseTableName="player_lands" baseColumnNames="player_id"
+                             referencedTableName="game_players" referencedColumnNames="id"
+                             onDelete="CASCADE" constraintName="fk_player_lands_player"/>
+    <addForeignKeyConstraint baseTableName="player_lands" baseColumnNames="card_instance_id"
+                             referencedTableName="game_card_instances" referencedColumnNames="id"
+                             onDelete="CASCADE" constraintName="fk_player_lands_card"/>
+    <addUniqueConstraint tableName="player_lands" columnNames="player_id, position"
+                         constraintName="uq_player_lands_position"/>
+    <addForeignKeyConstraint baseTableName="player_command_zone" baseColumnNames="player_id"
+                             referencedTableName="game_players" referencedColumnNames="id"
+                             onDelete="CASCADE" constraintName="fk_player_command_zone_player"/>
+    <addForeignKeyConstraint baseTableName="player_command_zone" baseColumnNames="card_instance_id"
+                             referencedTableName="game_card_instances" referencedColumnNames="id"
+                             onDelete="CASCADE" constraintName="fk_player_command_zone_card"/>
+    <addUniqueConstraint tableName="player_command_zone" columnNames="player_id, position"
+                         constraintName="uq_player_command_zone_position"/>
+</changeSet>
+
+<changeSet id="persist-card-import-statistics" author="copilot">
+    <createTable tableName="import_stats">
+        <column name="id" type="BIGINT" autoIncrement="true">
+            <constraints primaryKey="true" nullable="false"/>
+        </column>
+        <column name="import_date" type="TIMESTAMP WITHOUT TIME ZONE">
+            <constraints nullable="false"/>
+        </column>
+        <column name="cards_imported" type="INT" defaultValueNumeric="0">
+            <constraints nullable="false"/>
+        </column>
+        <column name="unique_types_imported" type="INT" defaultValueNumeric="0">
+            <constraints nullable="false"/>
+        </column>
+        <column name="status_message" type="VARCHAR(255)" defaultValue="Import completed">
+            <constraints nullable="false"/>
+        </column>
+        <column name="imported_at" type="TIMESTAMP WITH TIME ZONE">
+            <constraints nullable="false"/>
+        </column>
+    </createTable>
+</changeSet>
 
 </databaseChangeLog>

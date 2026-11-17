@@ -1,5 +1,6 @@
 import { NgModule } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { GameHeaderFooterComponent } from './game-header-footer.component';
 
 @NgModule({
@@ -7,7 +8,8 @@ import { GameHeaderFooterComponent } from './game-header-footer.component';
     GameHeaderFooterComponent
   ],
   imports: [
-    CommonModule
+    CommonModule,
+    FormsModule
   ],
   exports: [
     GameHeaderFooterComponent

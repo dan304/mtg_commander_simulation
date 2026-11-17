@@ -1,0 +1,283 @@
+package com.mtg.commander.model;
+
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.JoinTable;
+import jakarta.persistence.ManyToMany;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.Table;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+@Entity
+@Table(name = "game_card_instances")
+public class GameCardInstance {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "catalog_card_id")
+    private Card catalogCard;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "owner_player_id", nullable = false)
+    private Player owner;
+
+    @Column(nullable = false)
+    private String name;
+
+    @Column(name = "oracle_text", columnDefinition = "text")
+    private String text;
+
+    @Column(name = "mana_cost", length = 100)
+    private String manaCost;
+
+    @Column(name = "type_line", length = 255)
+    private String typeLine;
+
+    @Column(length = 40)
+    private String power;
+
+    @Column(length = 40)
+    private String toughness;
+
+    @ElementCollection
+    @CollectionTable(name = "game_card_instance_colours",
+            joinColumns = @JoinColumn(name = "card_instance_id"))
+    @Column(name = "colour", nullable = false, length = 20)
+    private List<String> colours = new ArrayList<>();
+
+    @Column(nullable = false)
+    private boolean tapped;
+
+    @Column(name = "is_token", nullable = false)
+    private boolean token;
+
+    @Column(name = "is_commander", nullable = false)
+    private boolean commander;
+
+    @Column(name = "in_exile", nullable = false)
+    private boolean inExile;
+
+    @Column(name = "in_graveyard", nullable = false)
+    private boolean inGraveyard;
+
+    @Column(name = "can_be_played_from_exile", nullable = false)
+    private boolean canBePlayedFromExile;
+
+    @Column(name = "can_be_played_from_graveyard", nullable = false)
+    private boolean canBePlayedFromGraveyard;
+
+    @Column(name = "in_exile_playable", nullable = false)
+    private boolean inExilePlayable;
+
+    @Column(name = "commander_mana_tax", nullable = false)
+    private int commanderManaTax;
+
+    @Column(name = "planeswalker_loyalty", nullable = false)
+    private int planeswalkerLoyalty;
+
+    @Column(name = "power_increase_from_text", nullable = false)
+    private int powerIncreaseFromText;
+
+    @Column(name = "toughness_increase_from_text", nullable = false)
+    private int toughnessIncreaseFromText;
+
+    @OneToMany(mappedBy = "card", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<GameCardCounter> counters = new ArrayList<>();
+
+    @ManyToMany
+    @JoinTable(name = "game_card_attachments",
+            joinColumns = @JoinColumn(name = "attached_to_id"),
+            inverseJoinColumns = @JoinColumn(name = "attached_card_id", unique = true))
+    private Set<GameCardInstance> attachedCards = new HashSet<>();
+
+    public Long getId() {
+        return id;
+    }
+
+    public Card getCatalogCard() {
+        return catalogCard;
+    }
+
+    public void setCatalogCard(Card catalogCard) {
+        this.catalogCard = catalogCard;
+    }
+
+    public Player getOwner() {
+        return owner;
+    }
+
+    public void setOwner(Player owner) {
+        this.owner = owner;
+    }
+
+    public String getName() {
+        return name;
+    }
+
+    public void setName(String name) {
+        this.name = name;
+    }
+
+    public String getText() {
+        return text;
+    }
+
+    public void setText(String text) {
+        this.text = text;
+    }
+
+    public String getManaCost() {
+        return manaCost;
+    }
+
+    public void setManaCost(String manaCost) {
+        this.manaCost = manaCost;
+    }
+
+    public String getTypeLine() {
+        return typeLine;
+    }
+
+    public void setTypeLine(String typeLine) {
+        this.typeLine = typeLine;
+    }
+
+    public String getPower() {
+        return power;
+    }
+
+    public void setPower(String power) {
+        this.power = power;
+    }
+
+    public String getToughness() {
+        return toughness;
+    }
+
+    public void setToughness(String toughness) {
+        this.toughness = toughness;
+    }
+
+    public List<String> getColours() {
+        return colours;
+    }
+
+    public boolean isTapped() {
+        return tapped;
+    }
+
+    public void setTapped(boolean tapped) {
+        this.tapped = tapped;
+    }
+
+    public boolean isToken() {
+        return token;
+    }
+
+    public void setToken(boolean token) {
+        this.token = token;
+    }
+
+    public boolean isCommander() {
+        return commander;
+    }
+
+    public void setCommander(boolean commander) {
+        this.commander = commander;
+    }
+
+    public boolean isInExile() {
+        return inExile;
+    }
+
+    public void setInExile(boolean inExile) {
+        this.inExile = inExile;
+    }
+
+    public boolean isInGraveyard() {
+        return inGraveyard;
+    }
+
+    public void setInGraveyard(boolean inGraveyard) {
+        this.inGraveyard = inGraveyard;
+    }
+
+    public boolean isCanBePlayedFromExile() {
+        return canBePlayedFromExile;
+    }
+
+    public void setCanBePlayedFromExile(boolean canBePlayedFromExile) {
+        this.canBePlayedFromExile = canBePlayedFromExile;
+    }
+
+    public boolean isCanBePlayedFromGraveyard() {
+        return canBePlayedFromGraveyard;
+    }
+
+    public void setCanBePlayedFromGraveyard(boolean canBePlayedFromGraveyard) {
+        this.canBePlayedFromGraveyard = canBePlayedFromGraveyard;
+    }
+
+    public boolean isInExilePlayable() {
+        return inExilePlayable;
+    }
+
+    public void setInExilePlayable(boolean inExilePlayable) {
+        this.inExilePlayable = inExilePlayable;
+    }
+
+    public int getCommanderManaTax() {
+        return commanderManaTax;
+    }
+
+    public void setCommanderManaTax(int commanderManaTax) {
+        this.commanderManaTax = commanderManaTax;
+    }
+
+    public int getPlaneswalkerLoyalty() {
+        return planeswalkerLoyalty;
+    }
+
+    public void setPlaneswalkerLoyalty(int planeswalkerLoyalty) {
+        this.planeswalkerLoyalty = planeswalkerLoyalty;
+    }
+
+    public int getPowerIncreaseFromText() {
+        return powerIncreaseFromText;
+    }
+
+    public void setPowerIncreaseFromText(int powerIncreaseFromText) {
+        this.powerIncreaseFromText = powerIncreaseFromText;
+    }
+
+    public int getToughnessIncreaseFromText() {
+        return toughnessIncreaseFromText;
+    }
+
+    public void setToughnessIncreaseFromText(int toughnessIncreaseFromText) {
+        this.toughnessIncreaseFromText = toughnessIncreaseFromText;
+    }
+
+    public List<GameCardCounter> getCounters() {
+        return counters;
+    }
+
+    public Set<GameCardInstance> getAttachedCards() {
+        return attachedCards;
+    }
+}

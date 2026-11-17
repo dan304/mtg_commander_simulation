@@ -11,6 +11,15 @@
   </div>
 
   <div class="footer-controls">
-    <button>End Turn</button>
+    <label class="save-slot-label">
+      Save
+      <select [ngModel]="saveSlot" (ngModelChange)="saveSlotChange.emit($event)">
+        <option value="default">Default</option>
+        <option value="last_saved">Last saved</option>
+      </select>
+    </label>
+    <button type="button" [disabled]="isSaving || !canInteract" (click)="saveGame.emit()">Save</button>
+    <button type="button" [disabled]="isSaving" (click)="loadGame.emit()">Load</button>
+    <button type="button" [disabled]="!canInteract" (click)="endTurn()">End Turn</button>
   </div>
 </footer>

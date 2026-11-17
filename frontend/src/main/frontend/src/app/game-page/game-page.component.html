@@ -1,10 +1,24 @@
 <!-- Main Grid Layout -->
 <div class="main-container">
   <app-game-footer
+    [currentPhase]="currentPhase"
     [turnNumber]="turnNumber"
+    [saveSlot]="saveSlot"
+    [isSaving]="isSavingGame"
+    [canInteract]="players.length === 4"
+    (saveSlotChange)="saveSlot = $event"
+    (saveGame)="saveGame()"
+    (loadGame)="loadGame()"
     (phaseChange)="setPhase($event)"
     (nextTurn)="nextTurn()">
   </app-game-footer>
+
+  @if (gameStateError) {
+    <p class="game-state-message game-state-error" role="alert">{{gameStateError}}</p>
+  }
+  @if (gameStateStatus) {
+    <p class="game-state-message" role="status">{{gameStateStatus}}</p>
+  }
 
   <main class="main-content">
     <!-- Player Grid -->

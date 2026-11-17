@@ -7,6 +7,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Optional;
 
 @RestController
 @RequestMapping("/api/cards")
@@ -23,11 +24,7 @@ public class CardController {
     
     @GetMapping("/{id}")
     public ResponseEntity<Card> getCardById(@PathVariable Long id) {
-        Card card = cardService.getCardById(id);
-        if (card != null) {
-            return ResponseEntity.ok(card);
-        } else {
-            return ResponseEntity.notFound().build();
-        }
+        Optional<Card> card = cardService.getCardById(id);
+        return card.map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.notFound().build());
     }
 }

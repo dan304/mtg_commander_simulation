@@ -1,7 +1,6 @@
 package com.mtg.commander.service;
 
 import com.mtg.commander.model.Card;
-import com.mtg.commander.repository.CardRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -19,13 +18,13 @@ public class CardsImportService {
     private static final Logger logger = LoggerFactory.getLogger(CardsImportService.class);
     private static final int BATCH_SIZE = 1000;
 
-    private final CardRepository cardRepository;
+    private final CardImportBatchService batchService;
     private final Path importFile;
 
     public CardsImportService(
-            CardRepository cardRepository,
-            @Value("${cards.import.file-path:../import cards/default-cards-20261109100640.jsonl}") String importFilePath) {
-        this.cardRepository = cardRepository;
+            CardImportBatchService batchService,
+            @Value("${cards.import.file-path:import cards/default-cards-20261109100640.jsonl}") String importFilePath) {
+        this.batchService = batchService;
         this.importFile = Path.of(importFilePath);
     }
 
@@ -53,8 +52,7 @@ public class CardsImportService {
                     startLine,
                     batchSize
             );
-            cardRepository.saveAll(cards);
-            importedCards += cards.size();
+            importedCards += batchService.persistBatch(cards);
 
             if ((startLine + batchSize) % (BATCH_SIZE * 5) == 0) {
                 logger.info("Processed {} lines; imported {} cards", startLine + batchSize, importedCards);
