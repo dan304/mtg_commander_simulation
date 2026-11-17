@@ -31,6 +31,10 @@ The backend runs on port 8080 and expects PostgreSQL at `localhost:25600`. The W
 `scripts/run-backend.bat` builds and launches the webapp module. `scripts/run-complete.sh` starts
 the PostgreSQL container, builds the Maven reactor, and launches the backend.
 
+For IntelliJ, reload the repository-root `pom.xml` as a Maven project, then run
+`com.mtg.commander.CommanderSimulatorApplication` with the `webapp` module classpath. The `backend`
+module contains persistence/domain code; it is not a Spring Boot application.
+
 ### Frontend (Angular)
 1. Navigate to `frontend/src/main/frontend` directory
 2. Run: `ng serve --port 4201`

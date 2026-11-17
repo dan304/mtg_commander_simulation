@@ -1,4 +1,4 @@
-package com.mtg.commander.webapp;
+package com.mtg.commander;
 
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.SpringApplication;
