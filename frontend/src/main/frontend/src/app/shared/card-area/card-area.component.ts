@@ -3,6 +3,19 @@ import { Card } from '../../../entities/Card';
 import { CounterType } from 'src/entities/CounterType';
 import { PlayerService } from '../../../services/PlayerService';
 
+export type CardAreaKey = 'hand' | 'battlefield' | 'graveyard' | 'exiled' | 'lands';
+
+export interface CardDragStartedEvent {
+  card: Card;
+  playerId: number;
+  area: CardAreaKey;
+}
+
+export interface CardDropTargetEvent {
+  playerId: number;
+  area: CardAreaKey;
+}
+
 @Component({
     selector: 'app-card-area',
     templateUrl: './card-area.component.html',
@@ -11,14 +24,20 @@ import { PlayerService } from '../../../services/PlayerService';
 })
 export class CardAreaComponent {
   @Input() areaTitle = 'Cards';
+  @Input() areaKey: CardAreaKey = 'hand';
   @Input() playerId = 0;
   @Input() playerName = '';
   @Input() cards: Card[] = [];
   @Input() expanded = false;
+  @Input() selectedCard: Card | null = null;
   @Output() cardSelected = new EventEmitter<Card>();
+  @Output() cardDragStarted = new EventEmitter<CardDragStartedEvent>();
+  @Output() cardDragEnded = new EventEmitter<void>();
+  @Output() cardDropped = new EventEmitter<CardDropTargetEvent>();
 
   playerService: PlayerService = new PlayerService();
   searchTerm = '';
+  isDragOver = false;
 
   get filteredCards(): Card[] {
     const searchTerm = this.searchTerm.trim().toLocaleLowerCase();
@@ -40,6 +59,64 @@ export class CardAreaComponent {
 
   selectCard(card: Card): void {
     this.cardSelected.emit(card);
+  }
+
+  isAttachedToSelected(card: Card): boolean {
+    return this.selectedCard?.attached.includes(card) ?? false;
+  }
+
+  startCardDrag(event: DragEvent, card: Card): void {
+    if (this.playerId <= 0) {
+      event.preventDefault();
+      return;
+    }
+
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', `${this.playerId}:${this.areaKey}`);
+    }
+    this.cardDragStarted.emit({
+      card,
+      playerId: this.playerId,
+      area: this.areaKey
+    });
+  }
+
+  endCardDrag(): void {
+    this.cardDragEnded.emit();
+  }
+
+  allowCardDrop(event: DragEvent): void {
+    if (this.playerId <= 0) {
+      return;
+    }
+
+    event.preventDefault();
+    if (event.dataTransfer) {
+      event.dataTransfer.dropEffect = 'move';
+    }
+  }
+
+  enterCardDropArea(event: DragEvent): void {
+    if (this.playerId > 0) {
+      event.preventDefault();
+      this.isDragOver = true;
+    }
+  }
+
+  leaveCardDropArea(): void {
+    this.isDragOver = false;
+  }
+
+  dropCard(event: DragEvent): void {
+    event.preventDefault();
+    this.isDragOver = false;
+    if (this.playerId > 0) {
+      this.cardDropped.emit({
+        playerId: this.playerId,
+        area: this.areaKey
+      });
+    }
   }
 
   calculateFullPower(card: Card): number {

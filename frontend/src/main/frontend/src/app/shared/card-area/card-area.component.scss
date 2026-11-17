@@ -54,6 +54,11 @@
   background: var(--theme-surface);
 }
 
+.card-strip.drag-over {
+  border-color: #27ae60;
+  box-shadow: 0 0 0 2px rgba(39, 174, 96, 0.25);
+}
+
 .card-box {
   box-sizing: border-box;
   display: flex;
@@ -71,11 +76,24 @@
   cursor: pointer;
 }
 
+.card-box[draggable="true"] {
+  cursor: grab;
+}
+
+.card-box[draggable="true"]:active {
+  cursor: grabbing;
+}
+
 .card-box:hover,
 .card-box:focus-visible {
   border-color: #3498db;
   box-shadow: 0 0 0 2px rgba(52, 152, 219, 0.25);
   outline: none;
+}
+
+.card-box.attached-to-selected {
+  border: 2px solid #27ae60;
+  box-shadow: 0 0 0 2px rgba(39, 174, 96, 0.28);
 }
 
 .card-name {

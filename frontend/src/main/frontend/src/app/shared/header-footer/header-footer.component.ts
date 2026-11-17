@@ -7,5 +7,5 @@ import { Component } from '@angular/core';
     standalone: false
 })
 export class HeaderFooterComponent {
-  version = 'version 0.2';
+  version = 'version 0.4.6';
 }

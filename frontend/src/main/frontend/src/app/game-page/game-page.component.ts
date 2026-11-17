@@ -5,9 +5,19 @@ import { Player } from '../../entities/Player';
 import { Counter } from '../../entities/Counter';
 import { CounterType } from '../../entities/CounterType';
 import { Phase } from '../../entities/Phase';
+import type {
+  CardAreaKey,
+  CardDragStartedEvent,
+  CardDropTargetEvent
+} from '../shared/card-area/card-area.component';
 
 type PlayerInteraction = 'draw' | 'poison' | 'commander-damage' | 'life' | 'hand' | 'scry' | 'surveil';
 type TopCardDestination = 'top' | 'bottom' | 'graveyard';
+
+interface PendingCardMove extends CardDragStartedEvent {
+  targetPlayerId: number;
+  targetArea: CardAreaKey;
+}
 
 @Component({
     selector: 'app-game-page',
@@ -19,6 +29,9 @@ export class GamePageComponent implements OnInit {
   title: string = 'Commander Game';
   selectedCard: Card | null = null;
   battlefieldCards: Card[] = [];
+  draggedCard: CardDragStartedEvent | null = null;
+  pendingCardMove: PendingCardMove | null = null;
+  cardMoveError = '';
   currentPlayer: number = 1;
   turnNumber: number = 14;
 
@@ -42,6 +55,111 @@ export class GamePageComponent implements OnInit {
   init() {
     this.playerService.initialize4Players();
     this.players = this.playerService.getPlayers();
+    this.refreshBattlefieldCards();
+  }
+
+  startCardDrag(event: CardDragStartedEvent): void {
+    this.draggedCard = event;
+    this.cardMoveError = '';
+  }
+
+  endCardDrag(): void {
+    this.draggedCard = null;
+  }
+
+  dropCardOnArea(target: CardDropTargetEvent): void {
+    const draggedCard = this.draggedCard;
+    this.draggedCard = null;
+    if (!draggedCard ||
+        (draggedCard.playerId === target.playerId && draggedCard.area === target.area)) {
+      return;
+    }
+
+    const move: PendingCardMove = {
+      ...draggedCard,
+      targetPlayerId: target.playerId,
+      targetArea: target.area
+    };
+
+    if (move.playerId !== move.targetPlayerId) {
+      this.pendingCardMove = move;
+      this.cardMoveError = '';
+      return;
+    }
+    this.moveCard(move);
+  }
+
+  get cardMoveConfirmationText(): string {
+    const move = this.pendingCardMove;
+    if (!move) {
+      return '';
+    }
+    const sourcePlayer = this.players.find(player => player.playerId === move.playerId);
+    const targetPlayer = this.players.find(player => player.playerId === move.targetPlayerId);
+    return `Are you sure you want to move ${move.card.getName()} from ` +
+      `${sourcePlayer?.name ?? `Player ${move.playerId}`} to ` +
+      `${targetPlayer?.name ?? `Player ${move.targetPlayerId}`}?`;
+  }
+
+  confirmCardMove(): void {
+    if (!this.pendingCardMove) {
+      return;
+    }
+    if (this.moveCard(this.pendingCardMove)) {
+      this.pendingCardMove = null;
+      this.cardMoveError = '';
+    }
+  }
+
+  cancelCardMove(): void {
+    this.pendingCardMove = null;
+    this.cardMoveError = '';
+  }
+
+  private moveCard(move: PendingCardMove): boolean {
+    const sourcePlayer = this.players.find(player => player.playerId === move.playerId);
+    const targetPlayer = this.players.find(player => player.playerId === move.targetPlayerId);
+    if (!sourcePlayer || !targetPlayer) {
+      this.cardMoveError = 'The source or destination player could not be found.';
+      return false;
+    }
+
+    const sourceCards = this.getPlayerArea(sourcePlayer, move.area);
+    const targetCards = this.getPlayerArea(targetPlayer, move.targetArea);
+    const cardIndex = sourceCards.indexOf(move.card);
+    if (cardIndex === -1) {
+      this.cardMoveError = 'The card is no longer in its original area.';
+      return false;
+    }
+
+    const [card] = sourceCards.splice(cardIndex, 1);
+    if (!card) {
+      this.cardMoveError = 'The card could not be moved.';
+      return false;
+    }
+    targetCards.push(card);
+
+    if (this.selectedCard === card) {
+      this.selectedPlayerName = targetPlayer.name;
+    }
+    if (move.area === 'battlefield' || move.targetArea === 'battlefield') {
+      this.refreshBattlefieldCards();
+    }
+    return true;
+  }
+
+  private getPlayerArea(player: Player, area: CardAreaKey): Card[] {
+    switch (area) {
+      case 'hand': return player.hand;
+      case 'battlefield': return player.battlefield;
+      case 'graveyard': return player.graveyard;
+      case 'exiled': return player.exiled;
+      case 'lands': return player.lands;
+    }
+  }
+
+  private refreshBattlefieldCards(): void {
+    this.battlefieldCards = this.players.flatMap(player => player.battlefield);
   }
 
   selectCard(card: Card, playerName: string): void {

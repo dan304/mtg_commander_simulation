@@ -1792,3 +1792,641 @@ Build at: 2026-11-16T23:53:11.200Z - Hash: 67ec2cef465f39e9 - Time: 222ms
 Build at: 2026-11-16T23:53:38.655Z - Hash: 42afd1bbf0f3c910 - Time: 280ms
 
 √ Compiled successfully.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m287.30 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-16T23:55:56.991Z - Hash: cd9009777699cda0 - Time: 387ms
+
+√ Compiled successfully.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m248.88 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-16T23:59:02.538Z - Hash: e95cb5f12b529608 - Time: 484ms
+[1m[31m
+./src/app/shared/card-detail-viewer/card-detail-viewer.component.ts - Error: Module build failed (from ./node_modules/@angular-devkit/build-angular/src/tools/babel/webpack-loader.js):
+SyntaxError: G:\project-mtg-commander-simulator\frontend\src\main\frontend\src\app\shared\card-detail-viewer\card-detail-viewer.component.ts: Unexpected token (266:18)
+
+[0m [90m 264 |[31m         openAttachmentDialog()[33m;[31m
+ [90m 265 |[31m         [36mvoid[31m {
+[31m[1m>[22m[1m[31m[90m 266 |[31m             [36mthis[31m[33m:[31m [33m.[31mattachmentMessage [33m=[31m [32m''[31m[33m,[31m
+ [90m     |[31m                   [31m[1m^[22m[1m[31m
+ [90m 267 |[31m             [36mthis[31m[33m:[31m [33m.[31mattachmentToAdd [33m=[31m [36mnull[31m[33m,[31m
+ [90m 268 |[31m             [36mthis[31m[33m:[31m [33m.[31mattachmentToRemove [33m=[31m [36mthis[31m[33m.[31mcard[33m?[31m[33m.[31mattached[[35m0[31m] [33m?[31m[33m?[31m [36mnull[31m[33m,[31m
+ [90m 269 |[31m             [36mthis[31m[33m:[31m [33m.[31mactiveDialog [33m=[31m [32m'attachments'[31m[0m
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.html[0m:[93m53[0m:[93m15[0m - [91merror[0m[90m TS2339: [0mProperty 'getScryfallUrl' does not exist on type 'CardDetailViewerComponent'.
+
+[7m53[0m       [href]="getScryfallUrl(selectedCard)"
+[7m  [0m [91m              ~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m10[0m:[93m18[0m
+    [7m10[0m     templateUrl: './card-detail-viewer.component.html',
+    [7m  [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component CardDetailViewerComponent.
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m57[0m:[93m25[0m - [91merror[0m[90m TS2339: [0mProperty 'getValidCounterAmount' does not exist on type 'CardDetailViewerComponent'.
+
+[7m57[0m     const amount = this.getValidCounterAmount();
+[7m  [0m [91m                        ~~~~~~~~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m58[0m:[93m23[0m - [91merror[0m[90m TS2339: [0mProperty 'getCounterName' does not exist on type 'CardDetailViewerComponent'.
+
+[7m58[0m     const name = this.getCounterName();
+[7m  [0m [91m                      ~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m80[0m:[93m5[0m - [91merror[0m[90m TS2304: [0mCannot find name 'openAttachmentDialog'.
+
+[7m80[0m     openAttachmentDialog(): void {
+[7m  [0m [91m    ~~~~~~~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m80[0m:[93m27[0m - [91merror[0m[90m TS1005: [0m';' expected.
+
+[7m80[0m     openAttachmentDialog(): void {
+[7m  [0m [91m                          ~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m81[0m:[93m11[0m - [91merror[0m[90m TS1005: [0m':' expected.
+
+[7m81[0m       this.attachmentMessage = '';
+[7m  [0m [91m          ~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m81[0m:[93m34[0m - [91merror[0m[90m TS1005: [0m',' expected.
+
+[7m81[0m       this.attachmentMessage = '';
+[7m  [0m [91m                                 ~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m82[0m:[93m11[0m - [91merror[0m[90m TS1005: [0m':' expected.
+
+[7m82[0m       this.attachmentToAdd = null;
+[7m  [0m [91m          ~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m82[0m:[93m34[0m - [91merror[0m[90m TS1005: [0m',' expected.
+
+[7m82[0m       this.attachmentToAdd = null;
+[7m  [0m [91m                                 ~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m83[0m:[93m11[0m - [91merror[0m[90m TS1005: [0m':' expected.
+
+[7m83[0m       this.attachmentToRemove = this.card?.attached[0] ?? null;
+[7m  [0m [91m          ~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m83[0m:[93m63[0m - [91merror[0m[90m TS1005: [0m',' expected.
+
+[7m83[0m       this.attachmentToRemove = this.card?.attached[0] ?? null;
+[7m  [0m [91m                                                              ~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m84[0m:[93m11[0m - [91merror[0m[90m TS1005: [0m':' expected.
+
+[7m84[0m       this.activeDialog = 'attachments';
+[7m  [0m [91m          ~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m84[0m:[93m40[0m - [91merror[0m[90m TS1005: [0m',' expected.
+
+[7m84[0m       this.activeDialog = 'attachments';
+[7m  [0m [91m                                       ~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m87[0m:[93m5[0m - [91merror[0m[90m TS2304: [0mCannot find name 'addAttachment'.
+
+[7m87[0m     addAttachment(): void {
+[7m  [0m [91m    ~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m87[0m:[93m20[0m - [91merror[0m[90m TS1005: [0m';' expected.
+
+[7m87[0m     addAttachment(): void {
+[7m  [0m [91m                   ~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m87[0m:[93m22[0m - [91merror[0m[90m TS2873: [0mThis kind of expression is always falsy.
+
+[7m87[0m     addAttachment(): void {
+[7m  [0m [91m                     ~~~~~~[0m
+[7m88[0m       const selectedCard = this.card;
+[7m  [0m [91m~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[7m89[0m       const attachedCard = this.attachmentToAdd;
+[7m  [0m [91m~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[7m90[0m       if (!selectedCard || !attachedCard || attachedCard === selectedCard) {
+[7m  [0m [91m~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m88[0m:[93m13[0m - [91merror[0m[90m TS1005: [0m':' expected.
+
+[7m88[0m       const selectedCard = this.card;
+[7m  [0m [91m            ~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m88[0m:[93m13[0m - [91merror[0m[90m TS2304: [0mCannot find name 'selectedCard'.
+
+[7m88[0m       const selectedCard = this.card;
+[7m  [0m [91m            ~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m88[0m:[93m37[0m - [91merror[0m[90m TS1005: [0m',' expected.
+
+[7m88[0m       const selectedCard = this.card;
+[7m  [0m [91m                                    ~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m89[0m:[93m13[0m - [91merror[0m[90m TS1005: [0m':' expected.
+
+[7m89[0m       const attachedCard = this.attachmentToAdd;
+[7m  [0m [91m            ~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m89[0m:[93m13[0m - [91merror[0m[90m TS2304: [0mCannot find name 'attachedCard'.
+
+[7m89[0m       const attachedCard = this.attachmentToAdd;
+[7m  [0m [91m            ~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m89[0m:[93m48[0m - [91merror[0m[90m TS1005: [0m',' expected.
+
+[7m89[0m       const attachedCard = this.attachmentToAdd;
+[7m  [0m [91m                                               ~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m90[0m:[93m11[0m - [91merror[0m[90m TS1003: [0mIdentifier expected.
+
+[7m90[0m       if (!selectedCard || !attachedCard || attachedCard === selectedCard) {
+[7m  [0m [91m          ~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m90[0m:[93m11[0m - [91merror[0m[90m TS7006: [0mParameter '(Missing)' implicitly has an 'any' type.
+
+[7m90[0m       if (!selectedCard || !attachedCard || attachedCard === selectedCard) {
+[7m  [0m [91m          [0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m90[0m:[93m12[0m - [91merror[0m[90m TS7006: [0mParameter 'selectedCard' implicitly has an 'any' type.
+
+[7m90[0m       if (!selectedCard || !attachedCard || attachedCard === selectedCard) {
+[7m  [0m [91m           ~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m90[0m:[93m25[0m - [91merror[0m[90m TS1005: [0m',' expected.
+
+[7m90[0m       if (!selectedCard || !attachedCard || attachedCard === selectedCard) {
+[7m  [0m [91m                        ~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m90[0m:[93m29[0m - [91merror[0m[90m TS2304: [0mCannot find name 'attachedCard'.
+
+[7m90[0m       if (!selectedCard || !attachedCard || attachedCard === selectedCard) {
+[7m  [0m [91m                            ~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m90[0m:[93m45[0m - [91merror[0m[90m TS2304: [0mCannot find name 'attachedCard'.
+
+[7m90[0m       if (!selectedCard || !attachedCard || attachedCard === selectedCard) {
+[7m  [0m [91m                                            ~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m90[0m:[93m62[0m - [91merror[0m[90m TS2304: [0mCannot find name 'selectedCard'.
+
+[7m90[0m       if (!selectedCard || !attachedCard || attachedCard === selectedCard) {
+[7m  [0m [91m                                                             ~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m90[0m:[93m74[0m - [91merror[0m[90m TS1005: [0m';' expected.
+
+[7m90[0m       if (!selectedCard || !attachedCard || attachedCard === selectedCard) {
+[7m  [0m [91m                                                                         ~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m96[0m:[93m85[0m - [91merror[0m[90m TS2304: [0mCannot find name 'attachedCard'.
+
+[7m96[0m         battlefieldCard.attached = battlefieldCard.attached.filter(card => card !== attachedCard);
+[7m  [0m [91m                                                                                    ~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m98[0m:[93m7[0m - [91merror[0m[90m TS2304: [0mCannot find name 'selectedCard'.
+
+[7m98[0m       selectedCard.attached.push(attachedCard);
+[7m  [0m [91m      ~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m98[0m:[93m34[0m - [91merror[0m[90m TS2304: [0mCannot find name 'attachedCard'.
+
+[7m98[0m       selectedCard.attached.push(attachedCard);
+[7m  [0m [91m                                 ~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m128[0m:[93m25[0m - [91merror[0m[90m TS2339: [0mProperty 'getValidCounterAmount' does not exist on type 'CardDetailViewerComponent'.
+
+[7m128[0m     const amount = this.getValidCounterAmount();
+[7m   [0m [91m                        ~~~~~~~~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m129[0m:[93m23[0m - [91merror[0m[90m TS2339: [0mProperty 'getCounterName' does not exist on type 'CardDetailViewerComponent'.
+
+[7m129[0m     const name = this.getCounterName();
+[7m   [0m [91m                      ~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m130[0m:[93m5[0m - [91merror[0m[90m TS7010: [0m'if', which lacks return-type annotation, implicitly has an 'any' return type.
+
+[7m130[0m     if (amount === null || !name) {
+[7m   [0m [91m    ~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m130[0m:[93m9[0m - [91merror[0m[90m TS7006: [0mParameter 'amount' implicitly has an 'any' type.
+
+[7m130[0m     if (amount === null || !name) {
+[7m   [0m [91m        ~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m130[0m:[93m16[0m - [91merror[0m[90m TS1005: [0m',' expected.
+
+[7m130[0m     if (amount === null || !name) {
+[7m   [0m [91m               ~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m130[0m:[93m29[0m - [91merror[0m[90m TS1345: [0mAn expression of type 'void' cannot be tested for truthiness.
+
+[7m130[0m     if (amount === null || !name) {
+[7m   [0m [91m                            ~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m130[0m:[93m33[0m - [91merror[0m[90m TS1005: [0m';' expected.
+
+[7m130[0m     if (amount === null || !name) {
+[7m   [0m [91m                                ~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m131[0m:[93m12[0m - [91merror[0m[90m TS1345: [0mAn expression of type 'void' cannot be tested for truthiness.
+
+[7m131[0m       if (!name) {
+[7m   [0m [91m           ~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m132[0m:[93m9[0m - [91merror[0m[90m TS2532: [0mObject is possibly 'undefined'.
+
+[7m132[0m         this.counterMessage = 'Enter a name for the other counter type.';
+[7m   [0m [91m        ~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m137[0m:[93m26[0m - [91merror[0m[90m TS2532: [0mObject is possibly 'undefined'.
+
+[7m137[0m     const counterIndex = this.card.counters.findIndex(counter =>
+[7m   [0m [91m                         ~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m137[0m:[93m55[0m - [91merror[0m[90m TS7006: [0mParameter 'counter' implicitly has an 'any' type.
+
+[7m137[0m     const counterIndex = this.card.counters.findIndex(counter =>
+[7m   [0m [91m                                                      ~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m138[0m:[93m29[0m - [91merror[0m[90m TS2532: [0mObject is possibly 'undefined'.
+
+[7m138[0m       counter.getType() === this.selectedCounterType && counter.getName() === name
+[7m   [0m [91m                            ~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m141[0m:[93m7[0m - [91merror[0m[90m TS2532: [0mObject is possibly 'undefined'.
+
+[7m141[0m       this.counterMessage = `No ${name} counters are on this card.`;
+[7m   [0m [91m      ~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m145[0m:[93m21[0m - [91merror[0m[90m TS2532: [0mObject is possibly 'undefined'.
+
+[7m145[0m     const counter = this.card.counters[counterIndex];
+[7m   [0m [91m                    ~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m146[0m:[93m9[0m - [91merror[0m[90m TS2304: [0mCannot find name 'amount'.
+
+[7m146[0m     if (amount >= counter.getAmount()) {
+[7m   [0m [91m        ~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m147[0m:[93m7[0m - [91merror[0m[90m TS2532: [0mObject is possibly 'undefined'.
+
+[7m147[0m       this.card.counters.splice(counterIndex, 1);
+[7m   [0m [91m      ~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m149[0m:[93m47[0m - [91merror[0m[90m TS2304: [0mCannot find name 'amount'.
+
+[7m149[0m       counter.setAmount(counter.getAmount() - amount);
+[7m   [0m [91m                                              ~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m151[0m:[93m5[0m - [91merror[0m[90m TS2532: [0mObject is possibly 'undefined'.
+
+[7m151[0m     this.counterMessage = '';
+[7m   [0m [91m    ~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m152[0m:[93m3[0m - [91merror[0m[90m TS1128: [0mDeclaration or statement expected.
+
+[7m152[0m   }
+[7m   [0m [91m  ~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m154[0m:[93m3[0m - [91merror[0m[90m TS1128: [0mDeclaration or statement expected.
+
+[7m154[0m   private getValidCounterAmount(): number | null {
+[7m   [0m [91m  ~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m154[0m:[93m11[0m - [91merror[0m[90m TS2304: [0mCannot find name 'getValidCounterAmount'.
+
+[7m154[0m   private getValidCounterAmount(): number | null {
+[7m   [0m [91m          ~~~~~~~~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m154[0m:[93m34[0m - [91merror[0m[90m TS1005: [0m';' expected.
+
+[7m154[0m   private getValidCounterAmount(): number | null {
+[7m   [0m [91m                                 ~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m154[0m:[93m36[0m - [91merror[0m[90m TS2693: [0m'number' only refers to a type, but is being used as a value here.
+
+[7m154[0m   private getValidCounterAmount(): number | null {
+[7m   [0m [91m                                   ~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m154[0m:[93m45[0m - [91merror[0m[90m TS18050: [0mThe value 'null' cannot be used here.
+
+[7m154[0m   private getValidCounterAmount(): number | null {
+[7m   [0m [91m                                            ~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m154[0m:[93m50[0m - [91merror[0m[90m TS1005: [0m';' expected.
+
+[7m154[0m   private getValidCounterAmount(): number | null {
+[7m   [0m [91m                                                 ~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m155[0m:[93m27[0m - [91merror[0m[90m TS2532: [0mObject is possibly 'undefined'.
+
+[7m155[0m     if (!Number.isInteger(this.counterAmount) || this.counterAmount < 1) {
+[7m   [0m [91m                          ~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m155[0m:[93m50[0m - [91merror[0m[90m TS2532: [0mObject is possibly 'undefined'.
+
+[7m155[0m     if (!Number.isInteger(this.counterAmount) || this.counterAmount < 1) {
+[7m   [0m [91m                                                 ~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m156[0m:[93m7[0m - [91merror[0m[90m TS2532: [0mObject is possibly 'undefined'.
+
+[7m156[0m       this.counterMessage = 'Enter a positive whole number of counters.';
+[7m   [0m [91m      ~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m162[0m:[93m3[0m - [91merror[0m[90m TS1128: [0mDeclaration or statement expected.
+
+[7m162[0m   private getCounterName(): string {
+[7m   [0m [91m  ~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m162[0m:[93m11[0m - [91merror[0m[90m TS2304: [0mCannot find name 'getCounterName'.
+
+[7m162[0m   private getCounterName(): string {
+[7m   [0m [91m          ~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m162[0m:[93m27[0m - [91merror[0m[90m TS1005: [0m';' expected.
+
+[7m162[0m   private getCounterName(): string {
+[7m   [0m [91m                          ~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m162[0m:[93m29[0m - [91merror[0m[90m TS1434: [0mUnexpected keyword or identifier.
+
+[7m162[0m   private getCounterName(): string {
+[7m   [0m [91m                            ~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m162[0m:[93m29[0m - [91merror[0m[90m TS2693: [0m'string' only refers to a type, but is being used as a value here.
+
+[7m162[0m   private getCounterName(): string {
+[7m   [0m [91m                            ~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m168[0m:[93m3[0m - [91merror[0m[90m TS2304: [0mCannot find name 'getScryfallUrl'.
+
+[7m168[0m   getScryfallUrl(card: Card): string {
+[7m   [0m [91m  ~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m168[0m:[93m18[0m - [91merror[0m[90m TS2304: [0mCannot find name 'card'.
+
+[7m168[0m   getScryfallUrl(card: Card): string {
+[7m   [0m [91m                 ~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m168[0m:[93m22[0m - [91merror[0m[90m TS1005: [0m',' expected.
+
+[7m168[0m   getScryfallUrl(card: Card): string {
+[7m   [0m [91m                     ~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m168[0m:[93m29[0m - [91merror[0m[90m TS1005: [0m';' expected.
+
+[7m168[0m   getScryfallUrl(card: Card): string {
+[7m   [0m [91m                            ~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m168[0m:[93m31[0m - [91merror[0m[90m TS1434: [0mUnexpected keyword or identifier.
+
+[7m168[0m   getScryfallUrl(card: Card): string {
+[7m   [0m [91m                              ~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m168[0m:[93m31[0m - [91merror[0m[90m TS2693: [0m'string' only refers to a type, but is being used as a value here.
+
+[7m168[0m   getScryfallUrl(card: Card): string {
+[7m   [0m [91m                              ~~~~~~[0m
+
+
+Error: [96msrc/app/shared/card-detail-viewer/card-detail-viewer.component.ts[0m:[93m171[0m:[93m1[0m - [91merror[0m[90m TS1128: [0mDeclaration or statement expected.
+
+[7m171[0m }
+[7m   [0m [91m~[0m
+
+
+[39m[22m
+
+× Failed to compile.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m289.19 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-16T23:59:21.192Z - Hash: 71064defc54aae48 - Time: 333ms
+
+√ Compiled successfully.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m307.50 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-16T23:59:40.703Z - Hash: 45bb35d4f452aeb5 - Time: 246ms
+
+√ Compiled successfully.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m317.67 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-16T23:59:51.830Z - Hash: 2b353b151b324bac - Time: 302ms
+
+√ Compiled successfully.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m319.29 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-17T00:00:01.615Z - Hash: 5cedd2cf4aef88b4 - Time: 317ms
+
+√ Compiled successfully.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m322.09 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-17T00:00:05.887Z - Hash: 9161841481a1994a - Time: 227ms
+
+√ Compiled successfully.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m323.81 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-17T00:00:16.994Z - Hash: 0558643bf838be33 - Time: 265ms
+
+√ Compiled successfully.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m326.88 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-17T00:00:41.007Z - Hash: 4cc615618905dc74 - Time: 376ms
+
+√ Compiled successfully.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m326.88 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-17T00:00:46.159Z - Hash: 45a4210e0b040b9d - Time: 332ms
+
+√ Compiled successfully.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m337.22 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-17T00:00:59.212Z - Hash: 43c1bbef383d1926 - Time: 384ms
+
+√ Compiled successfully.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m338.21 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-17T00:01:03.335Z - Hash: b1c8edb039a6a479 - Time: 381ms
+
+√ Compiled successfully.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m338.26 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-17T00:01:09.210Z - Hash: 0e56dc7094fb1c1e - Time: 244ms
+
+√ Compiled successfully.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m338.31 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-17T00:01:57.242Z - Hash: 76a0206d182753d4 - Time: 214ms
+
+√ Compiled successfully.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m339.99 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-17T00:02:31.623Z - Hash: 0bc7815651e858fb - Time: 395ms
+
+√ Compiled successfully.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m341.89 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-17T00:02:36.168Z - Hash: 47aaee9383dd3824 - Time: 396ms
+
+√ Compiled successfully.

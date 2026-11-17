@@ -16,13 +16,23 @@
         [attr.aria-label]="'Search ' + areaTitle + ' cards by name'"
         placeholder="Search cards by name"
         (input)="updateSearch($event)">
-        <div class="card-strip">
+        <div
+          class="card-strip"
+          [class.drag-over]="isDragOver"
+          (dragover)="allowCardDrop($event)"
+          (dragenter)="enterCardDropArea($event)"
+          (dragleave)="leaveCardDropArea()"
+          (drop)="dropCard($event)">
           @for (card of filteredCards; track card) {
             <div
               class="card-box"
+              [class.attached-to-selected]="isAttachedToSelected(card)"
+              [draggable]="playerId > 0"
               [attr.aria-label]="playerName ? card.getName() + ' owned by ' + playerName : card.getName()"
               role="button"
               tabindex="0"
+              (dragstart)="startCardDrag($event, card)"
+              (dragend)="endCardDrag()"
               (click)="selectCard(card)"
               (keydown.enter)="selectCard(card)"
               (keydown.space)="selectCard(card); $event.preventDefault()">

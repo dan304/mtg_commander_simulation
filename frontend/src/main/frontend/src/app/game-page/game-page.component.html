@@ -68,34 +68,59 @@
         <div class="player-info">
           <app-card-area
             areaTitle="Hand"
+            areaKey="hand"
             [playerName]="player.name" [playerId]="player.playerId"
             [cards]="player.hand"
-            (cardSelected)="selectCard($event, player.name)">
+            [selectedCard]="selectedCard"
+            (cardSelected)="selectCard($event, player.name)"
+            (cardDragStarted)="startCardDrag($event)"
+            (cardDragEnded)="endCardDrag()"
+            (cardDropped)="dropCardOnArea($event)">
           </app-card-area>
           <app-card-area
             areaTitle="Battlefield"
+            areaKey="battlefield"
             [playerName]="player.name" [playerId]="player.playerId"
             [cards]="player.battlefield"
+            [selectedCard]="selectedCard"
             [expanded]="true"
-            (cardSelected)="selectCard($event, player.name)">
+            (cardSelected)="selectCard($event, player.name)"
+            (cardDragStarted)="startCardDrag($event)"
+            (cardDragEnded)="endCardDrag()"
+            (cardDropped)="dropCardOnArea($event)">
           </app-card-area>
           <app-card-area
             areaTitle="Graveyard"
+            areaKey="graveyard"
             [playerName]="player.name" [playerId]="player.playerId"
             [cards]="player.graveyard"
-            (cardSelected)="selectCard($event, player.name)">
+            [selectedCard]="selectedCard"
+            (cardSelected)="selectCard($event, player.name)"
+            (cardDragStarted)="startCardDrag($event)"
+            (cardDragEnded)="endCardDrag()"
+            (cardDropped)="dropCardOnArea($event)">
           </app-card-area>
           <app-card-area
             areaTitle="In Exile"
+            areaKey="exiled"
             [playerName]="player.name" [playerId]="player.playerId"
             [cards]="player.exiled"
-            (cardSelected)="selectCard($event, player.name)">
+            [selectedCard]="selectedCard"
+            (cardSelected)="selectCard($event, player.name)"
+            (cardDragStarted)="startCardDrag($event)"
+            (cardDragEnded)="endCardDrag()"
+            (cardDropped)="dropCardOnArea($event)">
           </app-card-area>
           <app-card-area
             areaTitle="Lands"
+            areaKey="lands"
             [playerName]="player.name" [playerId]="player.playerId"
             [cards]="player.lands"
-            (cardSelected)="selectCard($event, player.name)">
+            [selectedCard]="selectedCard"
+            (cardSelected)="selectCard($event, player.name)"
+            (cardDragStarted)="startCardDrag($event)"
+            (cardDragEnded)="endCardDrag()"
+            (cardDropped)="dropCardOnArea($event)">
           </app-card-area>
         </div>
         <div class="player-controls">
@@ -125,7 +150,8 @@
     <div class="detail-view">
       <app-card-detail-viewer
         [card]="selectedCard"
-        [playerName]="selectedPlayerName">
+        [playerName]="selectedPlayerName"
+        [battlefieldCards]="battlefieldCards">
       </app-card-detail-viewer>
 
       <div class="commentary-section">
@@ -139,6 +165,13 @@
       </div>
     </div>
   </main>
+
+  @if (cardMoveError && !pendingCardMove) {
+    <div class="card-move-error" role="alert">
+      <span>{{cardMoveError}}</span>
+      <button type="button" class="dialog-secondary" (click)="cardMoveError = ''">Dismiss</button>
+    </div>
+  }
 
   @if (activeInteraction && interactionPlayer; as player) {
     <div class="game-dialog-backdrop" (click)="closeInteraction()">
@@ -257,6 +290,30 @@
             <button type="button" class="dialog-action" (click)="applyInteraction()">Apply</button>
           }
           <button type="button" class="dialog-secondary" (click)="closeInteraction()">Close</button>
+        </footer>
+      </section>
+    </div>
+  }
+
+  @if (pendingCardMove) {
+    <div class="game-dialog-backdrop" (click)="cancelCardMove()">
+      <section
+        class="game-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="card-move-dialog-title"
+        (click)="$event.stopPropagation()">
+        <header class="game-dialog-header">
+          <h2 id="card-move-dialog-title">Confirm card move</h2>
+          <button type="button" class="dialog-close" aria-label="Close dialog" (click)="cancelCardMove()">×</button>
+        </header>
+        <p>{{cardMoveConfirmationText}}</p>
+        @if (cardMoveError) {
+          <p class="interaction-error" role="alert">{{cardMoveError}}</p>
+        }
+        <footer class="game-dialog-actions">
+          <button type="button" class="dialog-action" (click)="confirmCardMove()">OK</button>
+          <button type="button" class="dialog-secondary" (click)="cancelCardMove()">Cancel</button>
         </footer>
       </section>
     </div>

@@ -10,40 +10,26 @@
     <div class="card-text">{{selectedCard.getText()}}</div>
     <section class="counter-section">
       <div class="section-title">Counters:</div>
-      <ul class="counter-list">
-        @for (counter of selectedCard.counters; track $index) {
-          <li>{{counter.getName()}}: {{counter.getAmount()}}</li>
-        } @empty {
-          <li>No counters on this card.</li>
-        }
-      </ul>
-      <div class="counter-editor">
-        <label>
-          Type
-          <select [(ngModel)]="selectedCounterType" aria-label="Counter type">
-            @for (counterType of counterTypes; track counterType) {
-              <option [ngValue]="counterType">{{counterType}}</option>
-            }
-          </select>
-        </label>
-        @if (selectedCounterType === CounterType.OTHER) {
-          <label>
-            Name
-            <input [(ngModel)]="otherCounterName" type="text" aria-label="Other counter name">
-          </label>
-        }
-        <label>
-          Amount
-          <input [(ngModel)]="counterAmount" type="number" min="1" step="1" aria-label="Counter amount">
-        </label>
-        <div class="counter-actions">
-          <button type="button" class="counter-action" (click)="addCounter()">Add</button>
-          <button type="button" class="counter-action" (click)="removeCounter()">Remove</button>
-        </div>
+      <div class="management-control-row">
+        <select
+          aria-label="Counters on selected card"
+          [value]="selectedCard.counters[0]?.getName() ?? ''">
+          <option value="" disabled>
+            {{selectedCard.counters.length ? 'Select a counter' : 'No counters'}}
+          </option>
+          @for (counter of selectedCard.counters; track $index) {
+            <option [value]="counter.getName()">{{counter.getName()}} ({{counter.getAmount()}})</option>
+          }
+        </select>
+        <button
+          type="button"
+          class="management-edit-button"
+          aria-label="Edit counters"
+          title="Edit counters"
+          (click)="openCounterDialog()">
+          <i class="pi pi-pencil" aria-hidden="true"></i>
+        </button>
       </div>
-      @if (counterMessage) {
-        <p class="counter-message" role="status">{{counterMessage}}</p>
-      }
     </section>
     <label class="tapped-control">
       <input type="checkbox" [(ngModel)]="selectedCard.tapped">
@@ -70,14 +56,26 @@
     }
     <div class="attached-cards">
       <div class="section-title">Attached Equipment and Auras:</div>
-      <select aria-label="Attached equipment and auras">
-        @if (selectedCard.attached.length === 0) {
-          <option>No attached cards</option>
-        }
-        @for (attachedCard of selectedCard.attached; track attachedCard) {
-          <option>{{attachedCard.getName()}}</option>
-        }
-      </select>
+      <div class="management-control-row">
+        <select
+          aria-label="Attached equipment and auras"
+          [value]="selectedCard.attached[0]?.getName() ?? ''">
+          <option value="" disabled>
+            {{selectedCard.attached.length ? 'Select an attached card' : 'No attached cards'}}
+          </option>
+          @for (attachedCard of selectedCard.attached; track $index) {
+            <option [value]="attachedCard.getName()">{{attachedCard.getName()}}</option>
+          }
+        </select>
+        <button
+          type="button"
+          class="management-edit-button"
+          aria-label="Edit attached cards"
+          title="Edit attached cards"
+          (click)="openAttachmentDialog()">
+          <i class="pi pi-pencil" aria-hidden="true"></i>
+        </button>
+      </div>
     </div>
     <div class="actions-section">
       <div class="actions-title">Actions:</div>
@@ -93,6 +91,112 @@
 } @else {
   <div class="card-detail empty-detail">
     Select a card to view its details.
+  </div>
+}
+
+@if (activeDialog; as dialog) {
+  <div class="detail-dialog-backdrop" (click)="closeDialog()">
+    <section
+      class="detail-dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="card-management-dialog-title"
+      (click)="$event.stopPropagation()">
+      <header class="detail-dialog-header">
+        <h2 id="card-management-dialog-title">
+          {{dialog === 'counters' ? 'Edit counters' : 'Edit attached cards'}}
+        </h2>
+        <button type="button" class="dialog-close" aria-label="Close dialog" (click)="closeDialog()">×</button>
+      </header>
+
+      @if (dialog === 'counters' && card; as selectedCard) {
+        <ul class="counter-list">
+          @for (counter of selectedCard.counters; track $index) {
+            <li>{{counter.getName()}}: {{counter.getAmount()}}</li>
+          } @empty {
+            <li>No counters on this card.</li>
+          }
+        </ul>
+        <div class="counter-editor">
+          <label>
+            Type
+            <select [(ngModel)]="selectedCounterType" aria-label="Counter type">
+              @for (counterType of counterTypes; track counterType) {
+                <option [ngValue]="counterType">{{counterType}}</option>
+              }
+            </select>
+          </label>
+          @if (selectedCounterType === CounterType.OTHER) {
+            <label>
+              Name
+              <input [(ngModel)]="otherCounterName" type="text" aria-label="Other counter name">
+            </label>
+          }
+          <label>
+            Amount
+            <input [(ngModel)]="counterAmount" type="number" min="1" step="1" aria-label="Counter amount">
+          </label>
+          <div class="counter-actions">
+            <button type="button" class="counter-action" (click)="addCounter()">Add</button>
+            <button type="button" class="counter-action" (click)="removeCounter()">Remove</button>
+          </div>
+        </div>
+        @if (counterMessage) {
+          <p class="counter-message" role="status">{{counterMessage}}</p>
+        }
+      }
+
+      @if (dialog === 'attachments' && card; as selectedCard) {
+        <div class="attachment-editor">
+          <label>
+            Attach a battlefield card to {{selectedCard.getName()}}
+            <select [(ngModel)]="attachmentToAdd" aria-label="Choose a battlefield card to attach">
+              <option [ngValue]="null">Select a battlefield card</option>
+              @for (battlefieldCard of attachableBattlefieldCards; track battlefieldCard) {
+                <option [ngValue]="battlefieldCard">{{battlefieldCard.getName()}}</option>
+              }
+            </select>
+          </label>
+          @if (attachableBattlefieldCards.length === 0) {
+            <p>No other battlefield cards are available to attach.</p>
+          }
+          <button
+            type="button"
+            class="counter-action"
+            [disabled]="!attachmentToAdd"
+            (click)="addAttachment()">
+            Attach
+          </button>
+
+          <label>
+            Remove an attached card
+            <select [(ngModel)]="attachmentToRemove" aria-label="Choose an attached card to remove">
+              <option [ngValue]="null">Select an attached card</option>
+              @for (attachedCard of selectedCard.attached; track attachedCard) {
+                <option [ngValue]="attachedCard">{{attachedCard.getName()}}</option>
+              }
+            </select>
+          </label>
+          @if (selectedCard.attached.length === 0) {
+            <p>No cards are attached.</p>
+          }
+          <button
+            type="button"
+            class="counter-action"
+            [disabled]="!attachmentToRemove"
+            (click)="removeAttachment()">
+            Remove
+          </button>
+        </div>
+        @if (attachmentMessage) {
+          <p class="counter-message" role="status">{{attachmentMessage}}</p>
+        }
+      }
+
+      <footer class="detail-dialog-actions">
+        <button type="button" class="counter-action" (click)="closeDialog()">Close</button>
+      </footer>
+    </section>
   </div>
 }
 

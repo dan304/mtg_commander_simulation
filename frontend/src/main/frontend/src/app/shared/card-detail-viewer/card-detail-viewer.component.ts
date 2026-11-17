@@ -3,6 +3,8 @@ import { Card } from '../../../entities/Card';
 import { Counter } from '../../../entities/Counter';
 import { CounterType } from '../../../entities/CounterType';
 
+type CardManagementDialog = 'counters' | 'attachments';
+
 @Component({
     selector: 'app-card-detail-viewer',
     templateUrl: './card-detail-viewer.component.html',
@@ -12,6 +14,7 @@ import { CounterType } from '../../../entities/CounterType';
 export class CardDetailViewerComponent {
   @Input() card: Card | null = null;
   @Input() playerName = '';
+  @Input() battlefieldCards: Card[] = [];
 
   readonly CounterType = CounterType;
   readonly counterTypes: CounterType[] = [
@@ -31,6 +34,16 @@ export class CardDetailViewerComponent {
   counterAmount = 1;
   otherCounterName = '';
   counterMessage = '';
+  activeDialog: CardManagementDialog | null = null;
+  attachmentToAdd: Card | null = null;
+  attachmentToRemove: Card | null = null;
+  attachmentMessage = '';
+
+  get attachableBattlefieldCards(): Card[] {
+    return this.battlefieldCards.filter(candidate =>
+      candidate !== this.card && !this.card?.attached.includes(candidate)
+    );
+  }
 
   isCreature(card: Card): boolean {
     return card.getTypes().some(type => type.toLocaleLowerCase() === 'creature');
@@ -52,6 +65,11 @@ export class CardDetailViewerComponent {
 
     this.card.addCounter(new Counter(this.selectedCounterType, amount, name));
     this.counterMessage = '';
+  }
+
+  openCounterDialog(): void {
+    this.counterMessage = '';
+    this.activeDialog = 'counters';
   }
 
   removeCounter(): void {
@@ -83,6 +101,54 @@ export class CardDetailViewerComponent {
       counter.setAmount(counter.getAmount() - amount);
     }
     this.counterMessage = '';
+  }
+
+  openAttachmentDialog(): void {
+    this.attachmentMessage = '';
+    this.attachmentToAdd = null;
+    this.attachmentToRemove = this.card?.attached[0] ?? null;
+    this.activeDialog = 'attachments';
+  }
+
+  addAttachment(): void {
+    const selectedCard = this.card;
+    const attachedCard = this.attachmentToAdd;
+    if (!selectedCard || !attachedCard || attachedCard === selectedCard) {
+      this.attachmentMessage = 'Choose a different card from the battlefield.';
+      return;
+    }
+
+    for (const battlefieldCard of this.battlefieldCards) {
+      battlefieldCard.attached = battlefieldCard.attached.filter(card => card !== attachedCard);
+    }
+    selectedCard.attached.push(attachedCard);
+    this.attachmentToAdd = null;
+    this.attachmentMessage = '';
+  }
+
+  removeAttachment(): void {
+    const selectedCard = this.card;
+    const attachedCard = this.attachmentToRemove;
+    if (!selectedCard || !attachedCard) {
+      this.attachmentMessage = 'Choose an attached card to remove.';
+      return;
+    }
+
+    const attachedIndex = selectedCard.attached.indexOf(attachedCard);
+    if (attachedIndex === -1) {
+      this.attachmentMessage = 'That card is no longer attached.';
+      return;
+    }
+
+    selectedCard.attached.splice(attachedIndex, 1);
+    this.attachmentToRemove = selectedCard.attached[0] ?? null;
+    this.attachmentMessage = '';
+  }
+
+  closeDialog(): void {
+    this.activeDialog = null;
+    this.counterMessage = '';
+    this.attachmentMessage = '';
   }
 
   private getValidCounterAmount(): number | null {
