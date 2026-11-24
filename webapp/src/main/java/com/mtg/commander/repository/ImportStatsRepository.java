@@ -8,5 +8,5 @@ import java.util.Optional;
 
 @Repository
 public interface ImportStatsRepository extends JpaRepository<ImportStats, Long> {
-    Optional<ImportStats> findFirstByOrderByImportedAtDesc();
+    Optional<ImportStats> findFirstByTypeDeckOrderByImportedAtDesc(boolean typeDeck);
 }

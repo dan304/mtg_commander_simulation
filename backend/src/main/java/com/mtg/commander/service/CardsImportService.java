@@ -10,7 +10,8 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Set;
+import java.util.ArrayList;
+import java.util.List;
 
 @Service
 public class CardsImportService {
@@ -39,41 +40,35 @@ public class CardsImportService {
             throw new IOException("Card data file does not exist: " + importFile.toAbsolutePath());
         }
 
-        int totalLines = countLines(importFile);
-        int linesToImport = numberOfLines <= 0 ? totalLines : Math.min(numberOfLines, totalLines);
         int importedCards = 0;
+        int linesProcessed = 0;
+        List<Card> cards = new ArrayList<>(BATCH_SIZE);
 
-        logger.info("Starting card import from {} ({} lines)", importFile, linesToImport);
+        logger.info("Starting card import from {} (line limit: {})", importFile, numberOfLines);
 
-        for (int startLine = 0; startLine < linesToImport; startLine += BATCH_SIZE) {
-            int batchSize = Math.min(BATCH_SIZE, linesToImport - startLine);
-            Set<Card> cards = CardsFromJsonParserFactory.parseBatchFromFile(
-                    importFile.toString(),
-                    startLine,
-                    batchSize
-            );
-            importedCards += batchService.persistBatch(cards);
-
-            if ((startLine + batchSize) % (BATCH_SIZE * 5) == 0) {
-                logger.info("Processed {} lines; imported {} cards", startLine + batchSize, importedCards);
+        try (BufferedReader reader = Files.newBufferedReader(importFile)) {
+            String line;
+            while ((numberOfLines <= 0 || linesProcessed < numberOfLines)
+                    && (line = reader.readLine()) != null) {
+                linesProcessed++;
+                if (!line.isBlank()) {
+                    cards.add(CardsFromJsonParserFactory.parseCard(line, linesProcessed));
+                }
+                if (linesProcessed % BATCH_SIZE == 0) {
+                    importedCards += batchService.persistBatch(cards);
+                    cards.clear();
+                    if (linesProcessed % (BATCH_SIZE * 5) == 0) {
+                        logger.info("Processed {} lines; imported {} cards", linesProcessed, importedCards);
+                    }
+                }
             }
         }
+        if (!cards.isEmpty()) {
+            importedCards += batchService.persistBatch(cards);
+        }
 
-        logger.info("Card import completed: {} cards imported from {} lines", importedCards, linesToImport);
+        logger.info("Card import completed: {} cards imported from {} lines", importedCards, linesProcessed);
         return importedCards;
     }
 
-    public void testImport(int maxLines) throws IOException {
-        logger.info("Test import requested for {} lines; no cards were written", maxLines);
-    }
-
-    private int countLines(Path file) throws IOException {
-        int count = 0;
-        try (BufferedReader reader = Files.newBufferedReader(file)) {
-            while (reader.readLine() != null) {
-                count++;
-            }
-        }
-        return count;
-    }
 }

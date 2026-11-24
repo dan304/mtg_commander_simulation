@@ -1,6 +1,7 @@
 package com.mtg.commander.service;
 
 import com.mtg.commander.dto.GameStateDto;
+import com.mtg.commander.dto.GameSessionDto;
 import com.mtg.commander.dto.GameStateDto.CardInstanceDto;
 import com.mtg.commander.dto.GameStateDto.CardTypeDto;
 import com.mtg.commander.dto.GameStateDto.CounterDto;
@@ -10,7 +11,7 @@ import com.mtg.commander.model.CardType;
 import com.mtg.commander.model.GameCardCounter;
 import com.mtg.commander.model.GameCardInstance;
 import com.mtg.commander.model.GameSession;
-import com.mtg.commander.model.Player;
+import com.mtg.commander.model.PlayerGameState;
 import com.mtg.commander.repository.CardRepository;
 import com.mtg.commander.repository.GameCardInstanceRepository;
 import com.mtg.commander.repository.GameSessionRepository;
@@ -28,37 +29,61 @@ import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Locale;
 import java.util.Set;
 
 @Service
 public class GameStateService {
-    private static final Set<String> SAVE_SLOTS = Set.of(
-            PlayerService.DEFAULT_SLOT,
-            PlayerService.LAST_SAVED_SLOT);
-
     private final GameSessionRepository gameSessionRepository;
     private final GameCardInstanceRepository gameCardInstanceRepository;
     private final CardRepository cardRepository;
     private final PlayerService playerService;
     private final EntityManager entityManager;
+    private final FreshGameInitializer freshGameInitializer;
 
     public GameStateService(
             GameSessionRepository gameSessionRepository,
             GameCardInstanceRepository gameCardInstanceRepository,
             CardRepository cardRepository,
             PlayerService playerService,
-            EntityManager entityManager) {
+            EntityManager entityManager,
+            FreshGameInitializer freshGameInitializer) {
         this.gameSessionRepository = gameSessionRepository;
         this.gameCardInstanceRepository = gameCardInstanceRepository;
         this.cardRepository = cardRepository;
         this.playerService = playerService;
         this.entityManager = entityManager;
+        this.freshGameInitializer = freshGameInitializer;
     }
 
     @Transactional
     public GameStateDto load(String requestedSlot) {
         String slot = validateSlot(requestedSlot);
-        return toDto(playerService.ensureSlot(slot));
+        GameSession session = playerService.ensureSlot(slot);
+        if (session.isDefaultTemplate()) {
+            playerService.prepareDefaultTemplate(session);
+            GameStateDto template = toDto(session);
+            List<PlayerStateDto> players = new ArrayList<>();
+            for (PlayerStateDto player : template.players()) {
+                List<CardInstanceDto> deck = new ArrayList<>(player.deck());
+                List<CardInstanceDto> hand = new ArrayList<>(player.hand());
+                freshGameInitializer.initializeAFreshGameStart(deck, hand);
+                players.add(new PlayerStateDto(player.playerId(), player.name(), player.lifePoints(),
+                        player.poisonCounters(), player.humanPlayer(), player.commanderDamageByPlayerId(),
+                        player.commander(), deck, hand, player.graveyard(), player.battlefield(),
+                        player.exiled(), player.lands(), player.commandZone()));
+            }
+            return new GameStateDto(template.slotKey(), template.turnNumber(), template.currentPhase(),
+                    template.currentPlayerId(), template.version(), players);
+        }
+        return toDto(session);
+    }
+
+    @Transactional(readOnly = true)
+    public List<GameSessionDto> listSlots() {
+        return gameSessionRepository.findAllByOrderByIdAsc().stream()
+                .map(session -> new GameSessionDto(session.getId(), session.getSlotKey(),
+                        session.getSessionTitle(), session.isDefaultTemplate())).toList();
     }
 
     @Transactional
@@ -69,11 +94,15 @@ public class GameStateService {
         }
 
         GameSession session = playerService.ensureSlot(slot);
+        if (session.isDefaultTemplate()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The default starting template cannot be overwritten.");
+        }
+        entityManager.refresh(session, LockModeType.PESSIMISTIC_WRITE);
         if (state.version() != session.getVersion()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "This save slot changed since it was loaded. Reload it before saving.");
         }
-        entityManager.lock(session, LockModeType.OPTIMISTIC_FORCE_INCREMENT);
+        entityManager.lock(session, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
 
         List<PlayerStateDto> playerStates = state.players();
         if (playerStates == null || playerStates.size() != 4) {
@@ -89,8 +118,8 @@ public class GameStateService {
             }
         }
 
-        Map<Integer, Player> playersBySeat = new HashMap<>();
-        for (Player player : session.getPlayers()) {
+        Map<Integer, PlayerGameState> playersBySeat = new HashMap<>();
+        for (PlayerGameState player : session.getPlayers()) {
             playersBySeat.put(player.getPlayerId(), player);
         }
         if (playersBySeat.size() != 4) {
@@ -110,12 +139,12 @@ public class GameStateService {
         session.setCurrentPlayer(null);
 
         for (int seat = 1; seat <= 4; seat++) {
-            Player player = playersBySeat.get(seat);
+            PlayerGameState player = playersBySeat.get(seat);
             PlayerStateDto playerState = statesBySeat.get(seat);
             if (playerState.name() == null || playerState.name().isBlank()) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Player names must not be blank.");
             }
-            player.setName(playerState.name().trim());
+            player.setDisplayName(playerState.name().trim());
             player.setLifePoints(playerState.lifePoints());
             player.setPoisonCounters(playerState.poisonCounters());
             player.setHumanPlayer(playerState.humanPlayer());
@@ -131,10 +160,15 @@ public class GameStateService {
             player.getExiled().clear();
             player.getLands().clear();
             player.getCommandZone().clear();
-            for (GameCardInstance instance : existingInstances.values()) {
-                instance.getAttachedCards().clear();
-            }
+        }
+        for (GameCardInstance instance : existingInstances.values()) {
+            instance.getAttachedCards().clear();
+        }
+        entityManager.flush();
 
+        for (int seat = 1; seat <= 4; seat++) {
+            PlayerGameState player = playersBySeat.get(seat);
+            PlayerStateDto playerState = statesBySeat.get(seat);
             addZone(player.getDeck(), player, playerState.deck(), existingInstances,
                     usedExistingIds, dtoInstances);
             addZone(player.getHand(), player, playerState.hand(), existingInstances,
@@ -207,7 +241,7 @@ public class GameStateService {
 
     private void addZone(
             List<GameCardInstance> zone,
-            Player player,
+            PlayerGameState player,
             List<CardInstanceDto> cards,
             Map<Long, GameCardInstance> existingInstances,
             Set<Long> usedExistingIds,
@@ -223,7 +257,7 @@ public class GameStateService {
 
     private GameCardInstance resolveInstance(
             CardInstanceDto cardDto,
-            Player owner,
+            PlayerGameState owner,
             Map<Long, GameCardInstance> existingInstances,
             Set<Long> usedExistingIds,
             IdentityHashMap<CardInstanceDto, GameCardInstance> dtoInstances,
@@ -294,7 +328,11 @@ public class GameStateService {
         instance.setCanBePlayedFromExile(dto.canBePlayedFromExile());
         instance.setCanBePlayedFromGraveyard(dto.canBePlayedFromGraveyard());
         instance.setInExilePlayable(dto.inExilePlayable());
-        instance.getCounters().clear();
+        Map<CounterKey, GameCardCounter> existingCounters = new HashMap<>();
+        for (GameCardCounter counter : instance.getCounters()) {
+            existingCounters.put(new CounterKey(counter.getType(), counter.getName()), counter);
+        }
+        Set<CounterKey> retainedCounters = new HashSet<>();
         if (dto.counters() != null) {
             for (CounterDto counter : dto.counters()) {
                 if (counter.amount() < 0) {
@@ -303,16 +341,31 @@ public class GameStateService {
                 }
                 if (counter.amount() > 0) {
                     String type = nonBlank(counter.type(), "OTHER");
-                    instance.getCounters().add(new GameCardCounter(
-                            instance, type, nonBlank(counter.name(), type), counter.amount()));
+                    String counterName = nonBlank(counter.name(), type);
+                    CounterKey key = new CounterKey(type, counterName);
+                    if (!retainedCounters.add(key)) {
+                        throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                                "A card cannot have duplicate counter types and names.");
+                    }
+                    GameCardCounter existing = existingCounters.get(key);
+                    if (existing == null) {
+                        instance.getCounters().add(new GameCardCounter(instance, type, counterName, counter.amount()));
+                    } else {
+                        existing.setAmount(counter.amount());
+                    }
                 }
             }
         }
+        instance.getCounters().removeIf(counter ->
+                !retainedCounters.contains(new CounterKey(counter.getType(), counter.getName())));
+    }
+
+    private record CounterKey(String type, String name) {
     }
 
     private GameCardInstance resolveAttachment(
             CardInstanceDto dto,
-            Player owner,
+            PlayerGameState owner,
             Map<Long, GameCardInstance> currentInstances,
             IdentityHashMap<CardInstanceDto, GameCardInstance> dtoInstances) {
         GameCardInstance instance = dto.gameInstanceId() == null
@@ -334,7 +387,7 @@ public class GameStateService {
         return instance;
     }
 
-    private Player playerFor(
+    private PlayerGameState playerFor(
             CardInstanceDto dto,
             IdentityHashMap<CardInstanceDto, GameCardInstance> dtoInstances) {
         GameCardInstance instance = dtoInstances.get(dto);
@@ -357,9 +410,9 @@ public class GameStateService {
                         || instance == target);
     }
 
-    private static Map<Long, GameCardInstance> collectInstances(Collection<Player> players) {
+    static Map<Long, GameCardInstance> collectInstances(Collection<PlayerGameState> players) {
         Map<Long, GameCardInstance> instances = new HashMap<>();
-        for (Player player : players) {
+        for (PlayerGameState player : players) {
             addInstances(instances, player.getDeck());
             addInstances(instances, player.getHand());
             addInstances(instances, player.getGraveyard());
@@ -384,10 +437,10 @@ public class GameStateService {
 
     private static GameStateDto toDto(GameSession session) {
         List<PlayerStateDto> players = new ArrayList<>();
-        for (Player player : session.getPlayers()) {
+        for (PlayerGameState player : session.getPlayers()) {
             players.add(new PlayerStateDto(
                     player.getPlayerId(),
-                    player.getName(),
+                    player.getDisplayName(),
                     player.getLifePoints(),
                     player.getPoisonCounters(),
                     player.isHumanPlayer(),
@@ -476,14 +529,14 @@ public class GameStateService {
         return value == null || value.isBlank() ? fallback : value;
     }
 
-    private static String validateSlot(String slot) {
+    static String validateSlot(String slot) {
         if (slot == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A save slot is required.");
         }
-        String normalized = slot.trim().toLowerCase();
-        if (!SAVE_SLOTS.contains(normalized)) {
+        String normalized = slot.trim().toLowerCase(Locale.ROOT);
+        if (!normalized.matches("[a-z0-9][a-z0-9_-]{0,29}")) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Save slot must be 'default' or 'last_saved'.");
+                    "Save slot must contain 1 to 30 letters, digits, underscores or hyphens.");
         }
         return normalized;
     }

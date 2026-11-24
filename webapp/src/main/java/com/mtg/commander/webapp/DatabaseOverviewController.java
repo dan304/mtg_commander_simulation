@@ -7,9 +7,11 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.CrossOrigin;
 
 @RestController
 @RequestMapping("/api/database")
+@CrossOrigin(origins = "http://localhost:4201")
 public class DatabaseOverviewController {
     
     @Autowired
@@ -21,14 +23,14 @@ public class DatabaseOverviewController {
         data.setCardCount(databaseStatisticsService.getCardCount());
         data.setPlayerCount(databaseStatisticsService.getPlayerCount());
         data.setPotentialCommandersCount(databaseStatisticsService.getPotentialCommandersCount());
-        data.setLastImportStats(databaseStatisticsService.getLastImportStats());
+        data.setLastImportStats(databaseStatisticsService.getLastImportStats(false));
         
         return ResponseEntity.ok(data);
     }
     
     @GetMapping("/import-statistics")
     public ResponseEntity<ImportStats> getImportStatistics() {
-        ImportStats stats = databaseStatisticsService.getLastImportStats();
+        ImportStats stats = databaseStatisticsService.getLastImportStats(false);
         return ResponseEntity.ok(stats);
     }
     

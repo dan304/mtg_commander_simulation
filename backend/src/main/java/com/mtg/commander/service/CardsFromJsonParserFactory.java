@@ -11,14 +11,15 @@ import java.io.*;
 import java.util.*;
 import java.nio.file.Files;
 import java.nio.file.Paths;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class CardsFromJsonParserFactory {
     
-    private static final int BATCH_SIZE = 1000;
-    
-    private static final Set<String> discoveredTypes = new HashSet<>();
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+    private static final Pattern TYPE_TOKEN = Pattern.compile("\\bTime Lord\\b|\\S+");
+    private static final Set<String> discoveredTypes = ConcurrentHashMap.newKeySet();
     
     /**
      * Parses a JSONL file containing card data and converts it to our Card objects
@@ -27,10 +28,9 @@ public class CardsFromJsonParserFactory {
      * @throws IOException if there's an error reading or writing files
      */
     public static Set<Card> parseAndConvertJsonFile(String inputFile, String outputFile) throws IOException {
-        ObjectMapper objectMapper = new ObjectMapper();
         List<Card> convertedCards = new ArrayList<>();
         
-        try (BufferedReader reader = new BufferedReader(new FileReader(inputFile))) {
+        try (BufferedReader reader = Files.newBufferedReader(Paths.get(inputFile))) {
             String line;
             int lineNumber = 0;
             
@@ -39,17 +39,7 @@ public class CardsFromJsonParserFactory {
                 
                 if (line.trim().isEmpty()) continue;
                 
-                try {
-                    JsonNode rootNode = objectMapper.readTree(line);
-                    
-                    // Extract card data from JSON
-                    Card card = convertJsonToCard(rootNode);
-                    if (card != null) {
-                        convertedCards.add(card);
-                    }
-                } catch (Exception e) {
-                    System.err.println("Error parsing line " + lineNumber + ": " + e.getMessage());
-                }
+                convertedCards.add(parseCard(line, lineNumber));
             }
         }
         
@@ -73,10 +63,9 @@ public class CardsFromJsonParserFactory {
      * @throws IOException if there's an error reading the file
      */
     public static Set<Card> parseBatchFromFile(String inputFile, int startLine, int batchSize) throws IOException {
-        ObjectMapper objectMapper = new ObjectMapper();
         List<Card> convertedCards = new ArrayList<>();
         
-        try (BufferedReader reader = new BufferedReader(new FileReader(inputFile))) {
+        try (BufferedReader reader = Files.newBufferedReader(Paths.get(inputFile))) {
             String line;
             int lineNumber = 0;
             
@@ -93,59 +82,62 @@ public class CardsFromJsonParserFactory {
                 
                 if (line.trim().isEmpty()) continue;
                 
-                try {
-                    JsonNode rootNode = objectMapper.readTree(line);
-                    
-                    // Extract card data from JSON
-                    Card card = convertJsonToCard(rootNode);
-                    if (card != null) {
-                        convertedCards.add(card);
-                    }
-                } catch (Exception e) {
-                    System.err.println("Error parsing line " + lineNumber + ": " + e.getMessage());
-                }
+                convertedCards.add(parseCard(line, lineNumber));
             }
         }
         
         return new HashSet<>(convertedCards);
     }
     
-    /**
-     * Converts a JSON node from the input file into our Card object
-     * @param node The JSON node representing a card
-     * @return A Card object or null if conversion fails
-     */
-    private static Card convertJsonToCard(JsonNode node) {
+    static Card parseCard(String line, int lineNumber) throws IOException {
         try {
-            // Extract basic fields
-            String name = node.path("name").asText("Unknown");
-            String oracleText = node.path("oracle_text").asText("");
-            String manaCost = node.has("mana_cost") ? node.get("mana_cost").asText() : "";
-            String typeLine = node.has("type_line") ? node.get("type_line").asText() : "";
-            String scryfallId = node.path("id").asText("");
-            
-            // Create base card
-            Card card = new Card(name);
-            card.setManaAsString(manaCost);
-            card.setText(oracleText);
-            card.setSfyllId(scryfallId);
-            card.setOracleId(node.path("oracle_id").asText(null));
-            card.setTypeLine(typeLine);
-            card.setPower(node.path("power").asText(null));
-            card.setToughness(node.path("toughness").asText(null));
-            
-            // Parse and set type information from type_line
-            parseTypeLine(card, node, typeLine);
-            parseColours(card, node.path("colors"));
-            
-            // Parse mana cost
-            parseManaCost(card, manaCost);
-            
-            return card;
-        } catch (Exception e) {
-            System.err.println("Error converting card: " + e.getMessage());
-            return null;
+            JsonNode node = OBJECT_MAPPER.readTree(line);
+            if (node == null || !node.isObject() || !node.path("id").isTextual()
+                    || node.path("id").asText().isBlank() || !node.path("name").isTextual()
+                    || node.path("name").asText().isBlank()) {
+                throw new IllegalArgumentException("Card must have a name and a Scryfall ID");
+            }
+            return convertJsonToCard(node);
+        } catch (IOException | IllegalArgumentException e) {
+            throw new IOException("Unable to parse card at line " + lineNumber + ": " + e.getMessage(), e);
         }
+    }
+
+    private static Card convertJsonToCard(JsonNode node) {
+        String name = node.path("name").asText();
+        String oracleText = fieldWithFaces(node, "oracle_text");
+        String manaCost = fieldWithFaces(node, "mana_cost");
+        String typeLine = fieldWithFaces(node, "type_line");
+        String scryfallId = node.path("id").asText();
+            
+        Card card = new Card(name);
+        card.setManaAsString(manaCost);
+        card.setText(oracleText);
+        card.setSfyllId(scryfallId);
+        card.setOracleId(node.path("oracle_id").asText(null));
+        card.setTypeLine(typeLine);
+        card.setPower(node.path("power").asText(null));
+        card.setToughness(node.path("toughness").asText(null));
+            
+        parseTypeLine(card, node, typeLine);
+        parseColours(card, node);
+            
+        parseManaCost(card, manaCost);
+            
+        return card;
+    }
+
+    private static String fieldWithFaces(JsonNode node, String field) {
+        if (node.path(field).isTextual()) {
+            return node.path(field).asText();
+        }
+        List<String> values = new ArrayList<>();
+        for (JsonNode face : node.path("card_faces")) {
+            if (face.path(field).isTextual() && !face.path(field).asText().isBlank()) {
+                values.add(face.path(field).asText());
+            }
+        }
+        return String.join(" // ", values);
     }
     
     /**
@@ -160,17 +152,18 @@ public class CardsFromJsonParserFactory {
         addTypeValues(types, node.path("subtypes"), "SUBTYPE");
 
         if (types.isEmpty() && typeLine != null && !typeLine.isBlank()) {
-            String[] halves = typeLine.split("\\s+[—–-]\\s+", 2);
-            for (String value : halves[0].trim().split("\\s+")) {
-                if (!value.isBlank()) {
-                    String category = isSupertype(value) ? "SUPERTYPE" : "CARD_TYPE";
-                    types.add(recordType(value, category));
-                }
-            }
-            if (halves.length > 1) {
-                for (String value : halves[1].trim().split("\\s+")) {
+            for (String face : typeLine.split("\\s+//\\s+")) {
+                String[] halves = face.split("\\s+[—–-]\\s+", 2);
+                for (String value : halves[0].trim().split("\\s+")) {
                     if (!value.isBlank()) {
-                        types.add(recordType(value, "SUBTYPE"));
+                        String category = isSupertype(value) ? "SUPERTYPE" : "CARD_TYPE";
+                        types.add(recordType(value, category));
+                    }
+                }
+                if (halves.length > 1) {
+                    Matcher matcher = TYPE_TOKEN.matcher(halves[1]);
+                    while (matcher.find()) {
+                        types.add(recordType(matcher.group(), "SUBTYPE"));
                     }
                 }
             }
@@ -198,11 +191,19 @@ public class CardsFromJsonParserFactory {
         return Set.of("Basic", "Legendary", "Ongoing", "Snow", "World").contains(value);
     }
 
-    private static void parseColours(Card card, JsonNode values) {
-        if (!values.isArray()) {
-            return;
+    private static void parseColours(Card card, JsonNode node) {
+        Set<Colour> colours = new LinkedHashSet<>();
+        if (node.path("colors").isArray()) {
+            addColours(colours, node.path("colors"));
+        } else {
+            for (JsonNode face : node.path("card_faces")) {
+                addColours(colours, face.path("colors"));
+            }
         }
-        List<Colour> colours = new ArrayList<>();
+        card.setColour(new ArrayList<>(colours));
+    }
+
+    private static void addColours(Set<Colour> colours, JsonNode values) {
         for (JsonNode value : values) {
             if (!value.isTextual()) {
                 continue;
@@ -216,7 +217,6 @@ public class CardsFromJsonParserFactory {
                 default: break;
             }
         }
-        card.setColour(colours);
     }
     
     /**

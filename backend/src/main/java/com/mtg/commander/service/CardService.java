@@ -21,6 +21,11 @@ public class CardService {
     public Optional<Card> getCardById(Long id) {
         return cardRepository.findById(id);
     }
+
+    public Optional<Card> findCardByName(String name) {
+        return cardRepository.findFirstByNameOrderByIdAsc(name)
+                .or(() -> cardRepository.findFirstByNameStartingWithOrderByIdAsc(name + " // "));
+    }
     
     public Card saveCard(Card card) {
         return cardRepository.save(card);

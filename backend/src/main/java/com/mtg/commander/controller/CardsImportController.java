@@ -22,13 +22,13 @@ public class CardsImportController {
     @PostMapping("/cards")
     public ResponseEntity<String> importCards(
             @RequestParam(defaultValue = "0") int lines,
-            @RequestParam(defaultValue = "true") boolean testOnly) {
+            @RequestParam(defaultValue = "false") boolean testOnly) {
         
         try {
             logger.info("Starting card import for {} lines", lines);
             
             if (testOnly) {
-                return ResponseEntity.ok(String.format("Test mode: no cards imported (requested lines: %d)", lines));
+                return ResponseEntity.badRequest().body("Test import is no longer available.");
             }
             
             int importedCards = cardsImportService.importCards(lines);

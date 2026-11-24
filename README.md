@@ -14,7 +14,7 @@ A Java Spring Boot application with Angular frontend for simulating Magic: The G
 - Manage lands and mana resources
 - Display battlefield cards in a scrollable list with search functionality
 - Persist the card catalog, dynamic card types, and game state in PostgreSQL
-- Save and load games using the `default` and `last_saved` slots
+- Load the protected Default starting template and save games in existing slots or named snapshots
 - Load decks from .txt files
 - Import JSONL card data in batches, skipping cards already stored by Scryfall ID
 
@@ -47,14 +47,30 @@ module contains persistence/domain code; it is not a Spring Boot application.
 - GET `/api/cards/{id}` - Get specific card
 
 ### Game State
-- GET `/api/game/slots` - List the available save slots
+- GET `/api/game/slots` - List sessions with their ID, slot key, title and default-template flag
 - GET `/api/game/{slot}` - Load a complete four-player game state
 - PUT `/api/game/{slot}` - Save the complete game state (optimistic version check)
+- POST `/api/game/{sourceSlot}/snapshots/{targetSlot}` - Create a new named copy; existing slots are not overwritten
+- GET `/api/game/{slot}/player-states` - List the player states and persistent player IDs for a slot
+- GET `/api/game/player-states?playerId={id}` - List saved states for a persistent player ID
+- GET `/api/game/player-states/{id}` - Load one player state
+- PUT `/api/game/player-states/{id}` - Save one player state using the returned DTO and version
+
+The player-state DTO contains its own `id`, the persistent `playerId` (`Long`), `slotKey`,
+game `version`, optional `preparedDeckId`, and a `player` object in the existing frontend shape.
+The nested `player.playerId` is the seat number (1–4), not the persistent player ID. Player-state
+saves check the version of the entire game. Slot names contain 1–30 letters, digits, underscores
+or hyphens and are case-insensitive.
+The Default template is read-only. Create an editable game with
+`POST /api/game/{templateSlotKey}/snapshots/{newSlotKey}`; reload the page to see the new slot.
+The dropdown displays nonblank session titles, falling back to `Save-{id}`. Saving is enabled only
+after the selected editable slot has been loaded, preventing accidental overwrites.
 
 ### Card Import
-- POST `/api/import/cards?lines=0&testOnly=false` - Import all available JSONL records
-- POST `/api/import/cards?lines=1000&testOnly=false` - Import up to 1,000 records
-- POST `/api/import/cards?lines=1000&testOnly=true` - Test-mode acknowledgement; imports nothing
+- POST `/api/import/cards?lines=0` - Import all available JSONL records
+- POST `/api/import/cards?lines=1000` - Import up to 1,000 records
+- GET `/api/import/statistics?deckImport=false` - Retrieve card-import statistics (`true` selects deck statistics)
+- POST `/api/import/deck` - Import a UTF-8 deck list as multipart form field `file`
 
 ## Security
 
@@ -72,14 +88,21 @@ this development configuration to an untrusted network.
 
 ### Game State
 - `GameSession` owns turn, phase, current player, and a save-slot key.
-- Each session has four persisted `Player` seats and ordered zone associations.
+- `Player` holds the reusable player identity; each session has four `PlayerGameState` seats with
+  their own life, counters, commander and ordered card zones. A player can appear in multiple saves.
+- A `PreparedDeck` is a reusable card list, referenced by a player state but not changed during play.
 - `GameCardInstance` stores per-copy state such as owner, tapped/commander state, counters, and
   attachments; `GameCardCounter` stores individual counters.
 
-## Dummy Data
+## Default Starting Game
 
-When a save slot is first created, it is initialized with four demo players and sample cards in their
-zones. Existing slots are retained on subsequent backend starts.
+The protected Default template uses the imported Serah, Y'shtola, Squirrel and Ghalta decks for
+seats 1–4. Import each of the four deck files once before loading Default; missing or duplicate
+deck names are reported as errors. Tippy-Toe is taken from the Squirrel deck as its commander.
+Each load moves every library card once by a random distance with wraparound and draws seven cards.
+The current source lists are incomplete: after drawing, the libraries contain 70, 64, 73 and 78
+cards respectively. Card quantities are preserved, including multiple copies of basic lands.
+The legacy `default` and `last_saved` slots and existing snapshots remain unchanged.
 
 ## Testing the Application
 
@@ -95,11 +118,18 @@ DTOs, and Liquibase migrations. The webapp module is the only executable Spring 
 depends on the backend module. This root Maven reactor layout replaces the previous nested/missing
 webapp build references.
 
-The card catalog and discovered card types are persisted. Game state is persisted in the `default`
-and `last_saved` slots, including four player seats, ordered zones, game-card instances, counters,
+The card catalog and discovered card types are persisted. Game state is persisted in the built-in
+and named slots, including four player seats, ordered zones, game-card instances, counters,
 attachments, commander state, and commander damage. Game state is loaded and saved through the
 `/api/game` endpoints above. Startup initializes missing slots idempotently; it does not overwrite
-existing slot data.
+existing slot data. Liquibase migrates existing game players and zones into player-state rows,
+retaining their IDs and saved data. Legacy player rows remain separate identities; they are not
+automatically merged across slots. Back up an existing database before applying the migration.
+
+The PostgreSQL integration test requires an **empty disposable database**. Set
+`COMMANDER_TEST_DATABASE_URL`, `COMMANDER_TEST_DATABASE_USER`, and `COMMANDER_TEST_DATABASE_PASSWORD`
+and run `mvn -pl webapp -am -Dtest=PlayerGameStateIntegrationTest -Dsurefire.failIfNoSpecifiedTests=false test`.
+Without the URL the integration test is skipped.
 
 The game-state persistence plan and its acceptance criteria below document the intended data contract
 and follow-up verification scope; they are not a statement that the backend is still in-memory.
@@ -184,38 +214,54 @@ If you encounter npipe errors or Docker connection issues:
 4. Verify Docker daemon is responsive by running: `docker info`
 
 ### Running the System
-To start the complete system:
-1. Run `run-complete.sh` in Git Bash
-2. The scripts will automatically handle database, backend, and frontend startup
-3. All processes will run in the background
-4. Press Enter to keep them running
+Start PostgreSQL separately with `scripts/start-db.sh`, and install the frontend dependencies in
+`frontend/src/main/frontend` with `npm install`. Then run `scripts/start-all.sh` in Git Bash.
+It builds the Maven reactor, starts the webapp on port 8080 and the frontend on port 4201, and
+waits for both to respond. Output is written to `backend.log` and `frontend.log` in the project
+root. The services continue running after the script exits.
+
+Alternatively, `scripts/run-complete.sh` starts PostgreSQL and the backend only.
 
 ### Stopping the System
-Use `stop-all.sh` to stop both backend and frontend services.
-Use `stop-db.sh` to stop just the database.
+Use `scripts/stop-all.sh` to stop the backend and frontend started by `start-all.sh`. It does not
+stop independently launched services or PostgreSQL. Use `scripts/stop-db.sh` to stop the database.
 
 ## Data Import
 
-The frontend's Database Overview starts imports through `POST /api/import/cards`. The endpoint accepts:
+The full card-import button in Database Overview is temporarily disabled. The endpoint
+`POST /api/import/cards` remains available and accepts:
 
 - `lines`: number of JSONL records to process; `0` imports the complete file
-- `testOnly`: `true` acknowledges a test request without parsing or storing cards; `false` runs the import
-
-The full-import button sends `lines=0&testOnly=false`. The service reads the path configured by
+Legacy requests with `testOnly=true` are rejected rather than starting an actual import.
+The service reads the path configured by
 `cards.import.file-path`, defaulting to `import cards/default-cards-20261109100640.jsonl` relative to
 the repository root. Override the property if the backend starts elsewhere. It parses records in batches of 1,000 through
 `CardsFromJsonParserFactory`, and the controller returns the imported-card count or an HTTP error.
-Malformed JSON records are logged and skipped by the parser.
+The UTF-8 file is read once. Invalid records or database errors stop the import; previously committed
+batches remain in the database, and the import can be run again.
 
 Imported cards and their dynamically discovered types are persisted to PostgreSQL. Existing cards are
-identified by Scryfall ID and skipped on subsequent imports. The full catalog import can be lengthy;
-use the `lines` parameter to run a smaller import first.
+identified by Scryfall ID and skipped on subsequent imports. Different printings with the same Oracle
+ID remain separate cards. Types from each batch are matched by normalized name and new types are
+saved before the cards. The full catalog import can be lengthy; use the `lines` parameter to run a
+smaller import first.
+SQL statement output is disabled by default, and Hibernate logs at WARN or higher.
+Avoid running multiple imports concurrently.
+Types are inferred from printed type lines, so unusual novelty-card wording can produce extra type
+names. The catalog does not model individual card faces: when power or toughness appears only on
+faces, those values are not currently stored.
 
 Example request:
 
 ```text
-POST http://localhost:8080/api/import/cards?lines=0&testOnly=false
+POST http://localhost:8080/api/import/cards?lines=0
 ```
+
+Deck lists use `Name ...`, optional `Commander`, `Deck` and optional `Sideboard` sections, with
+card lines in the form `quantity card name`. Sideboards are ignored. Card names must already
+exist in the catalog; an invalid or missing card aborts the import without saving a partial deck.
+When multiple printings share a name, the lowest-ID catalog entry is selected. If there is no exact
+match, a front-face name can match a catalog name of the form `front face // back face`.
 
 ## New Game Page Implementation
 

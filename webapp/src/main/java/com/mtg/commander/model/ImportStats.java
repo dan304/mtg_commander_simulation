@@ -33,13 +33,17 @@ public class ImportStats {
     @Column(name = "imported_at", nullable = false)
     private Instant importedAt;
 
+    @Column(name = "type_deck", nullable = false)
+    private boolean typeDeck = false;
+
     public ImportStats() {
     }
 
-    public ImportStats(LocalDateTime importDate, int cardsImported, int uniqueTypesImported) {
+    public ImportStats(LocalDateTime importDate, int cardsImported, int uniqueTypesImported, boolean typeDeck) {
         this.importDate = importDate;
         this.cardsImported = cardsImported;
         this.uniqueTypesImported = uniqueTypesImported;
+        this.typeDeck = typeDeck;
     }
 
     @PrePersist
@@ -88,7 +92,11 @@ public class ImportStats {
         this.statusMessage = statusMessage;
     }
 
-    public Instant getImportedAt() {
-        return importedAt;
+    public boolean isTypeDeck() {
+        return typeDeck;
+    }
+
+    public void setTypeDeck(boolean typeDeck) {
+        this.typeDeck = typeDeck;
     }
 }

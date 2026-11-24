@@ -1,6 +1,5 @@
 package com.mtg.commander.service;
 
-import com.mtg.commander.model.Card;
 import com.mtg.commander.model.ImportStats;
 import com.mtg.commander.repository.CardRepository;
 import com.mtg.commander.repository.ImportStatsRepository;
@@ -8,7 +7,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
-import java.util.List;
 
 @Service
 public class DatabaseStatisticsService {
@@ -48,33 +46,16 @@ public class DatabaseStatisticsService {
      * @return number of creature and legendary cards
      */
     public long getPotentialCommandersCount() {
-        List<Card> allCards = cardRepository.findAll();
-        long count = 0;
-        
-        for (Card card : allCards) {
-            if (card.isCreature()) {
-                count++;
-            } else if (card.getType() != null) {
-                // Check if any of the types is LEGENDARY
-                for (com.mtg.commander.model.CardType type : card.getType()) {
-                    if ("LEGENDARY".equalsIgnoreCase(type.getName())) {
-                        count++;
-                        break;
-                    }
-                }
-            }
-        }
-        
-        return count;
+        return cardRepository.countCreaturesOrLegendary();
     }
     
     /**
      * Get statistics about the last import attempt
      * @return ImportStats object with import information
      */
-    public ImportStats getLastImportStats() {
+    public ImportStats getLastImportStats(boolean deckImport) {
         // Try to get the most recent import stats record
-        return importStatsRepository.findFirstByOrderByImportedAtDesc().orElseGet(() -> {
+        return importStatsRepository.findFirstByTypeDeckOrderByImportedAtDesc(deckImport).orElseGet(() -> {
             // Return default stats indicating no imports yet
             ImportStats defaultStats = new ImportStats();
             defaultStats.setStatusMessage("never");
@@ -89,9 +70,10 @@ public class DatabaseStatisticsService {
      * @param importDate Date of import
      * @param cardsImported Number of cards imported
      * @param uniqueTypesImported Number of unique card types imported
+     * @param typeDeck Whether the import was for a deck (true) or for cards (false)
      */
-    public void saveImportStats(LocalDateTime importDate, int cardsImported, int uniqueTypesImported) {
-        ImportStats stats = new ImportStats(importDate, cardsImported, uniqueTypesImported);
+    public void saveImportStats(LocalDateTime importDate, int cardsImported, int uniqueTypesImported, boolean typeDeck) {
+        ImportStats stats = new ImportStats(importDate, cardsImported, uniqueTypesImported, typeDeck);
         importStatsRepository.save(stats);
     }
 }

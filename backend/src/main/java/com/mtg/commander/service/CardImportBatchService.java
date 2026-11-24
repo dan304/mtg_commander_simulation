@@ -11,8 +11,8 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -30,45 +30,53 @@ public class CardImportBatchService {
 
     @Transactional
     public int persistBatch(Collection<Card> cards) {
-        Map<String, CardType> resolvedTypes = new HashMap<>();
+        if (cards.isEmpty()) {
+            return 0;
+        }
+
+        Map<String, Card> cardsById = new LinkedHashMap<>();
+        Map<String, CardType> parsedTypes = new HashMap<>();
         for (Card card : cards) {
+            String id = card.getScryfallId();
+            if (id == null || id.isBlank()) {
+                throw new IllegalArgumentException("Cannot import card without a Scryfall ID: " + card.getName());
+            }
+            cardsById.putIfAbsent(id, card);
+            for (CardType type : card.getType()) {
+                parsedTypes.putIfAbsent(type.getNormalizedName(), type);
+            }
+        }
+
+        Set<String> existingIds = new HashSet<>(cardRepository.findExistingScryfallIds(cardsById.keySet()));
+        Map<String, CardType> resolvedTypes = new HashMap<>();
+        if (!parsedTypes.isEmpty()) {
+            for (CardType type : cardTypeRepository.findByNormalizedNameIn(parsedTypes.keySet())) {
+                resolvedTypes.put(type.getNormalizedName(), type);
+            }
+            List<CardType> newTypes = new ArrayList<>();
+            for (Map.Entry<String, CardType> entry : parsedTypes.entrySet()) {
+                if (!resolvedTypes.containsKey(entry.getKey())) {
+                    newTypes.add(entry.getValue());
+                }
+            }
+            for (CardType type : cardTypeRepository.saveAll(newTypes)) {
+                resolvedTypes.put(type.getNormalizedName(), type);
+            }
+        }
+
+        List<Card> newCards = new ArrayList<>();
+        for (Card card : cardsById.values()) {
+            if (existingIds.contains(card.getScryfallId())) {
+                continue;
+            }
             Set<CardType> persistedTypes = new HashSet<>();
             for (CardType parsedType : card.getType()) {
-                String key = parsedType.getName().trim().toLowerCase(Locale.ROOT);
-                CardType type = resolvedTypes.computeIfAbsent(key, ignored ->
-                        cardTypeRepository.findByNormalizedName(key)
-                                .orElseGet(() -> cardTypeRepository.save(
-                                        new CardType(parsedType.getName(), parsedType.getCategory()))));
-                persistedTypes.add(type);
+                persistedTypes.add(resolvedTypes.get(parsedType.getNormalizedName()));
             }
             card.setType(persistedTypes);
+            newCards.add(card);
         }
 
-        Set<String> importedIds = new HashSet<>();
-        for (Card card : cards) {
-            if (card.getScryfallId() != null && !card.getScryfallId().isBlank()) {
-                importedIds.add(card.getScryfallId());
-            }
-        }
-
-        Set<String> existingIds = new HashSet<>();
-        if (!importedIds.isEmpty()) {
-            cardRepository.findBySfyllIdIn(importedIds).forEach(card -> existingIds.add(card.getScryfallId()));
-        }
-
-        Map<String, Card> cardsToSave = new HashMap<>();
-        List<Card> cardsWithoutScryfallId = new ArrayList<>();
-        for (Card card : cards) {
-            String scryfallId = card.getScryfallId();
-            if (scryfallId == null || scryfallId.isBlank()) {
-                cardsWithoutScryfallId.add(card);
-            } else if (!existingIds.contains(scryfallId)) {
-                cardsToSave.putIfAbsent(scryfallId, card);
-            }
-        }
-
-        List<Card> newCards = new ArrayList<>(cardsToSave.values());
-        newCards.addAll(cardsWithoutScryfallId);
         cardRepository.saveAll(newCards);
         return newCards.size();
     }

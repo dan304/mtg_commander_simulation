@@ -16,12 +16,16 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
 import jakarta.persistence.JoinColumn;
+import lombok.Getter;
+import lombok.Setter;
 
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
 @Entity
+@Getter
+@Setter
 @Table(name = "game_sessions", uniqueConstraints = {
         @UniqueConstraint(name = "uq_game_session_slot", columnNames = "slot_key")
 })
@@ -40,12 +44,12 @@ public class GameSession {
     private String currentPhase = "UPKEEP";
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "current_player_id")
-    private Player currentPlayer;
+    @JoinColumn(name = "current_player_state_id")
+    private PlayerGameState currentPlayer;
 
     @OneToMany(mappedBy = "gameSession", cascade = CascadeType.ALL, orphanRemoval = true)
-    @OrderBy("playerId ASC")
-    private List<Player> players = new ArrayList<>();
+    @OrderBy("seat ASC")
+    private List<PlayerGameState> players = new ArrayList<>();
 
     @Version
     private long version;
@@ -55,6 +59,12 @@ public class GameSession {
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+
+    @Column(name = "session_title")
+    private String sessionTitle;
+
+    @Column(name = "default_template", nullable = false)
+    private boolean defaultTemplate;
 
     @PrePersist
     private void beforeInsert() {
@@ -66,49 +76,5 @@ public class GameSession {
     @PreUpdate
     private void beforeUpdate() {
         updatedAt = Instant.now();
-    }
-
-    public Long getId() {
-        return id;
-    }
-
-    public String getSlotKey() {
-        return slotKey;
-    }
-
-    public void setSlotKey(String slotKey) {
-        this.slotKey = slotKey;
-    }
-
-    public int getTurnNumber() {
-        return turnNumber;
-    }
-
-    public void setTurnNumber(int turnNumber) {
-        this.turnNumber = turnNumber;
-    }
-
-    public String getCurrentPhase() {
-        return currentPhase;
-    }
-
-    public void setCurrentPhase(String currentPhase) {
-        this.currentPhase = currentPhase;
-    }
-
-    public Player getCurrentPlayer() {
-        return currentPlayer;
-    }
-
-    public void setCurrentPlayer(Player currentPlayer) {
-        this.currentPlayer = currentPlayer;
-    }
-
-    public List<Player> getPlayers() {
-        return players;
-    }
-
-    public long getVersion() {
-        return version;
     }
 }

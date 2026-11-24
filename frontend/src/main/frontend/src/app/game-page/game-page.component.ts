@@ -1,4 +1,5 @@
 import { Component, OnInit } from '@angular/core';
+import { SharedService } from '../shared.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Card } from '../../entities/Card';
 import { Player } from '../../entities/Player';
@@ -6,6 +7,7 @@ import { Counter } from '../../entities/Counter';
 import { CounterType } from '../../entities/CounterType';
 import { Phase } from '../../entities/Phase';
 import { GameStateApiService, LoadedGameState } from '../../services/GameStateApiService';
+import { GameSession } from '../../entities/GameSession';
 import type {
   CardAreaKey,
   CardDragStartedEvent,
@@ -36,11 +38,14 @@ export class GamePageComponent implements OnInit {
   currentPlayer: number = 1;
   turnNumber = 1;
   currentPhase = Phase.UPKEEP;
-  saveSlot = 'default';
+  saveSlot = '';
+  saveSlots: GameSession[] = [];
+  loadedSlot = '';
   gameStateVersion = 0;
   gameStateError = '';
   gameStateStatus = '';
   isSavingGame = false;
+  isLoadingGame = false;
 
   players: Player[] = [];
   selectedPlayerName: string = '';
@@ -53,31 +58,61 @@ export class GamePageComponent implements OnInit {
   selectedDeckCard: Card | null = null;
   interactionPreviewCards: Card[] = [];
   interactionCardDestinations: TopCardDestination[] = [];
-  constructor(private readonly gameStateApi: GameStateApiService) {}
+  constructor(private readonly gameStateApi: GameStateApiService, private sharedService: SharedService) {}
 
   ngOnInit(): void {
     this.init();
   }
 
   init(): void {
-    this.loadGame();
-  }
-
-  loadGame(): void {
-    this.gameStateError = '';
-    this.gameStateStatus = '';
-    this.gameStateApi.load(this.saveSlot).subscribe({
-      next: state => this.applyGameState(this.gameStateApi.hydrate(state)),
+    this.isLoadingGame = true;
+    this.sharedService.getSaveSlots().subscribe({
+      next: slots => {
+        const template = slots.find(slot => slot.defaultTemplate);
+        if (!template) {
+          this.gameStateError = 'The default starting template is missing.';
+          this.isLoadingGame = false;
+          return;
+        }
+        this.saveSlots = [template, ...slots.filter(slot => !slot.defaultTemplate)];
+        this.saveSlot = template.slotKey;
+        this.isLoadingGame = false;
+        this.loadGame();
+      },
       error: error => {
-        this.gameStateError = this.getRequestError(error, 'Could not load the game from PostgreSQL.');
-        this.players = [];
-        this.battlefieldCards = [];
+        this.gameStateError = this.getRequestError(error, 'Could not load the save slots.');
+        this.isLoadingGame = false;
       }
     });
   }
 
+  loadGame(): void {
+    if (!this.saveSlot || this.isLoadingGame || this.isSavingGame) {
+      return;
+    }
+    this.gameStateError = '';
+    this.gameStateStatus = '';
+    this.isLoadingGame = true;
+    this.gameStateApi.load(this.saveSlot).subscribe({
+      next: state => {
+        this.applyGameState(this.gameStateApi.hydrate(state));
+        this.loadedSlot = state.slotKey;
+        this.isLoadingGame = false;
+      },
+      error: error => {
+        this.gameStateError = this.getRequestError(error, 'Could not load the game from PostgreSQL.');
+        this.isLoadingGame = false;
+      }
+    });
+  }
+
+  get canSaveGame(): boolean {
+    const slot = this.saveSlots.find(item => item.slotKey === this.saveSlot);
+    return this.players.length === 4 && this.loadedSlot === this.saveSlot && !!slot && !slot.defaultTemplate;
+  }
+
   saveGame(): void {
-    if (this.players.length !== 4 || this.isSavingGame) {
+    if (!this.canSaveGame || this.isSavingGame || this.isLoadingGame) {
       return;
     }
     this.isSavingGame = true;

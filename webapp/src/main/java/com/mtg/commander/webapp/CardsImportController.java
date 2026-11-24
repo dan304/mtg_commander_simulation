@@ -8,10 +8,18 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+import java.io.IOException;
+import java.io.InputStream;
+import com.mtg.commander.model.PreparedDeck;
+import com.mtg.commander.service.PreparedDeckService;
+
 
 @RestController
 @RequestMapping("/api/import")
+@CrossOrigin(origins = "http://localhost:4201")
 public class CardsImportController {
     
     private static final Logger logger = LoggerFactory.getLogger(CardsImportController.class);
@@ -22,6 +30,8 @@ public class CardsImportController {
     private DatabaseStatisticsService databaseStatisticsService;
     @Autowired
     private CardRepository cardRepository;
+    @Autowired
+    private PreparedDeckService preparedDeckService;
     
     @PostMapping("/cards")
     public ResponseEntity<String> importCards(
@@ -32,15 +42,14 @@ public class CardsImportController {
             logger.info("Starting card import for {} lines", lines);
             
             if (testOnly) {
-                cardsImportService.testImport(lines);
-                return ResponseEntity.ok(String.format("Test mode: Would process %d lines", lines));
+                return ResponseEntity.badRequest().body("Test import is no longer available.");
             }
             
             int importedCards = cardsImportService.importCards(lines);
             databaseStatisticsService.saveImportStats(
                     java.time.LocalDateTime.now(),
                     importedCards,
-                    CardsFromJsonParserFactory.getUniqueTypesImported());
+                    CardsFromJsonParserFactory.getUniqueTypesImported(), false);
             return ResponseEntity.ok(String.format("Successfully imported %d new cards", importedCards));
         } catch (Exception e) {
             logger.error("Error during card import: {}", e.getMessage(), e);
@@ -51,5 +60,27 @@ public class CardsImportController {
     @GetMapping("/cards/count")
     public ResponseEntity<Integer> getCardCount() {
         return ResponseEntity.ok(Math.toIntExact(cardRepository.count()));
+    }
+
+    @PostMapping("/deck")
+    @Transactional(rollbackFor = IOException.class)
+    public ResponseEntity<String> importDeck(@RequestParam("file") MultipartFile file) throws IOException {
+        if (file.isEmpty()) {
+            throw new IllegalArgumentException("The deck file is empty.");
+        }
+        try (InputStream input = file.getInputStream()) {
+            PreparedDeck preparedDeck = preparedDeckService.importPreparedDeck(input);
+            databaseStatisticsService.saveImportStats(
+                    java.time.LocalDateTime.now(),
+                    preparedDeck.getCardCount(),
+                    0, true);
+            return ResponseEntity.ok(String.format("Successfully imported new Deck called %s", preparedDeck.getName()));
+        }
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<String> invalidImport(IllegalArgumentException error) {
+        logger.warn("Invalid import: {}", error.getMessage());
+        return ResponseEntity.badRequest().body(error.getMessage());
     }
 }

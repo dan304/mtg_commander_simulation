@@ -13,13 +13,15 @@
   <div class="footer-controls">
     <label class="save-slot-label">
       Save
-      <select [ngModel]="saveSlot" (ngModelChange)="saveSlotChange.emit($event)">
-        <option value="default">Default</option>
-        <option value="last_saved">Last saved</option>
+      <select id="save-dropdown" [ngModel]="saveSlot" [disabled]="isSaving || isLoading"
+              (ngModelChange)="saveSlotChange.emit($event)">
+        <ng-container *ngFor="let slot of saveSlots">
+          <option [value]="slot.slotKey">{{slotLabel(slot)}}</option>
+        </ng-container>
       </select>
     </label>
-    <button type="button" [disabled]="isSaving || !canInteract" (click)="saveGame.emit()">Save</button>
-    <button type="button" [disabled]="isSaving" (click)="loadGame.emit()">Load</button>
+    <button type="button" [disabled]="isSaving || isLoading || !canSave" (click)="saveGame.emit()">Save</button>
+    <button type="button" [disabled]="isSaving || isLoading || !saveSlot" (click)="loadGame.emit()">Load</button>
     <button type="button" [disabled]="!canInteract" (click)="endTurn()">End Turn</button>
   </div>
 </footer>

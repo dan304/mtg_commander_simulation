@@ -33,8 +33,8 @@ public class GameCardInstance {
     private Card catalogCard;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "owner_player_id", nullable = false)
-    private Player owner;
+    @JoinColumn(name = "owner_state_id", nullable = false)
+    private PlayerGameState owner;
 
     @Column(nullable = false)
     private String name;
@@ -117,11 +117,11 @@ public class GameCardInstance {
         this.catalogCard = catalogCard;
     }
 
-    public Player getOwner() {
+    public PlayerGameState getOwner() {
         return owner;
     }
 
-    public void setOwner(Player owner) {
+    public void setOwner(PlayerGameState owner) {
         this.owner = owner;
     }
 

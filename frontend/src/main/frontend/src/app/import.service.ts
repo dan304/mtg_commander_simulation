@@ -2,6 +2,19 @@ import { Injectable } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 
+export interface ImportStats {
+  importDate: string | null;
+  cardsImported: number;
+  uniqueTypesImported: number;
+}
+
+export interface DatabaseOverview {
+  cardCount: number;
+  playerCount: number;
+  potentialCommandersCount: number;
+  lastImportStats: ImportStats;
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -10,13 +23,30 @@ export class ImportService {
 
   constructor(private http: HttpClient) { }
 
-  importCards(lines: number, testOnly: boolean): Observable<string> {
+  importCards(lines: number): Observable<string> {
     const params = new HttpParams()
-      .set('lines', lines)
-      .set('testOnly', testOnly);
+      .set('lines', lines);
     return this.http.post(`${this.baseUrl}/cards`, null, {
       params,
       responseType: 'text'
     });
+  }
+
+  importDeck(file: File): Observable<string> {
+    const formData = new FormData();
+    formData.append('file', file);
+    return this.http.post(`${this.baseUrl}/deck`, formData, {
+      responseType: 'text'
+    });
+  }
+
+  getImportStats(deckImport: boolean): Observable<ImportStats> {
+    return this.http.get<ImportStats>(`${this.baseUrl}/statistics`, {
+      params: new HttpParams().set('deckImport', deckImport.toString())
+    });
+  }
+
+  getDatabaseOverview(): Observable<DatabaseOverview> {
+    return this.http.get<DatabaseOverview>('http://localhost:8080/api/database/overview');
   }
 }
