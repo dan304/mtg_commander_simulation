@@ -26,7 +26,7 @@ describe('GameHeaderFooterComponent', () => {
     const component = fixture.componentInstance;
     const select: HTMLSelectElement = fixture.nativeElement.querySelector('select');
     expect(Array.from(select.options).map(option => option.textContent?.trim()))
-      .toEqual(['Default', 'Tournament', 'Save-10']);
+      .toEqual(['Default', 'Tournament', 'Save-10', 'New Save']);
     const selected = spyOn(component.saveSlotChange, 'emit');
     const load = spyOn(component.loadGame, 'emit');
     select.value = 'second';
@@ -34,7 +34,23 @@ describe('GameHeaderFooterComponent', () => {
     expect(selected).toHaveBeenCalledOnceWith('second');
     const buttons: NodeListOf<HTMLButtonElement> = fixture.nativeElement.querySelectorAll('.footer-controls button');
     buttons[1].click();
+    fixture.detectChanges();
+    expect(load).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.querySelector('.dialog p').textContent)
+      .toContain('Are you sure you want to load Save Default?');
+    fixture.nativeElement.querySelector('.dialog-buttons button').click();
     expect(load).toHaveBeenCalledTimes(1);
     expect(buttons[0].disabled).toBeTrue();
+  });
+
+  it('asks for a name before saving as a new slot', () => {
+    const component = fixture.componentInstance;
+    const created = spyOn(component.saveNewGame, 'emit');
+    component.saveSlot = component.newSaveSlot;
+    component.canSave = true;
+    component.onSave();
+    component.newSaveTitle = ' My Save ';
+    component.confirmNewSave();
+    expect(created).toHaveBeenCalledOnceWith('My Save');
   });
 });

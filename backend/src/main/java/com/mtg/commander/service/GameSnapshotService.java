@@ -152,7 +152,7 @@ public class GameSnapshotService {
         copy.setTypeLine(source.getTypeLine());
         copy.setPower(source.getPower());
         copy.setToughness(source.getToughness());
-        copy.getColours().addAll(source.getColours());
+        copy.setColours(source.getColours());
         copy.setTapped(source.isTapped());
         copy.setToken(source.isToken());
         copy.setCommander(source.isCommander());

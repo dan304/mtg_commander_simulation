@@ -18,10 +18,39 @@
         <ng-container *ngFor="let slot of saveSlots">
           <option [value]="slot.slotKey">{{slotLabel(slot)}}</option>
         </ng-container>
+        <option [value]="newSaveSlot">New Save</option>
       </select>
     </label>
-    <button type="button" [disabled]="isSaving || isLoading || !canSave" (click)="saveGame.emit()">Save</button>
-    <button type="button" [disabled]="isSaving || isLoading || !saveSlot" (click)="loadGame.emit()">Load</button>
+    <button type="button" [disabled]="isSaving || isLoading || !canSave" (click)="onSave()">Save</button>
+    <button type="button" [disabled]="isSaving || isLoading || !saveSlot || saveSlot === newSaveSlot" (click)="onLoad()">Load</button>
     <button type="button" [disabled]="!canInteract" (click)="endTurn()">End Turn</button>
   </div>
 </footer>
+
+@if (dialog === 'save') {
+  <div class="dialog-backdrop" (click)="closeDialog()">
+    <form class="dialog" role="dialog" aria-modal="true" (click)="$event.stopPropagation()"
+          (ngSubmit)="confirmNewSave()">
+      <label>
+        Name of the new save
+        <input name="title" type="text" maxlength="255" autofocus [(ngModel)]="newSaveTitle">
+      </label>
+      <div class="dialog-buttons">
+        <button type="submit" [disabled]="!newSaveTitle.trim()">Ok</button>
+        <button type="button" (click)="closeDialog()">Cancel</button>
+      </div>
+    </form>
+  </div>
+}
+
+@if (dialog === 'load') {
+  <div class="dialog-backdrop" (click)="closeDialog()">
+    <div class="dialog" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+      <p>Are you sure you want to load Save {{selectedSlotLabel}}?</p>
+      <div class="dialog-buttons">
+        <button type="button" (click)="confirmLoad()">Load</button>
+        <button type="button" (click)="closeDialog()">Cancel</button>
+      </div>
+    </div>
+  </div>
+}

@@ -6,8 +6,9 @@ import { Player } from '../../entities/Player';
 import { Counter } from '../../entities/Counter';
 import { CounterType } from '../../entities/CounterType';
 import { Phase } from '../../entities/Phase';
-import { GameStateApiService, LoadedGameState } from '../../services/GameStateApiService';
-import { GameSession } from '../../entities/GameSession';
+import { shuffleDeck } from '../../services/DeckShuffler';
+import { GameStateApiService, GameStateDto, LoadedGameState } from '../../services/GameStateApiService';
+import { GameSession, NEW_SAVE_SLOT } from '../../entities/GameSession';
 import type {
   CardAreaKey,
   CardDragStartedEvent,
@@ -87,7 +88,7 @@ export class GamePageComponent implements OnInit {
   }
 
   loadGame(): void {
-    if (!this.saveSlot || this.isLoadingGame || this.isSavingGame) {
+    if (!this.saveSlot || this.saveSlot === NEW_SAVE_SLOT || this.isLoadingGame || this.isSavingGame) {
       return;
     }
     this.gameStateError = '';
@@ -107,8 +108,61 @@ export class GamePageComponent implements OnInit {
   }
 
   get canSaveGame(): boolean {
+    if (this.saveSlot === NEW_SAVE_SLOT) {
+      return this.players.length === 4;
+    }
     const slot = this.saveSlots.find(item => item.slotKey === this.saveSlot);
     return this.players.length === 4 && this.loadedSlot === this.saveSlot && !!slot && !slot.defaultTemplate;
+  }
+
+  saveNewGame(title: string): void {
+    if (!this.canSaveGame || this.saveSlot !== NEW_SAVE_SLOT || this.isSavingGame || this.isLoadingGame) {
+      return;
+    }
+    this.isSavingGame = true;
+    this.gameStateError = '';
+    this.gameStateStatus = '';
+    const state: LoadedGameState = {
+      slotKey: this.loadedSlot,
+      turnNumber: this.turnNumber,
+      currentPhase: this.currentPhase,
+      currentPlayer: this.currentPlayer,
+      version: this.gameStateVersion,
+      players: this.players
+    };
+    this.gameStateApi.createSave(title, state).subscribe({
+      next: saved => {
+        const created: GameSession = {
+          id: 0,
+          slotKey: saved.slotKey,
+          sessionTitle: title,
+          defaultTemplate: false
+        };
+        this.sharedService.getSaveSlots().subscribe({
+          next: slots => {
+            const template = slots.find(slot => slot.defaultTemplate);
+            this.saveSlots = template ? [template, ...slots.filter(slot => !slot.defaultTemplate)] : slots;
+            this.finishNewSave(saved, title);
+          },
+          error: () => {
+            this.saveSlots = [...this.saveSlots, created];
+            this.finishNewSave(saved, title);
+          }
+        });
+      },
+      error: error => {
+        this.gameStateError = this.getRequestError(error, 'Could not create the save.');
+        this.isSavingGame = false;
+      }
+    });
+  }
+
+  private finishNewSave(saved: GameStateDto, title: string): void {
+    this.applyGameState(this.gameStateApi.hydrate(saved));
+    this.loadedSlot = saved.slotKey;
+    this.saveSlot = saved.slotKey;
+    this.gameStateStatus = `Saved as "${title}".`;
+    this.isSavingGame = false;
   }
 
   saveGame(): void {
@@ -280,6 +334,11 @@ export class GamePageComponent implements OnInit {
     this.interactionMenuPlayerId = this.interactionMenuPlayerId === player.playerId
       ? null
       : player.playerId;
+  }
+
+  shuffleDeck(player: Player): void {
+    this.interactionMenuPlayerId = null;
+    player.deck = shuffleDeck(player.deck);
   }
 
   openInteraction(player: Player, interaction: PlayerInteraction): void {
@@ -518,6 +577,21 @@ export class GamePageComponent implements OnInit {
     this.turnNumber++;
     this.currentPlayer = (this.currentPlayer % this.players.length) + 1;
     this.currentPhase = Phase.UPKEEP;
+    this.saveLatest();
+  }
+
+  private saveLatest(): void {
+    this.gameStateApi.saveLatest({
+      slotKey: this.loadedSlot,
+      turnNumber: this.turnNumber,
+      currentPhase: this.currentPhase,
+      currentPlayer: this.currentPlayer,
+      version: this.gameStateVersion,
+      players: this.players
+    }).subscribe({
+      next: () => this.gameStateStatus = 'Latest game state saved.',
+      error: error => this.gameStateError = this.getRequestError(error, 'Could not save the latest game state.')
+    });
   }
 
   setPhase(phase: Phase) {

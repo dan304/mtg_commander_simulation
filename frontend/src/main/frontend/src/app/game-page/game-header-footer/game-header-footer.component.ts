@@ -1,5 +1,5 @@
 import { Component, EventEmitter, Input, Output } from '@angular/core';
-import { GameSession } from '../../../entities/GameSession';
+import { GameSession, NEW_SAVE_SLOT } from '../../../entities/GameSession';
 import { Phase } from '../../../entities/Phase';
 
 @Component({
@@ -21,7 +21,11 @@ export class GameHeaderFooterComponent {
   @Output() nextTurn: EventEmitter<void> = new EventEmitter<void>();
   @Output() saveSlotChange = new EventEmitter<string>();
   @Output() saveGame = new EventEmitter<void>();
+  @Output() saveNewGame = new EventEmitter<string>();
   @Output() loadGame = new EventEmitter<void>();
+  readonly newSaveSlot = NEW_SAVE_SLOT;
+  dialog: 'save' | 'load' | null = null;
+  newSaveTitle = '';
   public phases = [
     Phase.UPKEEP,
     Phase.DRAW,
@@ -34,6 +38,42 @@ export class GameHeaderFooterComponent {
   slotLabel(slot: GameSession): string {
     return slot.defaultTemplate ? 'Default'
       : (slot.sessionTitle?.trim() ? slot.sessionTitle : `Save-${slot.id}`);
+  }
+
+  get selectedSlotLabel(): string {
+    const slot = this.saveSlots.find(item => item.slotKey === this.saveSlot);
+    return slot ? this.slotLabel(slot) : '';
+  }
+
+  onSave() {
+    if (this.saveSlot === NEW_SAVE_SLOT) {
+      this.newSaveTitle = '';
+      this.dialog = 'save';
+    } else {
+      this.saveGame.emit();
+    }
+  }
+
+  onLoad() {
+    this.dialog = 'load';
+  }
+
+  confirmNewSave() {
+    const title = this.newSaveTitle.trim();
+    if (!title) {
+      return;
+    }
+    this.dialog = null;
+    this.saveNewGame.emit(title);
+  }
+
+  confirmLoad() {
+    this.dialog = null;
+    this.loadGame.emit();
+  }
+
+  closeDialog() {
+    this.dialog = null;
   }
 
   setPhase(phase: Phase) {

@@ -1,6 +1,8 @@
 package com.mtg.commander.model;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.Fetch;
+import org.hibernate.annotations.FetchMode;
 import java.util.*;
 
 @Entity
@@ -41,6 +43,8 @@ public class Card {
     )
     private Set<CardType> type;
     
+    // Loaded with a separate select: joining it together with the eager type set repeats each colour per type.
+    @Fetch(FetchMode.SELECT)
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "card_colours", joinColumns = @JoinColumn(name = "card_id"))
     @Enumerated(EnumType.STRING)

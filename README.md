@@ -17,6 +17,67 @@ A Java Spring Boot application with Angular frontend for simulating Magic: The G
 - Load the protected Default starting template and save games in existing slots or named snapshots
 - Load decks from .txt files
 - Import JSONL card data in batches, skipping cards already stored by Scryfall ID
+- Assign prepared decks to the four players, view, edit and delete decks (see [Deck Assignment](#deck-assignment-version-068))
+- Save games into new save slots, overwrite them, and autosave a "Latest" state on End Turn
+- Shuffle a player's deck from the interaction menu
+
+## Deck Assignment (version 0.6.8)
+
+The deck assignment page lets you give each of the four players one of the prepared decks stored in
+the database, however many there are.
+
+**Assignments**
+- Each seat has a dropdown with all prepared decks plus "— not assigned —". A seat may be empty
+  (`null` deck); the application, template preparation and saving all work with one or more empty
+  seats. An empty seat has no cards in the game.
+- Saving the assignments rebuilds the default template from the selected decks. Seat numbers must be
+  distinct and every chosen deck must exist (otherwise HTTP 400/409).
+- Each seat has a **View details** button that opens the deck dialog in *read-only* mode.
+
+**Edit prepared deck**
+- A separate section below the assignments has a dropdown (`#id · name`) listing every prepared deck
+  and an **Edit Deck** button that opens the dialog in edit mode.
+
+**Deck dialog**
+- Name and description (text area) are editable and saved with *Save deck details*.
+- The card table has no type column; the commander is highlighted with an underlined bold name and a
+  border (gold in dark mode, blue in light mode). The dialog follows the dark/light theme.
+- Each non-commander card has a red trash icon (Font Awesome). Removals are applied only when the
+  deck is saved. The commander cannot be removed.
+- Basic lands (cards with both the `Basic` and `Land` types) have a pencil icon to change their
+  amount (minimum 1). All other cards keep their amount.
+- **Delete Deck** is enabled only after ticking the "Confirm" checkbox.
+- Before deleting, the dialog warns when the deck is still used: it lists the players it is assigned
+  to in the template and the saves that reference it.
+- In read-only mode, editing, saving and deleting are hidden.
+
+**Deleting an assigned deck**
+- Deletion is allowed. The reference in `player_game_states.prepared_deck_id` is set to `NULL` for all
+  players that used the deck; their already created card instances stay until a deck is assigned
+  again, which rebuilds the template.
+
+**Deck import (`/api/import/deck`)**
+- Supports the MTG Arena style "proper" list: main list, optional `SIDEBOARD:` block (imported), then a
+  blank line and the commander. The older `Commander`/`Deck`/`Name` format still works.
+- Decks without a name are called `Deck-1`, `Deck-2`, … (highest existing number plus 1).
+- Import fails with "Card not found in catalog" when a card is missing in the database.
+
+**Game page**
+- The save dropdown has a "New Save" option that asks for a title and creates a new save slot.
+- Loading a save asks for confirmation ("Are you sure you want to load Save …?").
+- Ending a turn stores the state in the session titled "Latest".
+- *Shuffle Deck* in the interaction menu shuffles the player's library with the same algorithm as the
+  fresh-game initialisation, without drawing seven cards.
+
+**Deck endpoints**
+- GET `/api/prepared-decks` - List decks (id, name, description)
+- GET `/api/prepared-decks/{id}` - Deck details with cards
+- GET `/api/prepared-decks/{id}/usage` - Players assigned in the template and saves referencing the deck
+- PUT `/api/prepared-decks/{id}` - Update name, description and optionally the remaining cards/amounts
+- DELETE `/api/prepared-decks/{id}` - Delete a deck and detach it from players
+- GET/PUT `/api/game/deck-assignments` - Read or save the four seat assignments (`preparedDeckId` may be `null`)
+
+After pulling these changes run `npm install` in `frontend/src/main/frontend` (Font Awesome).
 
 ## Running the Application
 

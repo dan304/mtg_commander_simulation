@@ -3,10 +3,13 @@ package com.mtg.commander.service;
 import com.mtg.commander.model.GameCardInstance;
 import com.mtg.commander.model.GameSession;
 import com.mtg.commander.model.Card;
+import com.mtg.commander.model.Colour;
 import com.mtg.commander.model.DeckCard;
 import com.mtg.commander.model.Player;
 import com.mtg.commander.model.PlayerGameState;
 import com.mtg.commander.model.PreparedDeck;
+import com.mtg.commander.dto.DeckAssignmentRequest;
+import com.mtg.commander.dto.PlayerDeckAssignmentDto;
 import com.mtg.commander.repository.GameCardInstanceRepository;
 import com.mtg.commander.repository.GameSessionRepository;
 import com.mtg.commander.repository.PreparedDeckRepository;
@@ -20,13 +23,16 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 @Service
 public class PlayerService {
     public static final String DEFAULT_SLOT = "default";
     public static final String LAST_SAVED_SLOT = "last_saved";
+    public static final String LATEST_TITLE = "Latest";
     private static final List<String> DEFAULT_DECK_NAMES = List.of(
             "Serah & Venat, Hydelins Company",
             "Y'shtola, Night's Blessed Less Scions Updated",
@@ -66,23 +72,27 @@ public class PlayerService {
                     if (!DEFAULT_SLOT.equals(slotKey) && !LAST_SAVED_SLOT.equals(slotKey)) {
                         throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Save slot not found: " + slotKey);
                     }
-                    return gameSessionRepository.save(createDemoGame(slotKey, false));
+                    GameSession created = createDemoGame(slotKey, false);
+                    if (LAST_SAVED_SLOT.equals(slotKey)) {
+                        created.setSessionTitle(LATEST_TITLE);
+                    }
+                    return gameSessionRepository.save(created);
                 });
+    }
+
+    @Transactional
+    public GameSession createSaveSlot(String title) {
+        String slot = "save-" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
+        GameSession created = createDemoGame(slot, false);
+        created.setSessionTitle(title);
+        return gameSessionRepository.save(created);
     }
 
     @Transactional
     public void prepareDefaultTemplate(GameSession session) {
         entityManager.lock(session, LockModeType.PESSIMISTIC_WRITE);
-        List<PreparedDeck> decks = new ArrayList<>();
-        for (String name : DEFAULT_DECK_NAMES) {
-            List<PreparedDeck> matches = preparedDeckRepository.findByName(name);
-            if (matches.size() != 1) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT,
-                        "Default deck must exist exactly once: " + name);
-            }
-            decks.add(matches.get(0));
-        }
         List<PlayerGameState> players = session.getPlayers();
+        List<PreparedDeck> decks = resolveTemplateDecks(players);
         if (players.size() != 4) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The default template must have four players.");
         }
@@ -92,7 +102,9 @@ public class PlayerService {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "The default template has invalid seats.");
             }
             PreparedDeck current = players.get(i).getPreparedDeck();
-            if (current == null || !current.getId().equals(decks.get(i).getId())) {
+            Long currentId = current == null ? null : current.getId();
+            Long targetId = decks.get(i) == null ? null : decks.get(i).getId();
+            if (!Objects.equals(currentId, targetId)) {
                 alreadyPrepared = false;
             }
         }
@@ -102,6 +114,10 @@ public class PlayerService {
 
         List<List<DeckCard>> cardsByDeck = new ArrayList<>();
         for (int i = 0; i < decks.size(); i++) {
+            if (decks.get(i) == null) {
+                cardsByDeck.add(List.of());
+                continue;
+            }
             List<DeckCard> cards = decks.get(i).getCardInDeck().stream()
                     .sorted(Comparator.comparing(DeckCard::getId)).toList();
             int commanders = 0;
@@ -111,7 +127,7 @@ public class PlayerService {
                     throw new ResponseStatusException(HttpStatus.CONFLICT,
                             "Invalid card quantity in default deck: " + decks.get(i).getName());
                 }
-                boolean commander = isDefaultCommander(i, card);
+                boolean commander = isTemplateCommander(card);
                 if (commander) {
                     commanders++;
                 }
@@ -151,7 +167,7 @@ public class PlayerService {
             PlayerGameState player = players.get(i);
             player.setPreparedDeck(decks.get(i));
             for (DeckCard card : cardsByDeck.get(i)) {
-                boolean commander = isDefaultCommander(i, card);
+                boolean commander = isTemplateCommander(card);
                 for (int copy = 0; copy < card.getAmount(); copy++) {
                     GameCardInstance instance = catalogInstance(player, card.getCard());
                     boolean isCommander = commander && copy == 0;
@@ -172,15 +188,95 @@ public class PlayerService {
         entityManager.flush();
     }
 
-    private static boolean isDefaultCommander(int seatIndex, DeckCard card) {
-        if (seatIndex == 2) {
-            if (card.isCommander() && !SQUIRREL_COMMANDER.equals(card.getCard().getName())) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT,
-                        "The squirrel deck contains an unexpected commander.");
-            }
-            return SQUIRREL_COMMANDER.equals(card.getCard().getName());
+    private static PlayerDeckAssignmentDto toAssignment(PlayerGameState player) {
+        PreparedDeck deck = player.getPreparedDeck();
+        return new PlayerDeckAssignmentDto(player.getPlayerId(), player.getDisplayName(),
+                deck == null ? null : deck.getId());
+    }
+
+    @Transactional
+    public List<PlayerDeckAssignmentDto> getDefaultDeckAssignments() {
+        ensureSaveSlots();
+        GameSession template = gameSessionRepository.findByDefaultTemplateTrue().orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.CONFLICT, "The default starting template is missing."));
+        prepareDefaultTemplate(template);
+        return template.getPlayers().stream()
+                .sorted(Comparator.comparingInt(PlayerGameState::getPlayerId))
+                .map(PlayerService::toAssignment)
+                .toList();
+    }
+
+    @Transactional
+    public List<PlayerDeckAssignmentDto> saveDefaultDeckAssignments(DeckAssignmentRequest request) {
+        if (request == null || request.assignments() == null || request.assignments().size() != 4) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Exactly four player deck assignments are required.");
         }
-        return card.isCommander();
+        Map<Integer, PreparedDeck> requestedDecks = new HashMap<>();
+        for (DeckAssignmentRequest.Assignment assignment : request.assignments()) {
+            if (assignment == null || assignment.playerId() < 1 || assignment.playerId() > 4
+                    || requestedDecks.containsKey(assignment.playerId())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Each of the four player seats must appear exactly once.");
+            }
+            PreparedDeck deck = assignment.preparedDeckId() == null ? null
+                    : preparedDeckRepository.findById(assignment.preparedDeckId()).orElseThrow(() ->
+                    new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                            "Prepared deck not found: " + assignment.preparedDeckId()));
+            requestedDecks.put(assignment.playerId(), deck);
+        }
+        if (requestedDecks.size() != 4) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Each of the four player seats must appear exactly once.");
+        }
+
+        ensureSaveSlots();
+        GameSession template = gameSessionRepository.findByDefaultTemplateTrue().orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.CONFLICT, "The default starting template is missing."));
+        prepareDefaultTemplate(template);
+        for (PlayerGameState player : template.getPlayers()) {
+            if (!requestedDecks.containsKey(player.getPlayerId())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "The default template does not contain all four player seats.");
+            }
+            player.setPreparedDeck(requestedDecks.get(player.getPlayerId()));
+        }
+        prepareDefaultTemplate(template);
+        return template.getPlayers().stream()
+                .sorted(Comparator.comparingInt(PlayerGameState::getPlayerId))
+                .map(PlayerService::toAssignment)
+                .toList();
+    }
+
+    private List<PreparedDeck> resolveTemplateDecks(List<PlayerGameState> players) {
+        List<PreparedDeck> decks = new ArrayList<>();
+        // Only a brand-new, empty template falls back to the named default decks;
+        // otherwise a null deck means the seat is intentionally (or temporarily) unassigned.
+        boolean bootstrap = players.stream().allMatch(player -> player.getPreparedDeck() == null)
+                && GameStateService.collectInstances(players).isEmpty();
+        for (int i = 0; i < DEFAULT_DECK_NAMES.size(); i++) {
+            PreparedDeck assigned = i < players.size() ? players.get(i).getPreparedDeck() : null;
+            if (assigned != null) {
+                decks.add(assigned);
+            } else {
+                decks.add(bootstrap ? findDefaultDeck(i) : null);
+            }
+        }
+        return decks;
+    }
+
+    private PreparedDeck findDefaultDeck(int seatIndex) {
+        String name = DEFAULT_DECK_NAMES.get(seatIndex);
+        List<PreparedDeck> matches = preparedDeckRepository.findByName(name);
+        if (matches.size() != 1) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Default deck must exist exactly once: " + name);
+        }
+        return matches.get(0);
+    }
+
+    private static boolean isTemplateCommander(DeckCard card) {
+        return card.isCommander() || SQUIRREL_COMMANDER.equals(card.getCard().getName());
     }
 
     private static GameCardInstance catalogInstance(PlayerGameState owner, Card card) {
@@ -188,7 +284,7 @@ public class PlayerService {
                 card.getTypeLine(), card.getPower(), card.getToughness());
         instance.setCatalogCard(card);
         if (card.getColour() != null) {
-            card.getColour().forEach(colour -> instance.getColours().add(colour.name()));
+            instance.setColours(card.getColour().stream().map(Colour::name).toList());
         }
         return instance;
     }

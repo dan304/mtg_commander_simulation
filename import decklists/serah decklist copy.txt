@@ -1,0 +1,85 @@
+1 Adeline, Resplendent Cathar
+1 Aerith Gainsborough
+1 Aerith, Last Ancient
+1 Alisaie Leveilleur
+1 Ambrosia Whiteheart
+1 Arcane Signet
+1 Ash Barrens
+1 Auron, Venerated Guardian
+1 Bitterthorn, Nissa's Animus
+1 Brushland
+1 Canopy Vista
+1 Clash of the Eikons
+1 Clever Concealment
+1 Clive's Hideaway
+1 Cloud's Limit Break
+1 Collective Effort
+1 Command Tower
+1 Conformer Shuriken
+1 Cultivate
+1 Day of Destiny
+1 Diamond Weapon
+1 Dion, Bahamut's Dominant
+1 Elena, Turk Recruit
+1 Evolving Wilds
+1 Exotic Orchard
+1 Flowering of the White Tree
+9 Forest
+1 Gandalf the White
+1 Gatta and Luzzu
+1 General Leo Cristophe
+1 Hamza, Guardian of Arashin
+1 Heroes' Podium
+1 Inspiring Call
+1 Ishgard, the Holy See
+1 Kamahl's Druidic Vow
+1 Katilda, Dawnhart Prime
+1 Kellan, Daring Traveler
+1 Konda's Banner
+1 Kutzil, Malamet Exemplar
+1 Lae'zel, Vlaakith's Champion
+1 Lightning Greaves
+1 Loran of the Third Path
+1 Luminous Broodmoth
+1 Maester Seymour
+1 Mangara, the Diplomat
+1 Nature's Lore
+1 Ozolith, the Shattered Spire
+1 Path of Ancestry
+1 Path to Exile
+14 Plains
+1 Rampant Growth
+1 Reki, the History of Kamigawa
+1 Relic of Legends
+1 Rhys, the Evermore
+1 Rinoa Heartilly
+1 Samwise Gamgee
+1 Sazh Katzroy
+1 Shelinda, Yevon Acolyte
+1 Sol Ring
+1 Sunpetal Grove
+1 Swords to Plowshares
+1 Tataru Taru
+1 Temple of Plenty
+1 Teshar, Ancestor's Apostle
+1 Thancred Waters
+1 The Arkenstone
+1 Three Visits
+1 Torgal, A Fine Hound
+1 Urza's Ruinous Blast
+1 Valkyrie's Call
+1 Vanquish the Horde
+1 Venat, Heart of Hydaelyn
+1 Wakka, Devoted Guardian
+1 War of the Last Alliance
+1 Windurst, Federation Center
+1 Yoshimaru, Beloved Companion
+1 Yoshimaru, Ever Faithful
+1 Zack Fair
+
+SIDEBOARD:
+1 Farewell
+1 Lord Jyscal Guado
+1 Yuna's Decision
+
+1 Serah Farron

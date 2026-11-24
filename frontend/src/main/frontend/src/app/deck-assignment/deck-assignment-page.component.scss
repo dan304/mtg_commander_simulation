@@ -1,0 +1,97 @@
+.deck-assignment-page {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 2rem;
+}
+
+.assignment-list {
+  display: grid;
+  gap: 1rem;
+  margin: 1.5rem 0;
+}
+
+.assignment-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(220px, 2fr) auto;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem;
+  border: 1px solid #d5dbe0;
+  border-radius: 6px;
+}
+
+.assignment-row select,
+.assignment-row button,
+.save-button {
+  min-height: 2.5rem;
+}
+
+.assignment-row select {
+  min-width: 0;
+  padding: 0.4rem;
+}
+
+.save-button,
+.secondary-button {
+  border: 0;
+  border-radius: 4px;
+  padding: 0.55rem 1rem;
+  color: #fff;
+  background: #2563a6;
+  cursor: pointer;
+}
+
+.secondary-button {
+  background: #526579;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.message {
+  padding: 0.75rem 1rem;
+  border-radius: 4px;
+}
+
+.error {
+  color: #8b1e1e;
+  background: #fde8e8;
+}
+
+.status {
+  color: #165b35;
+  background: #e5f5eb;
+}
+
+.deck-editing {
+  margin-top: 2.5rem;
+  padding: 1rem 1.25rem;
+  border: 1px dashed var(--theme-border);
+  border-top: 3px solid var(--theme-link);
+  border-radius: 6px;
+  background: var(--theme-surface-muted);
+}
+
+.deck-editing h3 {
+  margin-top: 0;
+}
+
+.deck-editing-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.deck-editing-controls select {
+  flex: 1 1 260px;
+  min-height: 2.5rem;
+  padding: 0.4rem;
+}
+
+@media (max-width: 650px) {
+  .assignment-row {
+    grid-template-columns: 1fr;
+  }
+}

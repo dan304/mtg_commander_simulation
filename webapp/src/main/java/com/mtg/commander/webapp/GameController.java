@@ -2,6 +2,7 @@ package com.mtg.commander.webapp;
 
 import com.mtg.commander.dto.GameStateDto;
 import com.mtg.commander.dto.GameSessionDto;
+import com.mtg.commander.dto.NewSaveRequest;
 import com.mtg.commander.dto.PlayerGameStateDto;
 import com.mtg.commander.service.GameStateService;
 import com.mtg.commander.service.GameSnapshotService;
@@ -40,6 +41,16 @@ public class GameController {
     @GetMapping("/{slot}")
     public GameStateDto loadGame(@PathVariable String slot) {
         return gameStateService.load(slot);
+    }
+
+    @PostMapping("/saves")
+    public GameStateDto createSave(@RequestBody NewSaveRequest request) {
+        return gameStateService.createSave(request.title(), request.state());
+    }
+
+    @PutMapping("/latest")
+    public GameStateDto saveLatest(@RequestBody GameStateDto state) {
+        return gameStateService.saveLatest(state);
     }
 
     @PutMapping("/{slot}")

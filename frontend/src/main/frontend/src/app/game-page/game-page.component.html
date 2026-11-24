@@ -11,6 +11,7 @@
     [canInteract]="players.length === 4"
     (saveSlotChange)="saveSlot = $event"
     (saveGame)="saveGame()"
+    (saveNewGame)="saveNewGame($event)"
     (loadGame)="loadGame()"
     (phaseChange)="setPhase($event)"
     (nextTurn)="nextTurn()">
@@ -172,6 +173,7 @@
               <button type="button" (click)="openInteraction(player, 'hand')">Edit hand</button>
               <button type="button" (click)="openInteraction(player, 'scry')">Scry</button>
               <button type="button" (click)="openInteraction(player, 'surveil')">Surveil</button>
+              <button type="button" (click)="shuffleDeck(player)">Shuffle Deck</button>
             </div>
           }
         </div>

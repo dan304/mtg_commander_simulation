@@ -177,6 +177,14 @@ public class GameCardInstance {
         return colours;
     }
 
+    // The table's primary key allows each colour only once per card instance.
+    public void setColours(java.util.Collection<String> newColours) {
+        colours.clear();
+        if (newColours != null) {
+            newColours.stream().filter(java.util.Objects::nonNull).distinct().forEach(colours::add);
+        }
+    }
+
     public boolean isTapped() {
         return tapped;
     }

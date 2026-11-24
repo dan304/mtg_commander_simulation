@@ -95,7 +95,19 @@ export class GameStateApiService {
   }
 
   save(slot: string, state: LoadedGameState): Observable<GameStateDto> {
-    const body: GameStateDto = {
+    return this.http.put<GameStateDto>(`${this.apiUrl}/${encodeURIComponent(slot)}`, this.toStateDto(slot, state));
+  }
+
+  saveLatest(state: LoadedGameState): Observable<GameStateDto> {
+    return this.http.put<GameStateDto>(`${this.apiUrl}/latest`, this.toStateDto('latest', state));
+  }
+
+  createSave(title: string, state: LoadedGameState): Observable<GameStateDto> {
+    return this.http.post<GameStateDto>(`${this.apiUrl}/saves`, { title, state: this.toStateDto('new', state) });
+  }
+
+  private toStateDto(slot: string, state: LoadedGameState): GameStateDto {
+    return {
       slotKey: slot,
       turnNumber: state.turnNumber,
       currentPhase: state.currentPhase,
@@ -118,7 +130,6 @@ export class GameStateApiService {
         commandZone: player.commandZone.map(card => this.toCardDto(card))
       }))
     };
-    return this.http.put<GameStateDto>(`${this.apiUrl}/${encodeURIComponent(slot)}`, body);
   }
 
   hydrate(dto: GameStateDto): LoadedGameState {

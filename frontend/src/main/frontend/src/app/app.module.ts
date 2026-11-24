@@ -13,12 +13,15 @@ import { GamePageModule } from './game-page/game-page.module';
 import { DatabaseOverviewModule } from './database-overview/database-overview.module';
 import { CardAreaPreviewModule } from './card-area-preview/card-area-preview.module';
 import { HeaderFooterModule } from './shared/header-footer/header-footer.module';
+import { DeckAssignmentModule } from './deck-assignment/deck-assignment.module';
 import { RouterModule, Routes } from '@angular/router';
+import { DeckAssignmentPageComponent } from './deck-assignment/deck-assignment-page.component';
 
 const routes: Routes = [
   { path: '', component: HomeComponent },
   { path: 'cmdgame', component: GamePageComponent },
   { path: 'database-overview', component: DatabaseOverviewComponent },
+  { path: 'deckassignment', component: DeckAssignmentPageComponent },
   { path: 'cardAreaPreview', component: CardAreaPreviewComponent },
   { path: '**', redirectTo: '' }
 ];
@@ -33,6 +36,7 @@ const routes: Routes = [
     GamePageModule,
     DatabaseOverviewModule,
     CardAreaPreviewModule,
+    DeckAssignmentModule,
     HeaderFooterModule,
     RouterModule.forRoot(routes)
   ],

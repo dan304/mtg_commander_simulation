@@ -8,6 +8,7 @@ import com.mtg.commander.dto.GameStateDto.CounterDto;
 import com.mtg.commander.dto.GameStateDto.PlayerStateDto;
 import com.mtg.commander.model.Card;
 import com.mtg.commander.model.CardType;
+import com.mtg.commander.model.Colour;
 import com.mtg.commander.model.GameCardCounter;
 import com.mtg.commander.model.GameCardInstance;
 import com.mtg.commander.model.GameSession;
@@ -239,6 +240,84 @@ public class GameStateService {
         return toDto(session);
     }
 
+    /**
+     * Overwrites the "Latest" session with the given state, regardless of which slot the state was loaded from.
+     * Cards that do not belong to the Latest session yet are stored as new instances; instances of the
+     * Latest session that are still present are updated in place and the rest are removed.
+     */
+    @Transactional
+    public GameStateDto saveLatest(GameStateDto state) {
+        GameSession latest = playerService.ensureSlot(PlayerService.LAST_SAVED_SLOT);
+        latest.setSessionTitle(PlayerService.LATEST_TITLE);
+        return overwriteSlot(latest, state);
+    }
+
+    /** Stores the given state as a new save slot with the given title. */
+    @Transactional
+    public GameStateDto createSave(String title, GameStateDto state) {
+        if (title == null || title.isBlank() || title.trim().length() > 255) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "The save name must contain 1 to 255 characters.");
+        }
+        return overwriteSlot(playerService.createSaveSlot(title.trim()), state);
+    }
+
+    private GameStateDto overwriteSlot(GameSession target, GameStateDto state) {
+        if (state == null || state.players() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Game state is required.");
+        }
+        gameSessionRepository.saveAndFlush(target);
+
+        Set<Long> targetIds = collectInstances(target.getPlayers()).keySet();
+        Map<Long, CardInstanceDto> converted = new HashMap<>();
+        List<PlayerStateDto> players = new ArrayList<>();
+        for (PlayerStateDto player : state.players()) {
+            players.add(new PlayerStateDto(player.playerId(), player.name(), player.lifePoints(),
+                    player.poisonCounters(), player.humanPlayer(), player.commanderDamageByPlayerId(),
+                    adopt(player.commander(), targetIds, converted),
+                    adopt(player.deck(), targetIds, converted),
+                    adopt(player.hand(), targetIds, converted),
+                    adopt(player.graveyard(), targetIds, converted),
+                    adopt(player.battlefield(), targetIds, converted),
+                    adopt(player.exiled(), targetIds, converted),
+                    adopt(player.lands(), targetIds, converted),
+                    adopt(player.commandZone(), targetIds, converted)));
+        }
+        return save(target.getSlotKey(), new GameStateDto(target.getSlotKey(),
+                state.turnNumber(), state.currentPhase(), state.currentPlayerId(), target.getVersion(), players));
+    }
+
+    private static List<CardInstanceDto> adopt(List<CardInstanceDto> cards, Set<Long> latestIds,
+            Map<Long, CardInstanceDto> converted) {
+        return cards == null ? null : cards.stream().map(card -> adopt(card, latestIds, converted)).toList();
+    }
+
+    // Drops instance ids of other sessions; the same source card maps to one shared converted DTO.
+    private static CardInstanceDto adopt(CardInstanceDto dto, Set<Long> latestIds,
+            Map<Long, CardInstanceDto> converted) {
+        if (dto == null) {
+            return null;
+        }
+        Long id = dto.gameInstanceId();
+        if (id != null && latestIds.contains(id)) {
+            return dto;
+        }
+        if (id != null && converted.containsKey(id)) {
+            return converted.get(id);
+        }
+        CardInstanceDto result = new CardInstanceDto(null, dto.id(), dto.sfyllId(), dto.scryfallId(), dto.name(),
+                dto.text(), dto.manaAsString(), dto.manaCost(), dto.typeLine(), dto.type(), dto.colour(),
+                dto.power(), dto.toughness(), dto.tapped(), dto.isToken(), dto.isCommander(),
+                dto.commanderManaTax(), dto.planeswalkerLoyalty(), dto.powerIncreaseFromText(),
+                dto.toughnessIncreaseFromText(), dto.inExile(), dto.inGraveyard(), dto.canBePlayedFromExile(),
+                dto.canBePlayedFromGraveyard(), dto.inExilePlayable(), dto.counters(),
+                adopt(dto.attached(), latestIds, converted));
+        if (id != null) {
+            converted.put(id, result);
+        }
+        return result;
+    }
+
     private void addZone(
             List<GameCardInstance> zone,
             PlayerGameState player,
@@ -274,6 +353,14 @@ public class GameStateService {
                         "A game card cannot occupy more than one zone.");
             }
         } else {
+            GameCardInstance known = dtoInstances.get(cardDto);
+            if (known != null) {
+                if (rejectDuplicate) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                            "A game card cannot occupy more than one zone.");
+                }
+                return known;
+            }
             instance = new GameCardInstance();
             instance.setOwner(owner);
         }
@@ -310,11 +397,12 @@ public class GameStateService {
                 catalogCard == null ? null : catalogCard.getTypeLine())));
         instance.setPower(nonBlank(dto.power(), catalogCard == null ? null : catalogCard.getPower()));
         instance.setToughness(nonBlank(dto.toughness(), catalogCard == null ? null : catalogCard.getToughness()));
-        instance.getColours().clear();
         if (dto.colour() != null && !dto.colour().isEmpty()) {
-            instance.getColours().addAll(dto.colour());
+            instance.setColours(dto.colour());
         } else if (catalogCard != null && catalogCard.getColour() != null) {
-            catalogCard.getColour().forEach(colour -> instance.getColours().add(colour.name()));
+            instance.setColours(catalogCard.getColour().stream().map(Colour::name).toList());
+        } else {
+            instance.setColours(null);
         }
         instance.setTapped(dto.tapped());
         instance.setToken(dto.isToken());
