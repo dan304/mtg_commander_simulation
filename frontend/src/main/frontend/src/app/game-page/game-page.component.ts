@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, HostListener, OnInit } from '@angular/core';
 import { SharedService } from '../shared.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Card } from '../../entities/Card';
@@ -59,7 +59,32 @@ export class GamePageComponent implements OnInit {
   selectedDeckCard: Card | null = null;
   interactionPreviewCards: Card[] = [];
   interactionCardDestinations: TopCardDestination[] = [];
+  expandedPlayerId: number | null = null;
+
   constructor(private readonly gameStateApi: GameStateApiService, private sharedService: SharedService) {}
+
+  toggleExpanded(player: Player): void {
+    this.expandedPlayerId = this.expandedPlayerId === player.playerId ? null : player.playerId;
+  }
+
+  @HostListener('document:keydown', ['$event'])
+  onKeydown(event: KeyboardEvent): void {
+    if (this.expandedPlayerId === null || this.players.length === 0) {
+      return;
+    }
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') {
+      return;
+    }
+    const target = event.target as HTMLElement | null;
+    if (target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) {
+      return;
+    }
+    const index = this.players.findIndex(player => player.playerId === this.expandedPlayerId);
+    const step = event.key === 'ArrowRight' ? 1 : -1;
+    const next = (Math.max(index, 0) + step + this.players.length) % this.players.length;
+    this.expandedPlayerId = this.players[next].playerId;
+    event.preventDefault();
+  }
 
   ngOnInit(): void {
     this.init();

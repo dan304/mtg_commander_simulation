@@ -17,11 +17,14 @@ A Java Spring Boot application with Angular frontend for simulating Magic: The G
 - Load the protected Default starting template and save games in existing slots or named snapshots
 - Load decks from .txt files
 - Import JSONL card data in batches, skipping cards already stored by Scryfall ID
-- Assign prepared decks to the four players, view, edit and delete decks (see [Deck Assignment](#deck-assignment-version-068))
+- Assign prepared decks to the four players, view, edit and delete decks (see [Deck Assignment](#deck-assignment-and-game-features-version-070))
 - Save games into new save slots, overwrite them, and autosave a "Latest" state on End Turn
 - Shuffle a player's deck from the interaction menu
+- Start a fresh game from the Home page with the currently assigned decks
+- Expanded single-player view with arrow-key navigation between players
+- Card area with horizontal scrolling and a highlighted selected card
 
-## Deck Assignment (version 0.6.8)
+## Deck Assignment and Game Features (version 0.7.0)
 
 The deck assignment page lets you give each of the four players one of the prepared decks stored in
 the database, however many there are.
@@ -53,14 +56,27 @@ the database, however many there are.
 
 **Deleting an assigned deck**
 - Deletion is allowed. The reference in `player_game_states.prepared_deck_id` is set to `NULL` for all
-  players that used the deck; their already created card instances stay until a deck is assigned
-  again, which rebuilds the template.
+  players that used the deck. Leftover card instances of such an empty seat are removed the next time
+  the default template is prepared.
+
+**Deck selects**
+- Every deck dropdown (assignments and the edit section) shows the commander name as a tooltip, both
+  on the options and on the closed select. `GET /api/prepared-decks` returns a `commanderName`
+  (multiple commanders joined with " / ").
+- In the deck dialog the commander rows are always listed first.
 
 **Deck import (`/api/import/deck`)**
-- Supports the MTG Arena style "proper" list: main list, optional `SIDEBOARD:` block (imported), then a
+- Supports the MTG Arena style "proper" list: main list, optional `SIDEBOARD:` block (skipped, not part of the deck), then a
   blank line and the commander. The older `Commander`/`Deck`/`Name` format still works.
 - Decks without a name are called `Deck-1`, `Deck-2`, … (highest existing number plus 1).
 - Import fails with "Card not found in catalog" when a card is missing in the database.
+
+**Home page**
+- **Start fresh Game** opens `/cmdgame` with the default template: the decks currently assigned to
+  the four players, shuffled, seven cards drawn each, 40 life points. The default template is never
+  bound to fixed decks; it is rebuilt whenever the assignment changes **or** the content of an
+  assigned deck (cards or amounts) no longer matches the template, so library counts always equal
+  the deck size (e.g. 92 or 100 cards). Seats without a deck are skipped when shuffling.
 
 **Game page**
 - The save dropdown has a "New Save" option that asks for a title and creates a new save slot.
@@ -68,6 +84,16 @@ the database, however many there are.
 - Ending a turn stores the state in the session titled "Latest".
 - *Shuffle Deck* in the interaction menu shuffles the player's library with the same algorithm as the
   fresh-game initialisation, without drawing seven cards.
+- Each player header shows only the name, life points and the deck size ("Deck: n"); the hand, lands
+  and poison counters were removed from the page. The life point counter sits next to the name.
+- **Expanded view:** the magnifier-plus button left of the pencil enlarges one player area to the whole
+  player grid; it turns into a magnifier-minus button that restores the 4-player grid. The card detail
+  viewer keeps its width in both modes. In expanded view the **left/right arrow keys** switch to the
+  previous/next player (4 → 1 and 1 → 4 wrap around); the keys are ignored while typing in an input,
+  textarea or select.
+- **Card area:** expanding it does not widen the player grid (columns use `minmax(0, 1fr)`). If more
+  cards exist than fit, a horizontal scrollbar appears, styled separately for light and dark mode.
+  The card selected for the detail viewer has a light-blue border (slightly orange in dark mode).
 
 **Deck endpoints**
 - GET `/api/prepared-decks` - List decks (id, name, description)
@@ -157,13 +183,13 @@ this development configuration to an untrusted network.
 
 ## Default Starting Game
 
-The protected Default template uses the imported Serah, Y'shtola, Squirrel and Ghalta decks for
-seats 1–4. Import each of the four deck files once before loading Default; missing or duplicate
-deck names are reported as errors. Tippy-Toe is taken from the Squirrel deck as its commander.
-Each load moves every library card once by a random distance with wraparound and draws seven cards.
-The current source lists are incomplete: after drawing, the libraries contain 70, 64, 73 and 78
-cards respectively. Card quantities are preserved, including multiple copies of basic lands.
-The legacy `default` and `last_saved` slots and existing snapshots remain unchanged.
+The protected Default template uses the prepared decks currently assigned to seats 1–4 on the Deck
+Assignment page (see above). Import decks with `/api/import/deck` first and assign them.
+Each load moves every library card once by a random distance with wraparound and draws seven cards
+(the shuffle and draw are applied to the loaded state only, so every load shuffles anew). Card
+quantities are preserved, including multiple copies of basic lands. A commander is the card flagged
+as commander in the deck; the legacy name-based fallback (Tippy-Toe) only applies to decks without a
+flagged commander. Existing saves keep their own cards and are never rebuilt.
 
 ## Testing the Application
 
@@ -318,7 +344,8 @@ Example request:
 POST http://localhost:8080/api/import/cards?lines=0
 ```
 
-Deck lists use `Name ...`, optional `Commander`, `Deck` and optional `Sideboard` sections, with
+Deck lists are either the MTG Arena "proper" format (main list, `SIDEBOARD:` block, blank line,
+commander) or the older `Name ...`, optional `Commander`, `Deck` and optional `Sideboard` format, with
 card lines in the form `quantity card name`. Sideboards are ignored. Card names must already
 exist in the catalog; an invalid or missing card aborts the import without saving a partial deck.
 When multiple printings share a name, the lowest-ID catalog entry is selected. If there is no exact
@@ -326,14 +353,14 @@ match, a front-face name can match a catalog name of the form `front face // bac
 
 ## New Game Page Implementation
 
-A new game page has been implemented at `/cmdgame` with a grid layout featuring:
+The game page at `/cmdgame` has this layout:
 
 ### Page Structure:
 1. **Header** - Contains player information and life points, highlighting the current player
-2. **Main Grid Layout** - Organized in 3 columns:
-   - Left Column: Player information and controls
-   - Center Column: Battlefield view (scrollable card list)
-   - Right Column: Detailed card view and player stats
+2. **Main Layout** - Two areas:
+   - Left (75 %): a 2×2 player grid (or one expanded player area) with name, life points, deck size,
+     commander and the card zones
+   - Right: the card detail viewer, which keeps its width in every view mode
 3. **Footer** - Contains game phases, turn number, and control buttons
 
 ### Implementation Details:
@@ -342,6 +369,41 @@ A new game page has been implemented at `/cmdgame` with a grid layout featuring:
 - Implemented responsive grid layout using CSS flexbox
 - Added header and footer components to maintain consistent UI elements across pages
 - Integrated with existing application structure and services
+
+## Planned: AI Player Endpoints (TODO)
+
+The next steps are mostly backend controllers and endpoints so that AI players can play without
+cheating. They only get **read-only** access to the information a human player at the table would see.
+
+### Endpoints to build (read-only)
+- `GET /api/ai/game/{session}/public` - turn, phase, current player, life points, commander damage,
+  all battlefields, graveyards, exile, command zones, hand and library *sizes* of every player
+- `GET /api/ai/game/{session}/me` - the caller's own hand, available mana/lands, library size
+  (never the order or content of any library)
+- `GET /api/ai/game/{session}/players/{seat}/battlefield|graveyard|exile` - single zones
+- `GET /api/ai/game/{session}/grants` - the caller's currently open one-time grants
+
+### Securing the endpoints with individual keys
+- One random API key per AI seat (at least 32 bytes, URL-safe), created when a game session starts or
+  on demand by the human player. Only a hash (e.g. SHA-256) is stored, for example in a table
+  `ai_player_key(id, session_id, seat, key_hash, created_at, revoked_at)`; the clear text key is shown once.
+- Sent as `Authorization: Bearer <key>` or `X-Api-Key`. A Spring Security filter resolves the key to
+  `(session, seat)` and puts it into the security context. Controllers never take the seat from the
+  URL for "own" data, they use the seat of the key, so one AI cannot read another AI's hand.
+- Separate security chain for `/api/ai/**`: stateless, GET only, rate limited. Keys can be revoked or
+  regenerated from the frontend, and expire when the session is deleted.
+- Responses use dedicated DTOs (no entities); hidden information is removed on the server.
+
+### One-time reveals by the human player
+When a card allows seeing hidden information (opponent's hand, scry, top cards of a library), the
+human player creates a *grant* in the UI instead of widening the key's permissions:
+- Table `ai_grant(id, session_id, seat, type, target_seat, card_instance_ids, remaining_uses, expires_at)`;
+  types such as `HAND_REVEAL`, `LIBRARY_TOP_N`, `CARD_REVEAL`.
+- `LIBRARY_TOP_N` stores the card instance ids visible at grant time (a snapshot), so a later shuffle
+  does not leak other cards; the AI reads them once via `GET .../grants/{id}/content`.
+- Grants are consumed on first read (or expire after the turn/phase), are logged, and can be revoked
+  by the human at any time.
+- The frontend gets a "Reveal to AI" action in the interaction menu that creates a grant.
 
 ## AI Assistant Development Guidelines
 

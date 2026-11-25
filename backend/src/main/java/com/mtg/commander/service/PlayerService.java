@@ -104,7 +104,7 @@ public class PlayerService {
             PreparedDeck current = players.get(i).getPreparedDeck();
             Long currentId = current == null ? null : current.getId();
             Long targetId = decks.get(i) == null ? null : decks.get(i).getId();
-            if (!Objects.equals(currentId, targetId)) {
+            if (!Objects.equals(currentId, targetId) || !instancesMatchDeck(players.get(i), decks.get(i))) {
                 alreadyPrepared = false;
             }
         }
@@ -120,6 +120,7 @@ public class PlayerService {
             }
             List<DeckCard> cards = decks.get(i).getCardInDeck().stream()
                     .sorted(Comparator.comparing(DeckCard::getId)).toList();
+            boolean flagged = cards.stream().anyMatch(DeckCard::isCommander);
             int commanders = 0;
             int librarySize = 0;
             for (DeckCard card : cards) {
@@ -127,7 +128,7 @@ public class PlayerService {
                     throw new ResponseStatusException(HttpStatus.CONFLICT,
                             "Invalid card quantity in default deck: " + decks.get(i).getName());
                 }
-                boolean commander = isTemplateCommander(card);
+                boolean commander = isTemplateCommander(card, flagged);
                 if (commander) {
                     commanders++;
                 }
@@ -166,8 +167,9 @@ public class PlayerService {
         for (int i = 0; i < players.size(); i++) {
             PlayerGameState player = players.get(i);
             player.setPreparedDeck(decks.get(i));
+            boolean flagged = cardsByDeck.get(i).stream().anyMatch(DeckCard::isCommander);
             for (DeckCard card : cardsByDeck.get(i)) {
-                boolean commander = isTemplateCommander(card);
+                boolean commander = isTemplateCommander(card, flagged);
                 for (int copy = 0; copy < card.getAmount(); copy++) {
                     GameCardInstance instance = catalogInstance(player, card.getCard());
                     boolean isCommander = commander && copy == 0;
@@ -186,6 +188,22 @@ public class PlayerService {
         session.setCurrentPhase("UPKEEP");
         session.setCurrentPlayer(players.get(0));
         entityManager.flush();
+    }
+
+    // The template must follow edits of the assigned deck's cards, not only changes of the deck id.
+    private static boolean instancesMatchDeck(PlayerGameState player, PreparedDeck deck) {
+        Map<Long, Integer> actual = new HashMap<>();
+        for (GameCardInstance instance : GameStateService.collectInstances(List.of(player)).values()) {
+            Long cardId = instance.getCatalogCard() == null ? null : instance.getCatalogCard().getId();
+            actual.merge(cardId, 1, Integer::sum);
+        }
+        Map<Long, Integer> expected = new HashMap<>();
+        if (deck != null) {
+            for (DeckCard card : deck.getCardInDeck()) {
+                expected.merge(card.getCard().getId(), card.getAmount(), Integer::sum);
+            }
+        }
+        return actual.equals(expected);
     }
 
     private static PlayerDeckAssignmentDto toAssignment(PlayerGameState player) {
@@ -275,8 +293,10 @@ public class PlayerService {
         return matches.get(0);
     }
 
-    private static boolean isTemplateCommander(DeckCard card) {
-        return card.isCommander() || SQUIRREL_COMMANDER.equals(card.getCard().getName());
+    // The Squirrel name fallback only applies to legacy decks without an explicit commander flag.
+    private static boolean isTemplateCommander(DeckCard card, boolean deckHasFlaggedCommander) {
+        return card.isCommander()
+                || (!deckHasFlaggedCommander && SQUIRREL_COMMANDER.equals(card.getCard().getName()));
     }
 
     private static GameCardInstance catalogInstance(PlayerGameState owner, Card card) {

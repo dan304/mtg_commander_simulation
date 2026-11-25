@@ -6,6 +6,7 @@ export interface PreparedDeckSummary {
   id: number;
   name: string;
   description: string | null;
+  commanderName?: string | null;
 }
 
 export interface PreparedDeckDetails extends PreparedDeckSummary {

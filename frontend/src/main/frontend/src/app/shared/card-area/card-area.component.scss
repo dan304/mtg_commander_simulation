@@ -48,10 +48,46 @@
   min-width: 0;
   overflow-x: auto;
   overflow-y: hidden;
-  padding: 6px;
+  padding: 6px 6px 10px;
+  scrollbar-width: thin;
+  scrollbar-color: #7fb3d5 #e8f1f7;
   border: 2px solid #add8e6;
   border-radius: 6px;
   background: var(--theme-surface);
+}
+
+.card-strip::-webkit-scrollbar {
+  height: 12px;
+}
+
+.card-strip::-webkit-scrollbar-track {
+  background: #e8f1f7;
+  border-radius: 6px;
+}
+
+.card-strip::-webkit-scrollbar-thumb {
+  background: #7fb3d5;
+  border-radius: 6px;
+}
+
+.card-strip::-webkit-scrollbar-thumb:hover {
+  background: #3498db;
+}
+
+:host-context(.dark-mode) .card-strip {
+  scrollbar-color: #8a6a3d #23282c;
+}
+
+:host-context(.dark-mode) .card-strip::-webkit-scrollbar-track {
+  background: #23282c;
+}
+
+:host-context(.dark-mode) .card-strip::-webkit-scrollbar-thumb {
+  background: #8a6a3d;
+}
+
+:host-context(.dark-mode) .card-strip::-webkit-scrollbar-thumb:hover {
+  background: #f0a050;
 }
 
 .card-strip.drag-over {
@@ -130,6 +166,16 @@
 .card-box.attached-to-selected {
   border: 2px solid #27ae60;
   box-shadow: 0 0 0 2px rgba(39, 174, 96, 0.28);
+}
+
+.card-box.selected-card {
+  border: 3px solid #4fc3f7;
+  box-shadow: 0 0 0 2px rgba(79, 195, 247, 0.4);
+}
+
+:host-context(.dark-mode) .card-box.selected-card {
+  border-color: #f0a050;
+  box-shadow: 0 0 0 2px rgba(240, 160, 80, 0.4);
 }
 
 .card-name {

@@ -86,6 +86,10 @@ export class CardAreaComponent {
     card.rawStats = !card.rawStats;
   }
 
+  isSelected(card: Card): boolean {
+    return this.selectedCard === card;
+  }
+
   isAttachedToSelected(card: Card): boolean {
     return this.selectedCard?.attached.includes(card) ?? false;
   }

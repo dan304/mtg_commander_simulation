@@ -24,10 +24,11 @@
           <select
             [id]="'deck-player-' + assignment.playerId"
             [(ngModel)]="assignment.preparedDeckId"
+            [title]="commanderTitle(assignment.preparedDeckId)"
             [disabled]="isSaving">
             <option [ngValue]="null">— not assigned —</option>
             @for (deck of decks; track deck.id) {
-              <option [ngValue]="deck.id">{{deck.name}}</option>
+              <option [ngValue]="deck.id" [title]="deck.commanderName ? 'Commander: ' + deck.commanderName : ''">{{deck.name}}</option>
             }
           </select>
           <button
@@ -58,10 +59,11 @@
         id="deck-dropdown"
         aria-label="Prepared deck to edit"
         [(ngModel)]="deckIdToEdit"
+        [title]="commanderTitle(deckIdToEdit)"
         [disabled]="isSaving">
         <option [ngValue]="null">— choose a deck —</option>
         @for (deck of decks; track deck.id) {
-          <option [ngValue]="deck.id">#{{deck.id}} · {{deck.name}}</option>
+          <option [ngValue]="deck.id" [title]="deck.commanderName ? 'Commander: ' + deck.commanderName : ''">#{{deck.id}} · {{deck.name}}</option>
         }
       </select>
       <button

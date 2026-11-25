@@ -93,6 +93,11 @@ export class DeckAssignmentPageComponent implements OnInit {
     this.load();
   }
 
+  commanderTitle(deckId: number | null): string {
+    const name = this.decks.find(deck => deck.id === deckId)?.commanderName;
+    return name ? 'Commander: ' + name : '';
+  }
+
   updateDeckSummary(updated: PreparedDeckSummary): void {
     this.decks = this.decks.map(deck => deck.id === updated.id ? updated : deck);
   }

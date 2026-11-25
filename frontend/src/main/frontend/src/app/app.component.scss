@@ -68,6 +68,22 @@
   margin: 0 auto;
 }
 
+.start-game-button {
+  margin: 0.5rem 0 1.5rem;
+  padding: 0.8rem 1.6rem;
+  border: 0;
+  border-radius: 6px;
+  background-color: #2563a6;
+  color: #fff;
+  font-size: 1.1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.start-game-button:hover {
+  background-color: #1d4f85;
+}
+
 .features ul {
   margin: 1rem 0;
   padding-left: 2rem;

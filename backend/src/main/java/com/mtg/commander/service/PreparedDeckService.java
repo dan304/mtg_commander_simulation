@@ -45,8 +45,17 @@ public class PreparedDeckService {
     @Transactional(readOnly = true)
     public List<PreparedDeckSummaryDto> findAll() {
         return preparedDeckRepository.findAllByOrderByNameAscIdAsc().stream()
-                .map(deck -> new PreparedDeckSummaryDto(deck.getId(), deck.getName(), deck.getDescription()))
+                .map(deck -> new PreparedDeckSummaryDto(deck.getId(), deck.getName(), deck.getDescription(),
+                        commanderNames(deck)))
                 .toList();
+    }
+
+    private static String commanderNames(PreparedDeck deck) {
+        String names = deck.getCardInDeck().stream()
+                .filter(DeckCard::isCommander)
+                .map(deckCard -> deckCard.getCard().getName())
+                .collect(Collectors.joining(" / "));
+        return names.isEmpty() ? null : names;
     }
 
     @Transactional(readOnly = true)
@@ -208,7 +217,11 @@ public class PreparedDeckService {
                             commanderDeclared = true;
                         }
                         afterBlank = false;
-                        sideboardHasCards |= sideboardSection;
+                        if (sideboardSection) {
+                            // Sideboard cards are not part of the 100-card deck
+                            sideboardHasCards = true;
+                            continue;
+                        }
                         Card card = cardService.findCardByName(name).orElseThrow(() ->
                                 new IllegalArgumentException("Card not found in catalog: " + name));
                         DeckCard deckCard = new DeckCard();

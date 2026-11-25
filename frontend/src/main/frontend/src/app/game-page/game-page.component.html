@@ -26,13 +26,27 @@
 
   <main class="main-content">
     <!-- Player Grid -->
-    <div class="player-grid">
+    <div class="player-grid" [class.expanded]="expandedPlayerId !== null">
       <div
         *ngFor="let player of players"
         class="player-area"
+        [class.hidden-area]="expandedPlayerId !== null && expandedPlayerId !== player.playerId"
         [class.current-player]="player.playerId === currentPlayer">
         <div class="player-header">
           <div class="player-name-control">
+            <button
+              type="button"
+              (click)="toggleExpanded(player)"
+              class="edit-icon expand-icon"
+              [attr.title]="expandedPlayerId === player.playerId ? 'Reduce view (4 players)' : 'Expanded view'"
+              [attr.aria-label]="expandedPlayerId === player.playerId ? 'Reduce view' : 'Expanded view'">
+              <i
+                class="pi"
+                [class.pi-search-minus]="expandedPlayerId === player.playerId"
+                [class.pi-search-plus]="expandedPlayerId !== player.playerId"
+                aria-hidden="true">
+              </i>
+            </button>
             <button
               type="button"
               (click)="togglePlayerEdit(player)"
@@ -77,10 +91,7 @@
             </button>
           }
           <span class="player-stats">
-            <span class="player-stat">Hand: {{player.hand.length}}</span>
-            <span class="player-stat">Lands: {{player.lands.length}}</span>
             <span class="player-stat">Deck: {{player.deck.length}}</span>
-            <span class="player-stat">Poison: {{player.poisonCounters}}</span>
           </span>
         </div>
         <div class="player-info">

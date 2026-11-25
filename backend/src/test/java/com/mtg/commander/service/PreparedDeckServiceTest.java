@@ -21,6 +21,29 @@ import static org.mockito.Mockito.when;
 
 class PreparedDeckServiceTest {
     @Test
+    void importSkipsSideboardAndMarksCommanderAfterIt() throws Exception {
+        PreparedDeckRepository repository = mock(PreparedDeckRepository.class);
+        when(repository.save(org.mockito.ArgumentMatchers.any(PreparedDeck.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        CardService cards = mock(CardService.class);
+        for (String name : List.of("Forest", "Bolt", "Boss")) {
+            Card card = new Card();
+            card.setName(name);
+            when(cards.findCardByName(name)).thenReturn(Optional.of(card));
+        }
+        PreparedDeckService service = new PreparedDeckService(cards, repository);
+        String text = "32 Forest\n1 Bolt\n\nSIDEBOARD:\n1 Unknown Sideboard Card\n\n1 Boss\n";
+
+        PreparedDeck deck = service.importPreparedDeck(
+                new java.io.ByteArrayInputStream(text.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+
+        assertThat(deck.getCardInDeck()).extracting(entry -> entry.getCard().getName())
+                .containsExactly("Forest", "Bolt", "Boss");
+        assertThat(deck.getCardInDeck()).filteredOn(DeckCard::isCommander)
+                .extracting(entry -> entry.getCard().getName()).containsExactly("Boss");
+    }
+
+    @Test
     void updatesAndReturnsDeckNameAndDescription() {
         PreparedDeckRepository repository = mock(PreparedDeckRepository.class);
         PreparedDeck deck = new PreparedDeck();

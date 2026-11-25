@@ -66,7 +66,9 @@ export class DeckDetailViewerComponent implements OnChanges {
 
   private applyDeck(deck: PreparedDeckDetails): void {
     this.deck = deck;
-    this.cards = deck.cards.map(card => ({ ...card }));
+    this.cards = deck.cards
+      .map(card => ({ ...card }))
+      .sort((a, b) => Number(b.commander) - Number(a.commander));
     this.cardsChanged = false;
     this.editingCardId = null;
     this.confirmDelete = false;
@@ -131,7 +133,12 @@ export class DeckDetailViewerComponent implements OnChanges {
     this.deckApi.updateDeckDetails(this.deck.id, this.name, this.description, cards).subscribe({
       next: deck => {
         this.applyDeck(deck);
-        this.deckUpdated.emit({ id: deck.id, name: deck.name, description: deck.description });
+        this.deckUpdated.emit({
+          id: deck.id,
+          name: deck.name,
+          description: deck.description,
+          commanderName: deck.cards.filter(card => card.commander).map(card => card.cardName).join(' / ') || null
+        });
         this.statusMessage = 'Deck details saved.';
         this.isSaving = false;
       },

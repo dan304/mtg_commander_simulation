@@ -35,6 +35,7 @@
           @for (card of filteredCards; track card) {
             <div
               class="card-box"
+              [class.selected-card]="isSelected(card)"
               [class.attached-to-selected]="isAttachedToSelected(card)"
               [draggable]="playerId > 0"
               [attr.aria-label]="playerName ? card.getName() + ' owned by ' + playerName : card.getName()"

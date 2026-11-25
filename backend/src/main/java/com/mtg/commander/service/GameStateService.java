@@ -68,7 +68,9 @@ public class GameStateService {
             for (PlayerStateDto player : template.players()) {
                 List<CardInstanceDto> deck = new ArrayList<>(player.deck());
                 List<CardInstanceDto> hand = new ArrayList<>(player.hand());
-                freshGameInitializer.initializeAFreshGameStart(deck, hand);
+                if (!deck.isEmpty() || !hand.isEmpty()) {
+                    freshGameInitializer.initializeAFreshGameStart(deck, hand);
+                }
                 players.add(new PlayerStateDto(player.playerId(), player.name(), player.lifePoints(),
                         player.poisonCounters(), player.humanPlayer(), player.commanderDamageByPlayerId(),
                         player.commander(), deck, hand, player.graveyard(), player.battlefield(),
