@@ -95,6 +95,25 @@ the database, however many there are.
   cards exist than fit, a horizontal scrollbar appears, styled separately for light and dark mode.
   The card selected for the detail viewer has a light-blue border (slightly orange in dark mode).
 
+**Seats: human flag and api keys**
+- Every player row on the assignment page has a **Human** checkbox. A click saves immediately
+  (`PUT /api/seats/{seat}/human`), independent of the deck assignment save.
+- Every seat has a generated api key (32 random bytes, URL-safe). **ApiKey neu generieren** creates a new
+  key (after a confirmation), the copy icon button shows the current key in a dialog and copies it to the
+  clipboard.
+- Human flag and keys live in the table `player_seats` (seat 1–4) and are **not** bound to a game
+  session, so they stay the same when another save is loaded or the backend restarts; an AI keeps its
+  seat number across game states.
+- Endpoints: `GET /api/seats`, `PUT /api/seats/{seat}/human`, `GET|POST /api/seats/{seat}/api-key`
+  (read / regenerate). `PlayerSeatService.findSeatByApiKey` resolves a key to its seat for the planned
+  AI endpoints.
+- Protection: `HumanRequestGuard` rejects these endpoints (HTTP 403) when the request carries an
+  `Authorization` or `X-Api-Key` header (i.e. an AI client), does not come from a loopback address or has
+  no `Origin`/`Referer` of the frontend (`app.human-origins`, default `http://localhost:4201,http://localhost:8080`).
+  There is no login yet, so this stops AIs that use their own key and remote hosts, but not a local
+  script that forges the `Origin` header; add real authentication before exposing the app. Keys are stored
+  in clear text because the UI must be able to show them again.
+
 **Deck endpoints**
 - GET `/api/prepared-decks` - List decks (id, name, description)
 - GET `/api/prepared-decks/{id}` - Deck details with cards
@@ -384,9 +403,9 @@ cheating. They only get **read-only** access to the information a human player a
 - `GET /api/ai/game/{session}/grants` - the caller's currently open one-time grants
 
 ### Securing the endpoints with individual keys
-- One random API key per AI seat (at least 32 bytes, URL-safe), created when a game session starts or
-  on demand by the human player. Only a hash (e.g. SHA-256) is stored, for example in a table
-  `ai_player_key(id, session_id, seat, key_hash, created_at, revoked_at)`; the clear text key is shown once.
+- One random API key per AI seat (at least 32 bytes, URL-safe), already generated and managed on the Deck
+  Assignment page (table `player_seats`, stable across sessions and saves). Keys are stored in clear text so the UI can show
+  them again; for the AI filter compare in constant time.
 - Sent as `Authorization: Bearer <key>` or `X-Api-Key`. A Spring Security filter resolves the key to
   `(session, seat)` and puts it into the security context. Controllers never take the seat from the
   URL for "own" data, they use the seat of the key, so one AI cannot read another AI's hand.

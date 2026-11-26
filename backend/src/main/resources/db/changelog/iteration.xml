@@ -644,5 +644,19 @@
                                  baseTableName="player_game_states" baseColumnNames="commander_instance_id"
                                  referencedTableName="game_card_instances" referencedColumnNames="id"/>
     </changeSet>
+    <changeSet id="player_seats" author="developer">
+        <createTable tableName="player_seats">
+            <column name="seat_number" type="INTEGER">
+                <constraints primaryKey="true" primaryKeyName="player_seats_pkey" nullable="false"/>
+            </column>
+            <column name="human" type="BOOLEAN" defaultValueBoolean="true">
+                <constraints nullable="false"/>
+            </column>
+            <column name="api_key" type="VARCHAR(64)">
+                <constraints nullable="false" unique="true" uniqueConstraintName="player_seats_api_key_key"/>
+            </column>
+        </createTable>
+        <sql>ALTER TABLE player_seats ADD CONSTRAINT player_seats_seat_check CHECK (seat_number BETWEEN 1 AND 4)</sql>
+    </changeSet>
 
 </databaseChangeLog>

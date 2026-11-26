@@ -1,4 +1,5 @@
 import { Component, HostBinding } from '@angular/core';
+import { APP_VERSION } from './shared/header-footer/header-footer.component';
 
 @Component({
     selector: 'app-root',
@@ -8,7 +9,7 @@ import { Component, HostBinding } from '@angular/core';
 })
 export class AppComponent {
   title = 'commander-simulator';
-  version = '0.2';
+  version = APP_VERSION;
 
   @HostBinding('class.dark-mode')
   isDarkMode = false;

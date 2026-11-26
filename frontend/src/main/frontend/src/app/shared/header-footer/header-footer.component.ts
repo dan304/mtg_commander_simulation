@@ -1,5 +1,7 @@
 import { Component } from '@angular/core';
 
+export const APP_VERSION = 'version 0.7.0';
+
 @Component({
     selector: 'app-header-footer',
     templateUrl: './header-footer.component.html',
@@ -7,5 +9,5 @@ import { Component } from '@angular/core';
     standalone: false
 })
 export class HeaderFooterComponent {
-  version = 'version 0.7.0';
+  version = APP_VERSION;
 }

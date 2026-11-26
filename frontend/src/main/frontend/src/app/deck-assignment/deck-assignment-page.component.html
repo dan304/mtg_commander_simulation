@@ -38,6 +38,27 @@
             (click)="openDetails(assignment.preparedDeckId, true)">
             View details
           </button>
+          <div class="seat-controls">
+            <label class="human-toggle">
+              <input
+                type="checkbox"
+                [checked]="isHuman(assignment.playerId)"
+                [disabled]="isSaving"
+                (change)="onHumanChange(assignment.playerId, $event)" />
+              Human
+            </label>
+            <button type="button" class="secondary-button" (click)="regenerateKey(assignment.playerId)">
+              ApiKey neu generieren
+            </button>
+            <button
+              type="button"
+              class="secondary-button icon-button"
+              title="Copy Apikey"
+              aria-label="Copy Apikey"
+              (click)="showKey(assignment.playerId)">
+              <i class="fa-solid fa-copy" aria-hidden="true"></i>
+            </button>
+          </div>
         </div>
       }
     </section>
@@ -77,6 +98,17 @@
     </div>
   </section>
 </main>
+
+@if (keyDialog) {
+  <div class="key-backdrop" (click)="closeKeyDialog()">
+    <div class="key-dialog" role="dialog" aria-modal="true" aria-label="Api key" (click)="$event.stopPropagation()">
+      <h3>Api key of player {{keyDialog.seat}}</h3>
+      <p>{{keyDialog.copied ? 'The key was copied to the clipboard.' : 'Copy the key manually (clipboard not available).'}}</p>
+      <input type="text" readonly class="key-value" [value]="keyDialog.apiKey" (focus)="$any($event.target).select()" />
+      <button type="button" class="secondary-button" (click)="closeKeyDialog()">Close</button>
+    </div>
+  </div>
+}
 
 @if (selectedDeckId !== null) {
   <app-deck-detail-viewer

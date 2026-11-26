@@ -1,0 +1,502 @@
+Below is a project-oriented design document rather than a theoretical architecture. It assumes:
+
+A single developer.
+Spring Boot + PostgreSQL.
+A Commander game state tracker, not a full MTG rules engine.
+Human player acts as game administrator/judge.
+AI players receive information through APIs.
+Most card effects will never be implemented in code.
+Hidden-information access is granted manually by the human when appropriate.
+AI Commander Project - Endpoint and Hidden Information Design
+High-Level Goals
+
+The system should provide enough information for AI-controlled Commander players to make realistic decisions while preventing access to information that would normally be hidden.
+
+The application does not attempt to automatically understand or execute most card effects. Instead:
+
+The human player resolves card effects.
+The human updates game state when necessary.
+The human may approve AI requests to access hidden information.
+The backend provides secure, temporary access to hidden information.
+
+The AI should have access to:
+
+Public information at all times.
+Its own private information.
+Hidden information only after human approval.
+Information Categories
+Category A: Public Information
+
+Always available to all AI players.
+
+Game State
+GET /api/game/state
+
+
+Returns:
+
+Active player
+Current phase
+Turn number
+Stack information
+Combat status
+Battlefield
+GET /api/game/battlefield
+
+
+Returns:
+
+All permanents
+Controllers
+Tapped state
+Counters
+Equipment
+Attachments
+Graveyards
+GET /api/game/graveyards
+
+
+Returns all graveyard contents.
+
+Command Zone
+GET /api/game/command-zone
+
+
+Returns:
+
+Commanders
+Commander tax
+Partner/background information
+Public Exile
+GET /api/game/exile
+
+
+Returns all face-up exiled cards.
+
+Resource Summary
+GET /api/game/resources
+
+
+Returns:
+
+Life totals
+Cards in hand count
+Permanent count
+Mana source count
+Category B: Private Information
+
+Restricted by AI Player API Key.
+
+Player Hand
+GET /api/player/hand
+
+
+Only returns cards belonging to the requesting player.
+
+Private Notes
+GET /api/player/notes
+
+
+Custom knowledge belonging only to that player.
+
+Revealed Information Memory
+GET /api/player/revealed-information
+
+
+Returns information legitimately learned previously.
+
+Examples:
+
+[
+  {
+    "turn": 7,
+    "source": "Thoughtseize",
+    "targetPlayer": "P3",
+    "knownCard": "Cyclonic Rift"
+  }
+]
+
+
+This allows AI players to remember information similarly to humans.
+
+Category C: AI Helper Endpoints
+
+These endpoints reduce LLM token usage and improve decision quality.
+
+Playable Cards
+GET /api/player/playables
+
+
+Returns cards that can currently be cast.
+
+Available Mana
+GET /api/player/mana
+
+
+Returns:
+
+{
+  "available": 8,
+  "colors": {
+    "U": 2,
+    "G": 3,
+    "R": 1
+  }
+}
+
+Activatable Abilities
+GET /api/player/abilities
+
+
+Returns permanents that have relevant activated abilities.
+
+Legal Attackers
+GET /api/player/attackers
+
+
+Returns creature list eligible to attack.
+
+Legal Blockers
+GET /api/player/blockers
+
+
+Returns creature list eligible to block.
+
+Threat Summary
+GET /api/game/threat-summary
+
+
+Returns:
+
+{
+  "highestLife": "P3",
+  "largestBoard": "P2",
+  "mostMana": "P1"
+}
+
+
+Generated from visible information only.
+
+Hidden Information Access System
+Design Goal
+
+Allow an AI to request hidden information while preventing unrestricted information access.
+
+The backend does not automatically determine whether the request is legal.
+
+The human administrator/player decides whether the request is valid according to card effects and game rules.
+
+Request Lifecycle
+Step 1
+
+AI submits access request.
+
+POST /api/access/request
+
+
+Example:
+
+{
+  "cardName": "Gitaxian Probe",
+  "effectDescription": "Look at target player's hand.",
+  "targetPlayer": "P3",
+  "informationType": "HAND",
+  "amount": "ALL"
+}
+
+Step 2
+
+Backend stores request.
+
+Status:
+
+PENDING
+
+Step 3
+
+Human reviews request in web UI.
+
+Human can:
+
+Approve
+Deny
+
+When the Human approves, he gets to enter via a dropdown the type of hidden information and effect (reveal opponent hand, discard opponent, sry, surveil, search, explore, draw, etc),
+and a number field (for number of cards to scry / surveil / draw / opponent or player gets tio choose to discard) and a textfield (if it is a search for a cards name)
+This is important so the correct endpoint gets assigned the information lease. Approval is *not* a free pass to access all the endpoints the AI finds appealing.
+The same card effect can enable multiple of these endpoints to be used, so this might be implemented as a list of multiple endpoint leases tied to one approval.
+Maybe part of these fields can be attempted to be automatically preselected based on certain parsed phrases from the card's text. (.eg. Scry 1, draw . Easy to parse)
+
+Step 4
+
+Backend creates information lease.
+
+Example:
+
+{
+  "leaseId": "abc123",
+  "viewer": "P2",
+  "target": "P3",
+  "informationType": "HAND",
+  "expiresAfterUse": true
+}
+
+Step 5
+
+AI retrieves information.
+
+GET /api/access/use/{leaseId}
+
+Step 6
+
+Lease is marked consumed.
+
+Further calls return:
+
+403 Forbidden
+
+Information Lease Rules
+
+Every lease should include:
+
+Requester
+Target
+Information Type
+Reason
+Card Name
+Turn Number
+Creation Time
+Expiration Time
+Used Flag
+
+Information Types
+
+Examples:
+
+HAND
+TOP_CARD
+TOP_N_CARDS
+SEARCH_LIBRARY
+LIBRARY_LOOKUP
+SCRY
+SURVEIL
+REVEALED_CARDS
+
+One-Time Consumption
+
+Default behavior:
+
+One request
+One response
+Lease expires
+
+Permanent Visibility Effects
+
+Cards such as:
+
+Future Sight
+Oracle of Mul Daya
+Courser of Kruphix
+
+require longer-lived permissions.
+
+These should generate:
+
+ACTIVE_VISIBILITY
+
+
+records.
+
+The human can manually revoke them if the permanent leaves the battlefield.
+
+Revealed Information Memory
+
+Whenever hidden information is successfully viewed:
+
+A copy should automatically be stored in:
+
+GET /api/player/revealed-information
+
+
+This allows AI memory without repeated access.
+
+Example:
+
+{
+  "turn": 8,
+  "player": "P2",
+  "observedPlayer": "P3",
+  "card": "Wrath of God",
+  "source": "Opponent hand reveal"
+}
+
+Human Administration Requirements
+
+A dedicated administration page should exist.
+
+Example route:
+
+/admin/access
+
+
+Only available to authenticated human users.
+
+Access Request Queue
+
+Human sees all pending requests.
+
+Displayed fields:
+
+Request ID
+Requesting AI
+Card Name
+Effect Description
+Target Player
+Information Requested
+Timestamp
+
+Actions:
+
+Approve
+Deny
+Active Permissions View
+
+Shows currently active visibility effects.
+
+Examples:
+
+AI	Target	Type	Granted ByP2	P3	Hand	Thoughtseize
+P1	Self	Top Card	Future Sight
+
+Actions:
+
+Revoke
+Request History
+
+Shows recent requests.
+
+Useful for debugging suspicious AI decisions.
+
+Store:
+
+Timestamp
+AI Player
+Request
+Approval Result
+
+Filters:
+
+Last hour
+Last turn
+Last game
+All
+Revealed Information Log
+
+Shows all hidden information disclosures.
+
+Example:
+
+Turn 6
+P2 viewed P3 hand
+Reason: Thoughtseize
+
+Turn 8
+P1 viewed top 3 cards
+Reason: Scry 3
+
+Turn 9
+P4 searched library
+Reason: Demonic Tutor
+
+
+Useful for auditing.
+
+Authentication and Security
+Human Administration
+
+Human logs in once.
+
+Example:
+
+Username
+Password
+
+
+Spring Security session authentication is sufficient.
+
+The browser receives:
+
+Session Cookie
+
+
+Only this session may access:
+
+/admin/**
+
+AI Authentication
+
+Every AI has its own API key.
+
+Example:
+
+X-API-Key: PLAYER_2_KEY
+
+
+Each key is mapped to:
+
+Player 1
+Player 2
+Player 3
+Player 4
+
+
+Permissions are limited to that player.
+
+Security Rule
+
+AI players must never be able to call:
+
+/admin/**
+
+
+endpoints.
+
+Human users must never need access to hidden-information responses when approving requests.
+
+The approval UI should display only:
+
+Who requests access
+Why access is requested
+Target player
+Information type
+
+
+The actual hidden information should go directly from backend to the authorized AI through the lease endpoint.
+
+Recommended Minimum Viable Implementation
+
+Phase 1:
+
+Public information endpoints
+Private hand endpoint
+Playable cards endpoint
+Activatable abilities endpoint
+Access request system
+Human approval page
+One-time leases
+Access history
+
+Phase 2:
+
+Revealed-information memory
+Threat summary
+Active visibility permissions
+Request audit log
+
+Phase 3:
+
+Long-lived permissions (Future Sight style effects)
+Better AI memory system
+Enhanced game history and reasoning support
+
+This scope is realistic for a solo hobby project and provides a strong balance between practicality, information security, and an experience that remains reasonably close to a real Commander game.

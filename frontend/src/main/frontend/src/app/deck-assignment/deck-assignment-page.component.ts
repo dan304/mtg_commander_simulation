@@ -2,6 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit } from '@angular/core';
 import { forkJoin } from 'rxjs';
 import { PlayerDeckAssignment, PreparedDeckApiService, PreparedDeckSummary } from '../../services/PreparedDeckApiService';
+import { PlayerSeat, PlayerSeatApiService } from '../../services/PlayerSeatApiService';
 
 @Component({
   selector: 'app-deck-assignment-page',
@@ -19,8 +20,67 @@ export class DeckAssignmentPageComponent implements OnInit {
   statusMessage = '';
   readOnly = false;
   deckIdToEdit: number | null = null;
+  seats: PlayerSeat[] = [];
+  keyDialog: { seat: number; apiKey: string; copied: boolean } | null = null;
 
-  constructor(private readonly deckApi: PreparedDeckApiService) {}
+  constructor(
+    private readonly deckApi: PreparedDeckApiService,
+    private readonly seatApi: PlayerSeatApiService
+  ) {}
+
+  isHuman(seat: number): boolean {
+    return this.seats.find(entry => entry.seat === seat)?.human ?? true;
+  }
+
+  onHumanChange(seat: number, event: Event): void {
+    const checkbox = event.target as HTMLInputElement;
+    const human = checkbox.checked;
+    this.errorMessage = '';
+    this.seatApi.setHuman(seat, human).subscribe({
+      next: updated => {
+        this.seats = this.seats.map(entry => entry.seat === seat ? updated : entry);
+      },
+      error: error => {
+        checkbox.checked = !human;
+        this.errorMessage = this.getErrorMessage(error, 'Could not save the human flag.');
+      }
+    });
+  }
+
+  regenerateKey(seat: number): void {
+    if (!window.confirm(`Generate a new api key for player ${seat}? The old key stops working.`)) {
+      return;
+    }
+    this.errorMessage = '';
+    this.seatApi.regenerateApiKey(seat).subscribe({
+      next: ({ apiKey }) => this.presentKey(seat, apiKey),
+      error: error => this.errorMessage = this.getErrorMessage(error, 'Could not generate a new api key.')
+    });
+  }
+
+  showKey(seat: number): void {
+    this.errorMessage = '';
+    this.seatApi.getApiKey(seat).subscribe({
+      next: ({ apiKey }) => this.presentKey(seat, apiKey),
+      error: error => this.errorMessage = this.getErrorMessage(error, 'Could not load the api key.')
+    });
+  }
+
+  closeKeyDialog(): void {
+    this.keyDialog = null;
+  }
+
+  private presentKey(seat: number, apiKey: string): void {
+    this.keyDialog = { seat, apiKey, copied: false };
+    navigator.clipboard?.writeText(apiKey).then(
+      () => {
+        if (this.keyDialog?.apiKey === apiKey) {
+          this.keyDialog.copied = true;
+        }
+      },
+      () => undefined
+    );
+  }
 
   ngOnInit(): void {
     this.load();
@@ -31,11 +91,13 @@ export class DeckAssignmentPageComponent implements OnInit {
     this.errorMessage = '';
     forkJoin({
       decks: this.deckApi.listDecks(),
-      assignments: this.deckApi.getAssignments()
+      assignments: this.deckApi.getAssignments(),
+      seats: this.seatApi.listSeats()
     }).subscribe({
-      next: ({ decks, assignments }) => {
+      next: ({ decks, assignments, seats }) => {
         this.decks = decks;
         this.assignments = assignments;
+        this.seats = seats;
         this.isLoading = false;
       },
       error: error => {
