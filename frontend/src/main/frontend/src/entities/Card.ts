@@ -15,6 +15,8 @@ export class Card {
     public sfyllId: string | null = null;
     public inExile: boolean = false;
     public inGraveyard: boolean = false;
+    public faceDown: boolean = false;
+    public foretold: boolean = false;
     public canBePlayedFromExile: boolean = false;
     public canBePlayedFromGraveyard: boolean = false;
 
@@ -23,6 +25,7 @@ export class Card {
     private power: number;
     private toughness: number;
     public tapped: boolean = false;
+    public summoningSick: boolean = false;
     public counters : Counter[] = new Array<Counter>();
     public attached: Card[] = [];
     public legendary: boolean = false;
@@ -68,6 +71,12 @@ export class Card {
 
     getText(): string {
         return this.text;
+    }
+
+    // Creatures without Haste become summoning sick when they enter the battlefield.
+    applySummoningSickness(): void {
+        const isCreature = this.type.some(type => type.is(CardType.CREATURE));
+        this.summoningSick = isCreature && !/\bhaste\b/i.test(this.text ?? '');
     }
 
     getManaCost(): string {

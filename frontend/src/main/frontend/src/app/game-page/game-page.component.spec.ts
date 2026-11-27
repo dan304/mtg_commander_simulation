@@ -7,8 +7,8 @@ import { GamePageComponent } from './game-page.component';
 
 describe('GamePageComponent game loading', () => {
   const slots = [
-    { id: 1, slotKey: 'old', sessionTitle: null, defaultTemplate: false },
-    { id: 2, slotKey: 'template-x', sessionTitle: null, defaultTemplate: true }
+    { id: 1, slotKey: 'old', sessionTitle: null, defaultTemplate: false, activeGame: false },
+    { id: 2, slotKey: 'template-x', sessionTitle: null, defaultTemplate: true, activeGame: false }
   ];
   let api: jasmine.SpyObj<GameStateApiService>;
   let shared: jasmine.SpyObj<SharedService>;
@@ -36,6 +36,19 @@ describe('GamePageComponent game loading', () => {
     expect(api.load).toHaveBeenCalledWith('old');
     expect(component.loadedSlot).toBe('old');
     expect(component.canSaveGame).toBeTrue();
+  });
+
+  it('resumes the active saved game on initialization', () => {
+    shared.getSaveSlots.and.returnValue(of(slots.map(slot => ({
+      ...slot,
+      activeGame: slot.slotKey === 'old'
+    }))));
+
+    component.ngOnInit();
+
+    expect(api.load).toHaveBeenCalledOnceWith('old');
+    expect(component.saveSlot).toBe('old');
+    expect(component.loadedSlot).toBe('old');
   });
 
   it('reports load failures without making the selected slot saveable', () => {

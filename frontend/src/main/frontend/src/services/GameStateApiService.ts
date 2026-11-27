@@ -34,6 +34,7 @@ interface CardDto {
   power: string | null;
   toughness: string | null;
   tapped: boolean;
+  summoningSick: boolean;
   isToken: boolean;
   isCommander: boolean;
   commanderManaTax: number;
@@ -42,6 +43,8 @@ interface CardDto {
   toughnessIncreaseFromText: number;
   inExile: boolean;
   inGraveyard: boolean;
+  faceDown: boolean;
+  foretold: boolean;
   canBePlayedFromExile: boolean;
   canBePlayedFromGraveyard: boolean;
   inExilePlayable: boolean;
@@ -161,6 +164,7 @@ export class GameStateApiService {
       card.sfyllId = cardDto.scryfallId ?? cardDto.sfyllId;
       card.colour = [...(cardDto.colour ?? [])];
       card.tapped = cardDto.tapped;
+      card.summoningSick = cardDto.summoningSick ?? false;
       card.isToken = cardDto.isToken;
       card.isCommander = cardDto.isCommander;
       card.commanderManaTax = cardDto.commanderManaTax;
@@ -169,6 +173,8 @@ export class GameStateApiService {
       card.toughnessIncreaseFromText = cardDto.toughnessIncreaseFromText;
       card.inExile = cardDto.inExile;
       card.inGraveyard = cardDto.inGraveyard;
+      card.faceDown = cardDto.faceDown;
+      card.foretold = cardDto.foretold;
       card.canBePlayedFromExile = cardDto.canBePlayedFromExile;
       card.canBePlayedFromGraveyard = cardDto.canBePlayedFromGraveyard;
       card.inExilePlayable = cardDto.inExilePlayable;
@@ -238,6 +244,7 @@ export class GameStateApiService {
       power: String(card.getPower()),
       toughness: String(card.getToughness()),
       tapped: card.tapped,
+      summoningSick: card.summoningSick,
       isToken: card.isToken,
       isCommander: card.isCommander,
       commanderManaTax: card.commanderManaTax,
@@ -246,6 +253,8 @@ export class GameStateApiService {
       toughnessIncreaseFromText: card.toughnessIncreaseFromText,
       inExile: card.inExile,
       inGraveyard: card.inGraveyard,
+      faceDown: card.faceDown,
+      foretold: card.foretold,
       canBePlayedFromExile: card.canBePlayedFromExile,
       canBePlayedFromGraveyard: card.canBePlayedFromGraveyard,
       inExilePlayable: card.inExilePlayable,

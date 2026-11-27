@@ -63,6 +63,9 @@ public class GameCardInstance {
     @Column(nullable = false)
     private boolean tapped;
 
+    @Column(name = "summoning_sick", nullable = false)
+    private boolean summoningSick;
+
     @Column(name = "is_token", nullable = false)
     private boolean token;
 
@@ -83,6 +86,12 @@ public class GameCardInstance {
 
     @Column(name = "in_exile_playable", nullable = false)
     private boolean inExilePlayable;
+
+    @Column(name = "face_down", nullable = false)
+    private boolean faceDown;
+
+    @Column(nullable = false)
+    private boolean foretold;
 
     @Column(name = "commander_mana_tax", nullable = false)
     private int commanderManaTax;
@@ -193,6 +202,14 @@ public class GameCardInstance {
         this.tapped = tapped;
     }
 
+    public boolean isSummoningSick() {
+        return summoningSick;
+    }
+
+    public void setSummoningSick(boolean summoningSick) {
+        this.summoningSick = summoningSick;
+    }
+
     public boolean isToken() {
         return token;
     }
@@ -247,6 +264,28 @@ public class GameCardInstance {
 
     public void setInExilePlayable(boolean inExilePlayable) {
         this.inExilePlayable = inExilePlayable;
+    }
+
+    public boolean isFaceDown() {
+        return faceDown;
+    }
+
+    public void setFaceDown(boolean faceDown) {
+        this.faceDown = faceDown;
+        if (!faceDown) {
+            foretold = false;
+        }
+    }
+
+    public boolean isForetold() {
+        return foretold;
+    }
+
+    public void setForetold(boolean foretold) {
+        this.foretold = foretold;
+        if (foretold) {
+            faceDown = true;
+        }
     }
 
     public int getCommanderManaTax() {

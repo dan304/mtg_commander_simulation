@@ -9,5 +9,7 @@ import java.util.Optional;
 public interface GameSessionRepository extends JpaRepository<GameSession, Long> {
     Optional<GameSession> findBySlotKey(String slotKey);
     Optional<GameSession> findByDefaultTemplateTrue();
+    Optional<GameSession> findByActiveGameTrue();
+    List<GameSession> findAllByActiveGameTrue();
     List<GameSession> findAllByOrderByIdAsc();
 }

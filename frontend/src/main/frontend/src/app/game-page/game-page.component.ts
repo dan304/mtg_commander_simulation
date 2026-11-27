@@ -101,7 +101,8 @@ export class GamePageComponent implements OnInit {
           return;
         }
         this.saveSlots = [template, ...slots.filter(slot => !slot.defaultTemplate)];
-        this.saveSlot = template.slotKey;
+        const activeGame = this.saveSlots.find(slot => slot.activeGame && !slot.defaultTemplate);
+        this.saveSlot = activeGame?.slotKey ?? template.slotKey;
         this.isLoadingGame = false;
         this.loadGame();
       },
@@ -123,6 +124,8 @@ export class GamePageComponent implements OnInit {
       next: state => {
         this.applyGameState(this.gameStateApi.hydrate(state));
         this.loadedSlot = state.slotKey;
+        const loadedSlot = this.saveSlots.find(slot => slot.slotKey === state.slotKey);
+        this.markActiveSlot(loadedSlot && !loadedSlot.defaultTemplate ? state.slotKey : null);
         this.isLoadingGame = false;
       },
       error: error => {
@@ -161,7 +164,8 @@ export class GamePageComponent implements OnInit {
           id: 0,
           slotKey: saved.slotKey,
           sessionTitle: title,
-          defaultTemplate: false
+          defaultTemplate: false,
+          activeGame: true
         };
         this.sharedService.getSaveSlots().subscribe({
           next: slots => {
@@ -170,7 +174,7 @@ export class GamePageComponent implements OnInit {
             this.finishNewSave(saved, title);
           },
           error: () => {
-            this.saveSlots = [...this.saveSlots, created];
+            this.saveSlots = [...this.saveSlots.map(slot => ({ ...slot, activeGame: false })), created];
             this.finishNewSave(saved, title);
           }
         });
@@ -186,6 +190,7 @@ export class GamePageComponent implements OnInit {
     this.applyGameState(this.gameStateApi.hydrate(saved));
     this.loadedSlot = saved.slotKey;
     this.saveSlot = saved.slotKey;
+    this.markActiveSlot(saved.slotKey);
     this.gameStateStatus = `Saved as "${title}".`;
     this.isSavingGame = false;
   }
@@ -227,6 +232,10 @@ export class GamePageComponent implements OnInit {
     this.selectedCard = null;
     this.selectedPlayerName = '';
     this.refreshBattlefieldCards();
+  }
+
+  private markActiveSlot(slotKey: string | null): void {
+    this.saveSlots = this.saveSlots.map(slot => ({ ...slot, activeGame: slot.slotKey === slotKey }));
   }
 
   private getRequestError(error: unknown, fallback: string): string {
@@ -321,7 +330,14 @@ export class GamePageComponent implements OnInit {
       this.cardMoveError = 'The card could not be moved.';
       return false;
     }
+    if (move.area === 'exiled' && move.targetArea !== 'exiled') {
+      card.foretold = false;
+      card.faceDown = false;
+    }
     targetCards.push(card);
+    if (move.targetArea === 'battlefield' && move.area !== 'battlefield') {
+      card.applySummoningSickness();
+    }
 
     if (this.selectedCard === card) {
       this.selectedPlayerName = targetPlayer.name;
@@ -600,6 +616,9 @@ export class GamePageComponent implements OnInit {
       return;
     }
     this.turnNumber++;
+    this.players.find(player => player.playerId === this.currentPlayer)?.battlefield.forEach(card => {
+      card.summoningSick = false;
+    });
     this.currentPlayer = (this.currentPlayer % this.players.length) + 1;
     this.currentPhase = Phase.UPKEEP;
     this.saveLatest();

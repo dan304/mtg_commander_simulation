@@ -5,4 +5,5 @@ export interface GameSession {
   slotKey: string;
   sessionTitle: string | null;
   defaultTemplate: boolean;
+  activeGame: boolean;
 }

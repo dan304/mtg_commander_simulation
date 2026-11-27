@@ -66,6 +66,9 @@ public class GameSession {
     @Column(name = "default_template", nullable = false)
     private boolean defaultTemplate;
 
+    @Column(name = "active_game", nullable = false)
+    private boolean activeGame;
+
     @PrePersist
     private void beforeInsert() {
         Instant now = Instant.now();

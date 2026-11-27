@@ -13,9 +13,9 @@ describe('GameHeaderFooterComponent', () => {
     }).compileComponents();
     fixture = TestBed.createComponent(GameHeaderFooterComponent);
     fixture.componentInstance.saveSlots = [
-      { id: 8, slotKey: 'template-x', sessionTitle: null, defaultTemplate: true },
-      { id: 9, slotKey: 'first', sessionTitle: 'Tournament', defaultTemplate: false },
-      { id: 10, slotKey: 'second', sessionTitle: '  ', defaultTemplate: false }
+      { id: 8, slotKey: 'template-x', sessionTitle: null, defaultTemplate: true, activeGame: false },
+      { id: 9, slotKey: 'first', sessionTitle: 'Tournament', defaultTemplate: false, activeGame: true },
+      { id: 10, slotKey: 'second', sessionTitle: '  ', defaultTemplate: false, activeGame: false }
     ];
     fixture.componentInstance.saveSlot = 'template-x';
     fixture.detectChanges();
@@ -26,7 +26,7 @@ describe('GameHeaderFooterComponent', () => {
     const component = fixture.componentInstance;
     const select: HTMLSelectElement = fixture.nativeElement.querySelector('select');
     expect(Array.from(select.options).map(option => option.textContent?.trim()))
-      .toEqual(['Default', 'Tournament', 'Save-10', 'New Save']);
+      .toEqual(['Default', 'Tournament (Active)', 'Save-10', 'New Save']);
     const selected = spyOn(component.saveSlotChange, 'emit');
     const load = spyOn(component.loadGame, 'emit');
     select.value = 'second';

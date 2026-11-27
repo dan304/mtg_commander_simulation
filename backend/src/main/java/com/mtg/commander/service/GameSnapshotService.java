@@ -154,6 +154,7 @@ public class GameSnapshotService {
         copy.setToughness(source.getToughness());
         copy.setColours(source.getColours());
         copy.setTapped(source.isTapped());
+        copy.setSummoningSick(source.isSummoningSick());
         copy.setToken(source.isToken());
         copy.setCommander(source.isCommander());
         copy.setInExile(source.isInExile());
@@ -161,6 +162,8 @@ public class GameSnapshotService {
         copy.setCanBePlayedFromExile(source.isCanBePlayedFromExile());
         copy.setCanBePlayedFromGraveyard(source.isCanBePlayedFromGraveyard());
         copy.setInExilePlayable(source.isInExilePlayable());
+        copy.setFaceDown(source.isFaceDown());
+        copy.setForetold(source.isForetold());
         copy.setCommanderManaTax(source.getCommanderManaTax());
         copy.setPlaneswalkerLoyalty(source.getPlaneswalkerLoyalty());
         copy.setPowerIncreaseFromText(source.getPowerIncreaseFromText());

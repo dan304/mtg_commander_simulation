@@ -41,6 +41,7 @@ public class GameStateService {
     private final PlayerService playerService;
     private final EntityManager entityManager;
     private final FreshGameInitializer freshGameInitializer;
+    private final ActiveGameService activeGameService;
 
     public GameStateService(
             GameSessionRepository gameSessionRepository,
@@ -48,13 +49,15 @@ public class GameStateService {
             CardRepository cardRepository,
             PlayerService playerService,
             EntityManager entityManager,
-            FreshGameInitializer freshGameInitializer) {
+            FreshGameInitializer freshGameInitializer,
+            ActiveGameService activeGameService) {
         this.gameSessionRepository = gameSessionRepository;
         this.gameCardInstanceRepository = gameCardInstanceRepository;
         this.cardRepository = cardRepository;
         this.playerService = playerService;
         this.entityManager = entityManager;
         this.freshGameInitializer = freshGameInitializer;
+        this.activeGameService = activeGameService;
     }
 
     @Transactional
@@ -62,6 +65,7 @@ public class GameStateService {
         String slot = validateSlot(requestedSlot);
         GameSession session = playerService.ensureSlot(slot);
         if (session.isDefaultTemplate()) {
+            activeGameService.clearActiveGame();
             playerService.prepareDefaultTemplate(session);
             GameStateDto template = toDto(session);
             List<PlayerStateDto> players = new ArrayList<>();
@@ -79,6 +83,7 @@ public class GameStateService {
             return new GameStateDto(template.slotKey(), template.turnNumber(), template.currentPhase(),
                     template.currentPlayerId(), template.version(), players);
         }
+        activeGameService.activate(session);
         return toDto(session);
     }
 
@@ -86,7 +91,7 @@ public class GameStateService {
     public List<GameSessionDto> listSlots() {
         return gameSessionRepository.findAllByOrderByIdAsc().stream()
                 .map(session -> new GameSessionDto(session.getId(), session.getSlotKey(),
-                        session.getSessionTitle(), session.isDefaultTemplate())).toList();
+                        session.getSessionTitle(), session.isDefaultTemplate(), session.isActiveGame())).toList();
     }
 
     @Transactional
@@ -261,7 +266,10 @@ public class GameStateService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "The save name must contain 1 to 255 characters.");
         }
-        return overwriteSlot(playerService.createSaveSlot(title.trim()), state);
+        GameSession target = playerService.createSaveSlot(title.trim());
+        overwriteSlot(target, state);
+        activeGameService.activate(target);
+        return toDto(target);
     }
 
     private GameStateDto overwriteSlot(GameSession target, GameStateDto state) {
@@ -309,10 +317,10 @@ public class GameStateService {
         }
         CardInstanceDto result = new CardInstanceDto(null, dto.id(), dto.sfyllId(), dto.scryfallId(), dto.name(),
                 dto.text(), dto.manaAsString(), dto.manaCost(), dto.typeLine(), dto.type(), dto.colour(),
-                dto.power(), dto.toughness(), dto.tapped(), dto.isToken(), dto.isCommander(),
+                dto.power(), dto.toughness(), dto.tapped(), dto.summoningSick(), dto.isToken(), dto.isCommander(),
                 dto.commanderManaTax(), dto.planeswalkerLoyalty(), dto.powerIncreaseFromText(),
                 dto.toughnessIncreaseFromText(), dto.inExile(), dto.inGraveyard(), dto.canBePlayedFromExile(),
-                dto.canBePlayedFromGraveyard(), dto.inExilePlayable(), dto.counters(),
+                dto.canBePlayedFromGraveyard(), dto.inExilePlayable(), dto.faceDown(), dto.foretold(), dto.counters(),
                 adopt(dto.attached(), latestIds, converted));
         if (id != null) {
             converted.put(id, result);
@@ -331,8 +339,13 @@ public class GameStateService {
             return;
         }
         for (CardInstanceDto cardDto : cards) {
-            zone.add(resolveInstance(cardDto, player, existingInstances, usedExistingIds,
-                    dtoInstances, true));
+            GameCardInstance instance = resolveInstance(cardDto, player, existingInstances, usedExistingIds,
+                    dtoInstances, true);
+            if (zone != player.getExiled() && instance.isForetold()) {
+                instance.setForetold(false);
+                instance.setFaceDown(false);
+            }
+            zone.add(instance);
         }
     }
 
@@ -407,6 +420,7 @@ public class GameStateService {
             instance.setColours(null);
         }
         instance.setTapped(dto.tapped());
+        instance.setSummoningSick(dto.summoningSick());
         instance.setToken(dto.isToken());
         instance.setCommander(dto.isCommander());
         instance.setCommanderManaTax(dto.commanderManaTax());
@@ -418,6 +432,8 @@ public class GameStateService {
         instance.setCanBePlayedFromExile(dto.canBePlayedFromExile());
         instance.setCanBePlayedFromGraveyard(dto.canBePlayedFromGraveyard());
         instance.setInExilePlayable(dto.inExilePlayable());
+        instance.setFaceDown(dto.faceDown());
+        instance.setForetold(dto.foretold());
         Map<CounterKey, GameCardCounter> existingCounters = new HashMap<>();
         for (GameCardCounter counter : instance.getCounters()) {
             existingCounters.put(new CounterKey(counter.getType(), counter.getName()), counter);
@@ -593,6 +609,7 @@ public class GameStateService {
                 instance.getPower(),
                 instance.getToughness(),
                 instance.isTapped(),
+                instance.isSummoningSick(),
                 instance.isToken(),
                 instance.isCommander(),
                 instance.getCommanderManaTax(),
@@ -604,6 +621,8 @@ public class GameStateService {
                 instance.isCanBePlayedFromExile(),
                 instance.isCanBePlayedFromGraveyard(),
                 instance.isInExilePlayable(),
+                instance.isFaceDown(),
+                instance.isForetold(),
                 counters,
                 attached);
     }

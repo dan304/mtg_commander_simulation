@@ -659,4 +659,32 @@
         <sql>ALTER TABLE player_seats ADD CONSTRAINT player_seats_seat_check CHECK (seat_number BETWEEN 1 AND 4)</sql>
     </changeSet>
 
+    <changeSet id="active-game-and-foretell-state" author="developer">
+        <addColumn tableName="game_sessions">
+            <column name="active_game" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <addColumn tableName="game_card_instances">
+            <column name="face_down" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <column name="foretold" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <sql>CREATE UNIQUE INDEX uq_game_sessions_single_active_game
+             ON game_sessions (active_game) WHERE active_game = TRUE</sql>
+        <sql>ALTER TABLE game_card_instances ADD CONSTRAINT game_card_instances_foretold_face_down
+             CHECK (NOT foretold OR face_down)</sql>
+    </changeSet>
+
+    <changeSet id="game-card-summoning-sick" author="developer">
+        <addColumn tableName="game_card_instances">
+            <column name="summoning_sick" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
 </databaseChangeLog>

@@ -9,8 +9,9 @@ describe('GameStateApiService', () => {
     const card = (id: number) => ({
       gameInstanceId: id, id: null, sfyllId: null, scryfallId: null, name: `Card ${id}`, text: '',
       manaAsString: '', manaCost: '', typeLine: 'Creature', type: [], colour: [], power: null, toughness: null,
-      tapped: false, isToken: false, isCommander: false, commanderManaTax: 0, planeswalkerLoyalty: 0,
+      tapped: false, summoningSick: false, isToken: false, isCommander: false, commanderManaTax: 0, planeswalkerLoyalty: 0,
       powerIncreaseFromText: 0, toughnessIncreaseFromText: 0, inExile: false, inGraveyard: false,
+      faceDown: false, foretold: false,
       canBePlayedFromExile: false, canBePlayedFromGraveyard: false, inExilePlayable: false,
       counters: [], attached: []
     });

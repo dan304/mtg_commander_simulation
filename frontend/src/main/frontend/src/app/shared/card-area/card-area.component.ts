@@ -86,6 +86,22 @@ export class CardAreaComponent {
     card.rawStats = !card.rawStats;
   }
 
+  setFaceDown(card: Card, event: Event): void {
+    const input = event.target as HTMLInputElement;
+    card.faceDown = input.checked;
+    if (!card.faceDown) {
+      card.foretold = false;
+    }
+  }
+
+  setForetold(card: Card, event: Event): void {
+    const input = event.target as HTMLInputElement;
+    card.foretold = input.checked;
+    if (card.foretold) {
+      card.faceDown = true;
+    }
+  }
+
   isSelected(card: Card): boolean {
     return this.selectedCard === card;
   }
@@ -125,6 +141,9 @@ export class CardAreaComponent {
     sourceCards.splice(cardIndex, 1);
     card.isToken = this.playAsToken;
     card.tapped = this.playTapped;
+    if (this.areaKey === 'battlefield') {
+      card.applySummoningSickness();
+    }
     this.cards.push(card);
     this.cardPlayed.emit(this.areaKey);
     this.closePlayDialog();

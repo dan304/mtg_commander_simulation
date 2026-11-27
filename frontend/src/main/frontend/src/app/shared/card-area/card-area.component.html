@@ -53,6 +53,18 @@
                 [title]="card.getName()"
                 [attr.aria-label]="'Card name: ' + card.getName()"
                 readonly>
+                @if (areaKey === 'exiled') {
+                  <div class="exile-flags" (click)="$event.stopPropagation()">
+                    <label>
+                      <input type="checkbox" [checked]="card.faceDown" (change)="setFaceDown(card, $event)">
+                      Face down
+                    </label>
+                    <label>
+                      <input type="checkbox" [checked]="card.foretold" (change)="setForetold(card, $event)">
+                      Foretold
+                    </label>
+                  </div>
+                }
                 <span class="mana-cost" [title]="card.getManaCost()">
                   {{card.getManaCost()}}
                 </span>
@@ -93,7 +105,14 @@
                   [attr.aria-label]="card.tapped ? 'tapped' : 'untapped'"
                   role="img">
                 </i>
-                @if (isCreature(card)) {
+                @if (card.summoningSick) {
+                  <i
+                    class="summoning-sick-status pi pi-clock"
+                    title="summoning sick"
+                    aria-label="summoning sick"
+                    role="img">
+                  </i>
+                }
                   <span
                     *ngIf="card.rawStats"
                     class="creature-stats stats-toggle"

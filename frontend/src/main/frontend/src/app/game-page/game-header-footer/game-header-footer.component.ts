@@ -36,8 +36,9 @@ export class GameHeaderFooterComponent {
   ];
 
   slotLabel(slot: GameSession): string {
-    return slot.defaultTemplate ? 'Default'
+    const label = slot.defaultTemplate ? 'Default'
       : (slot.sessionTitle?.trim() ? slot.sessionTitle : `Save-${slot.id}`);
+    return slot.activeGame ? `${label} (Active)` : label;
   }
 
   get selectedSlotLabel(): string {

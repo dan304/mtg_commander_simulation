@@ -43,6 +43,7 @@ public record GameStateDto(
             String power,
             String toughness,
             boolean tapped,
+            boolean summoningSick,
             boolean isToken,
             boolean isCommander,
             int commanderManaTax,
@@ -54,6 +55,8 @@ public record GameStateDto(
             boolean canBePlayedFromExile,
             boolean canBePlayedFromGraveyard,
             boolean inExilePlayable,
+            boolean faceDown,
+            boolean foretold,
             List<CounterDto> counters,
             List<CardInstanceDto> attached) {
     }

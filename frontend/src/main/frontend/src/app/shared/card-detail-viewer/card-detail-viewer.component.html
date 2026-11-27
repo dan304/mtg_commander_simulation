@@ -33,7 +33,10 @@
     </section>
     <label class="tapped-control">
       <input type="checkbox" [(ngModel)]="selectedCard.tapped">
-      <span>Tapped</span>
+    </label>
+    <label class="tapped-control">
+      <input type="checkbox" [(ngModel)]="selectedCard.summoningSick">
+      <span>Summoning sick</span>
     </label>
     <a
       [href]="getScryfallUrl(selectedCard)"

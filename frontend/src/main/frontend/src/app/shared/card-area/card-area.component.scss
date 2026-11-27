@@ -41,6 +41,18 @@
   color: var(--theme-text);
 }
 
+.exile-flags {
+  display: grid;
+  gap: 2px;
+  font-size: 0.75rem;
+}
+
+.exile-flags label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .card-strip {
   display: flex;
   flex-wrap: nowrap;
@@ -256,6 +268,12 @@
 
 .tapped-status.tapped {
   transform: rotate(90deg);
+}
+
+.summoning-sick-status {
+  align-self: center;
+  color: var(--theme-text-strong);
+  line-height: 1;
 }
 
 .creature-stats {

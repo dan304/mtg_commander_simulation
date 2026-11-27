@@ -153,7 +153,7 @@ module contains persistence/domain code; it is not a Spring Boot application.
 - GET `/api/cards/{id}` - Get specific card
 
 ### Game State
-- GET `/api/game/slots` - List sessions with their ID, slot key, title and default-template flag
+- GET `/api/game/slots` - List sessions with their ID, slot key, title, default-template and active-game flags
 - GET `/api/game/{slot}` - Load a complete four-player game state
 - PUT `/api/game/{slot}` - Save the complete game state (optimistic version check)
 - POST `/api/game/{sourceSlot}/snapshots/{targetSlot}` - Create a new named copy; existing slots are not overwritten
@@ -161,6 +161,26 @@ module contains persistence/domain code; it is not a Spring Boot application.
 - GET `/api/game/player-states?playerId={id}` - List saved states for a persistent player ID
 - GET `/api/game/player-states/{id}` - Load one player state
 - PUT `/api/game/player-states/{id}` - Save one player state using the returned DTO and version
+
+### AI Information API
+These read-only routes expose only the active game. Loading a saved game or creating a fresh save makes it
+active; loading the default template clears the active game. Requests return HTTP 404 when no saved game is
+active. Public routes require no API key; they expose only public information and are intended for local use.
+
+- GET `/api/ai/v1/game/state` - Active slot, turn, phase, current player and version
+- GET `/api/ai/v1/game/players` - Public player totals and counts, including hand/library sizes
+- GET `/api/ai/v1/game/battlefield` - Battlefield cards by player
+- GET `/api/ai/v1/game/graveyards` - Graveyard cards by player
+- GET `/api/ai/v1/game/command-zones` - Command-zone cards by player
+- GET `/api/ai/v1/game/exile` - Exiled cards by player; face-down cards are represented by a generic
+  placeholder without identity or card text
+- GET `/api/ai/v1/game/lands` - Lands by player
+- GET `/api/ai/v1/me/hand` - The API-key owner's hand
+- GET `/api/ai/v1/me/foretold-cards` - The API-key owner's foretold exiled cards
+
+The two `/me` routes require the owner's `X-Api-Key` header and return HTTP 401 for a missing or invalid key.
+They do not accept a player/seat parameter. These endpoints are read-only; access leases for other players'
+hidden information and administrative lease controls are not implemented yet.
 
 The player-state DTO contains its own `id`, the persistent `playerId` (`Long`), `slotKey`,
 game `version`, optional `preparedDeckId`, and a `player` object in the existing frontend shape.
@@ -180,9 +200,10 @@ after the selected editable slot has been loaded, preventing accidental overwrit
 
 ## Security
 
-The current game and card APIs are permitted without authentication for local use. Access-management
-routes require authentication, but the frontend does not currently provide a login flow. Do not expose
-this development configuration to an untrusted network.
+The current game and card APIs, and the public AI information routes, are permitted without authentication
+for local use. The private AI routes validate `X-Api-Key` at the controller boundary. Access-management
+routes require authentication, but the frontend does not currently provide a login flow. Do not expose this
+development configuration to an untrusted network.
 
 ## Data Model
 
@@ -389,40 +410,12 @@ The game page at `/cmdgame` has this layout:
 - Added header and footer components to maintain consistent UI elements across pages
 - Integrated with existing application structure and services
 
-## Planned: AI Player Endpoints (TODO)
+## AI Player API: Remaining Work
 
-The next steps are mostly backend controllers and endpoints so that AI players can play without
-cheating. They only get **read-only** access to the information a human player at the table would see.
-
-### Endpoints to build (read-only)
-- `GET /api/ai/game/{session}/public` - turn, phase, current player, life points, commander damage,
-  all battlefields, graveyards, exile, command zones, hand and library *sizes* of every player
-- `GET /api/ai/game/{session}/me` - the caller's own hand, available mana/lands, library size
-  (never the order or content of any library)
-- `GET /api/ai/game/{session}/players/{seat}/battlefield|graveyard|exile` - single zones
-- `GET /api/ai/game/{session}/grants` - the caller's currently open one-time grants
-
-### Securing the endpoints with individual keys
-- One random API key per AI seat (at least 32 bytes, URL-safe), already generated and managed on the Deck
-  Assignment page (table `player_seats`, stable across sessions and saves). Keys are stored in clear text so the UI can show
-  them again; for the AI filter compare in constant time.
-- Sent as `Authorization: Bearer <key>` or `X-Api-Key`. A Spring Security filter resolves the key to
-  `(session, seat)` and puts it into the security context. Controllers never take the seat from the
-  URL for "own" data, they use the seat of the key, so one AI cannot read another AI's hand.
-- Separate security chain for `/api/ai/**`: stateless, GET only, rate limited. Keys can be revoked or
-  regenerated from the frontend, and expire when the session is deleted.
-- Responses use dedicated DTOs (no entities); hidden information is removed on the server.
-
-### One-time reveals by the human player
-When a card allows seeing hidden information (opponent's hand, scry, top cards of a library), the
-human player creates a *grant* in the UI instead of widening the key's permissions:
-- Table `ai_grant(id, session_id, seat, type, target_seat, card_instance_ids, remaining_uses, expires_at)`;
-  types such as `HAND_REVEAL`, `LIBRARY_TOP_N`, `CARD_REVEAL`.
-- `LIBRARY_TOP_N` stores the card instance ids visible at grant time (a snapshot), so a later shuffle
-  does not leak other cards; the AI reads them once via `GET .../grants/{id}/content`.
-- Grants are consumed on first read (or expire after the turn/phase), are logged, and can be revoked
-  by the human at any time.
-- The frontend gets a "Reveal to AI" action in the interaction menu that creates a grant.
+The public and own-private read endpoints are implemented as described above. Remaining work includes
+persisted, game-scoped access leases for opponents' hidden information, human approval/revocation UI,
+auditing without storing revealed card contents, and broader authorization/visibility integration tests.
+See [Todos_endpoints_for_AI.txt](Todos_endpoints_for_AI.txt) for the refined task breakdown.
 
 ## AI Assistant Development Guidelines
 

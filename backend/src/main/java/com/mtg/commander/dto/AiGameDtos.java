@@ -1,0 +1,73 @@
+package com.mtg.commander.dto;
+
+import java.util.List;
+import java.util.Map;
+
+public final class AiGameDtos {
+    private AiGameDtos() {
+    }
+
+    public record GameState(
+            String slotKey,
+            int turnNumber,
+            String currentPhase,
+            Integer currentPlayerId,
+            long version) {
+    }
+
+    public record PlayerSummary(
+            int playerId,
+            String name,
+            int lifePoints,
+            int poisonCounters,
+            Map<Integer, Integer> commanderDamageByPlayerId,
+            int handSize,
+            int deckSize,
+            int battlefieldSize,
+            int graveyardSize,
+            int exileSize,
+            int landsSize,
+            int commandZoneSize,
+            Card commander) {
+    }
+
+    public record PlayerZone(int playerId, List<Card> cards) {
+    }
+
+    public record Card(
+            String name,
+            boolean faceDown,
+            String text,
+            String manaCost,
+            String typeLine,
+            List<String> colours,
+            String power,
+            String toughness,
+            boolean tapped,
+            boolean summoningSick,
+            boolean token,
+            boolean commander,
+            int commanderManaTax,
+            int planeswalkerLoyalty,
+            int powerIncreaseFromText,
+            int toughnessIncreaseFromText,
+            List<Counter> counters,
+            List<String> attachedCardNames) {
+    }
+
+    public record Counter(String type, int amount, String name) {
+    }
+
+    public record PrivateCards(int playerId, List<PrivateCard> cards) {
+    }
+
+    public record PrivateCard(
+            Long instanceId,
+            String name,
+            String text,
+            String manaCost,
+            String typeLine,
+            boolean faceDown,
+            boolean foretold) {
+    }
+}
