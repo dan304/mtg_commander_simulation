@@ -80,6 +80,7 @@ Hibernate:
         g1_0.created_at,
         g1_0.current_phase,
         g1_0.current_player_id,
+
         g1_0.slot_key,
         g1_0.turn_number,
         g1_0.updated_at,

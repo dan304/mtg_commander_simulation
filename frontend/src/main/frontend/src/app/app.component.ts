@@ -14,6 +14,16 @@ export class AppComponent {
   @HostBinding('class.dark-mode')
   isDarkMode = false;
 
+  adminMenuOpen = false;
+
+  toggleAdminMenu(): void {
+    this.adminMenuOpen = !this.adminMenuOpen;
+  }
+
+  closeAdminMenu(): void {
+    this.adminMenuOpen = false;
+  }
+
   toggleTheme(): void {
     this.isDarkMode = !this.isDarkMode;
   }

@@ -16,6 +16,8 @@ import { HeaderFooterModule } from './shared/header-footer/header-footer.module'
 import { DeckAssignmentModule } from './deck-assignment/deck-assignment.module';
 import { RouterModule, Routes } from '@angular/router';
 import { DeckAssignmentPageComponent } from './deck-assignment/deck-assignment-page.component';
+import { EndpointsOverviewModule } from './endpoints-overview/endpoints-overview.module';
+import { EndpointsOverviewComponent } from './endpoints-overview/endpoints-overview.component';
 
 const routes: Routes = [
   { path: '', component: HomeComponent },
@@ -23,6 +25,7 @@ const routes: Routes = [
   { path: 'database-overview', component: DatabaseOverviewComponent },
   { path: 'deckassignment', component: DeckAssignmentPageComponent },
   { path: 'cardAreaPreview', component: CardAreaPreviewComponent },
+  { path: 'endpoints-overview', component: EndpointsOverviewComponent },
   { path: '**', redirectTo: '' }
 ];
 
@@ -37,6 +40,7 @@ const routes: Routes = [
     DatabaseOverviewModule,
     CardAreaPreviewModule,
     DeckAssignmentModule,
+    EndpointsOverviewModule,
     HeaderFooterModule,
     RouterModule.forRoot(routes)
   ],

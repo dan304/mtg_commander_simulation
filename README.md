@@ -104,15 +104,15 @@ the database, however many there are.
 - Human flag and keys live in the table `player_seats` (seat 1–4) and are **not** bound to a game
   session, so they stay the same when another save is loaded or the backend restarts; an AI keeps its
   seat number across game states.
-- Endpoints: `GET /api/seats`, `PUT /api/seats/{seat}/human`, `GET|POST /api/seats/{seat}/api-key`
-  (read / regenerate). `PlayerSeatService.findSeatByApiKey` resolves a key to its seat for the planned
-  AI endpoints.
-- Protection: `HumanRequestGuard` rejects these endpoints (HTTP 403) when the request carries an
-  `Authorization` or `X-Api-Key` header (i.e. an AI client), does not come from a loopback address or has
-  no `Origin`/`Referer` of the frontend (`app.human-origins`, default `http://localhost:4201,http://localhost:8080`).
-  There is no login yet, so this stops AIs that use their own key and remote hosts, but not a local
-  script that forges the `Origin` header; add real authentication before exposing the app. Keys are stored
-  in clear text because the UI must be able to show them again.
+- Endpoints: `GET /api/admin/seats`, `PUT /api/admin/seats/{seat}/human`, `GET|POST /api/admin/seats/{seat}/api-key`
+  (read / regenerate). `PlayerSeatService.findSeatByApiKey` resolves a key to its seat for the AI endpoints.
+- Protection: everything under `/api/admin/**` requires a human session and a CSRF token. The human logs in with
+  `POST /api/admin/login` (`{"password": "..."}`, password from `app.admin.password`; if empty a random one is
+  logged at startup). The session cookie is the identity; an `X-Api-Key` never grants it. State-changing admin
+  requests must echo the `XSRF-TOKEN` cookie in an `X-XSRF-TOKEN` header, which the frontend seat service does
+  (it prompts for the password on HTTP 401).
+  Unauthenticated requests get HTTP 401. Keys are stored in clear text for now (see T04 in
+  `Todos_endpoints_for_AI.txt`).
 
 **Deck endpoints**
 - GET `/api/prepared-decks` - List decks (id, name, description)
@@ -201,9 +201,11 @@ after the selected editable slot has been loaded, preventing accidental overwrit
 ## Security
 
 The current game and card APIs, and the public AI information routes, are permitted without authentication
-for local use. The private AI routes validate `X-Api-Key` at the controller boundary. Access-management
-routes require authentication, but the frontend does not currently provide a login flow. Do not expose this
-development configuration to an untrusted network.
+for local use. The private AI routes validate `X-Api-Key` at the controller boundary. Everything under
+`/api/admin/**` requires a human session and CSRF token (see the seat section). The prototype `/api/access/*`
+access-code endpoints were removed; persisted request/lease/audit tables (`access_requests`,
+`access_leases`, `access_audit_events`) and `AccessRecordService` replace them, with the HTTP request and
+decision routes still to come (T13/T14). Do not expose this development configuration to an untrusted network.
 
 ## Data Model
 

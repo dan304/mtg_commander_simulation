@@ -31,6 +31,22 @@ class AiGameControllerTest {
     }
 
     @Test
+    void foretoldCardsUseSeatResolvedFromApiKeyAndRejectInvalidKey() {
+        AiGameInformationService gameInformation = mock(AiGameInformationService.class);
+        PlayerSeatService playerSeats = mock(PlayerSeatService.class);
+        AiGameDtos.PrivateCards cards = new AiGameDtos.PrivateCards(2, List.of());
+        when(playerSeats.findSeatByApiKey("seat-2")).thenReturn(Optional.of(2));
+        when(playerSeats.findSeatByApiKey("bad")).thenReturn(Optional.empty());
+        when(gameInformation.getForetoldCards(2)).thenReturn(cards);
+        AiGameController controller = new AiGameController(gameInformation, playerSeats);
+
+        assertThat(controller.getForetoldCards("seat-2")).isSameAs(cards);
+        assertThatThrownBy(() -> controller.getForetoldCards("bad"))
+                .isInstanceOf(ResponseStatusException.class);
+        verify(gameInformation, org.mockito.Mockito.never()).getForetoldCards(1);
+    }
+
+    @Test
     void privateHandRejectsMissingApiKey() {
         AiGameController controller = new AiGameController(
                 mock(AiGameInformationService.class), mock(PlayerSeatService.class));

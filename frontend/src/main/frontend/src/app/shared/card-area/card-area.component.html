@@ -53,6 +53,9 @@
                 [title]="card.getName()"
                 [attr.aria-label]="'Card name: ' + card.getName()"
                 readonly>
+                @if (card.foretold) {
+                  <span class="foretold-badge">Foretold</span>
+                }
                 @if (areaKey === 'exiled') {
                   <div class="exile-flags" (click)="$event.stopPropagation()">
                     <label>
@@ -113,6 +116,7 @@
                     role="img">
                   </i>
                 }
+                @if (isCreature(card)) {
                   <span
                     *ngIf="card.rawStats"
                     class="creature-stats stats-toggle"
@@ -147,8 +151,8 @@
             }
           </div>
         </div>
-      }
-    </section>
+  }
+</section>
 
     @if (showPlayDialog) {
       <div class="play-dialog-backdrop" (click)="closePlayDialog()">

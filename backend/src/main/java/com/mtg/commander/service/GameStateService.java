@@ -42,6 +42,7 @@ public class GameStateService {
     private final EntityManager entityManager;
     private final FreshGameInitializer freshGameInitializer;
     private final ActiveGameService activeGameService;
+    private final AiVisibilityService aiVisibilityService;
 
     public GameStateService(
             GameSessionRepository gameSessionRepository,
@@ -50,7 +51,8 @@ public class GameStateService {
             PlayerService playerService,
             EntityManager entityManager,
             FreshGameInitializer freshGameInitializer,
-            ActiveGameService activeGameService) {
+            ActiveGameService activeGameService,
+            AiVisibilityService aiVisibilityService) {
         this.gameSessionRepository = gameSessionRepository;
         this.gameCardInstanceRepository = gameCardInstanceRepository;
         this.cardRepository = cardRepository;
@@ -58,6 +60,7 @@ public class GameStateService {
         this.entityManager = entityManager;
         this.freshGameInitializer = freshGameInitializer;
         this.activeGameService = activeGameService;
+        this.aiVisibilityService = aiVisibilityService;
     }
 
     @Transactional
@@ -244,6 +247,7 @@ public class GameStateService {
             gameCardInstanceRepository.deleteAllById(removedIds);
         }
         entityManager.flush();
+        aiVisibilityService.expireSourcesLeavingPlay(session);
         return toDto(session);
     }
 

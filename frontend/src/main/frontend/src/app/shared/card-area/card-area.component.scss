@@ -270,6 +270,17 @@
   transform: rotate(90deg);
 }
 
+.foretold-badge {
+  align-self: flex-start;
+  padding: 0 0.4rem;
+  border-radius: 0.5rem;
+  background: #6b4fa3;
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
 .summoning-sick-status {
   align-self: center;
   color: var(--theme-text-strong);

@@ -686,5 +686,177 @@
             </column>
         </addColumn>
     </changeSet>
+    <changeSet id="access-requests-leases-audit" author="developer">
+        <createTable tableName="access_requests">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" primaryKeyName="access_requests_pkey" nullable="false"/>
+            </column>
+            <column name="game_session_id" type="BIGINT">
+                <constraints nullable="false" foreignKeyName="fk_access_requests_game"
+                             references="game_sessions(id)" deleteCascade="true"/>
+            </column>
+            <column name="requester_seat" type="INTEGER"><constraints nullable="false"/></column>
+            <column name="target_seat" type="INTEGER"><constraints nullable="false"/></column>
+            <column name="scope" type="VARCHAR(30)"><constraints nullable="false"/></column>
+            <column name="source_card_name" type="VARCHAR(255)"><constraints nullable="false"/></column>
+            <column name="reason" type="VARCHAR(500)"><constraints nullable="false"/></column>
+            <column name="requested_amount" type="INTEGER"><constraints nullable="false"/></column>
+            <column name="card_filter" type="VARCHAR(255)"/>
+            <column name="status" type="VARCHAR(20)"><constraints nullable="false"/></column>
+            <column name="turn_number" type="INTEGER"><constraints nullable="false"/></column>
+            <column name="created_at" type="TIMESTAMP WITH TIME ZONE"><constraints nullable="false"/></column>
+            <column name="expires_at" type="TIMESTAMP WITH TIME ZONE"><constraints nullable="false"/></column>
+            <column name="decided_at" type="TIMESTAMP WITH TIME ZONE"/>
+            <column name="decided_by" type="VARCHAR(100)"/>
+            <column name="decision_reason" type="VARCHAR(500)"/>
+            <column name="version" type="BIGINT" defaultValueNumeric="0"><constraints nullable="false"/></column>
+        </createTable>
+        <sql>ALTER TABLE access_requests ADD CONSTRAINT access_requests_seats_check
+             CHECK (requester_seat BETWEEN 1 AND 4 AND target_seat BETWEEN 1 AND 4)</sql>
+        <sql>ALTER TABLE access_requests ADD CONSTRAINT access_requests_status_check
+             CHECK (status IN ('PENDING', 'APPROVED', 'DENIED', 'EXPIRED', 'CANCELLED'))</sql>
+        <createIndex tableName="access_requests" indexName="idx_access_requests_game_status">
+            <column name="game_session_id"/>
+            <column name="status"/>
+        </createIndex>
+
+        <createTable tableName="access_leases">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" primaryKeyName="access_leases_pkey" nullable="false"/>
+            </column>
+            <column name="request_id" type="BIGINT">
+                <constraints nullable="false" foreignKeyName="fk_access_leases_request"
+                             references="access_requests(id)" deleteCascade="true"/>
+            </column>
+            <column name="game_session_id" type="BIGINT">
+                <constraints nullable="false" foreignKeyName="fk_access_leases_game"
+                             references="game_sessions(id)" deleteCascade="true"/>
+            </column>
+            <column name="requester_seat" type="INTEGER"><constraints nullable="false"/></column>
+            <column name="target_seat" type="INTEGER"><constraints nullable="false"/></column>
+            <column name="scope" type="VARCHAR(30)"><constraints nullable="false"/></column>
+            <column name="max_amount" type="INTEGER"><constraints nullable="false"/></column>
+            <column name="allowed_zones" type="VARCHAR(100)"/>
+            <column name="card_filter" type="VARCHAR(255)"/>
+            <column name="max_uses" type="INTEGER" defaultValueNumeric="1"><constraints nullable="false"/></column>
+            <column name="uses_consumed" type="INTEGER" defaultValueNumeric="0"><constraints nullable="false"/></column>
+            <column name="status" type="VARCHAR(20)"><constraints nullable="false"/></column>
+            <column name="created_at" type="TIMESTAMP WITH TIME ZONE"><constraints nullable="false"/></column>
+            <column name="expires_at" type="TIMESTAMP WITH TIME ZONE"><constraints nullable="false"/></column>
+            <column name="consumed_at" type="TIMESTAMP WITH TIME ZONE"/>
+            <column name="revoked_at" type="TIMESTAMP WITH TIME ZONE"/>
+            <column name="approved_by" type="VARCHAR(100)"><constraints nullable="false"/></column>
+            <column name="version" type="BIGINT" defaultValueNumeric="0"><constraints nullable="false"/></column>
+        </createTable>
+        <sql>ALTER TABLE access_leases ADD CONSTRAINT access_leases_seats_check
+             CHECK (requester_seat BETWEEN 1 AND 4 AND target_seat BETWEEN 1 AND 4)</sql>
+        <sql>ALTER TABLE access_leases ADD CONSTRAINT access_leases_uses_check
+             CHECK (max_uses >= 1 AND uses_consumed >= 0 AND uses_consumed &lt;= max_uses)</sql>
+        <sql>ALTER TABLE access_leases ADD CONSTRAINT access_leases_status_check
+             CHECK (status IN ('ACTIVE', 'CONSUMED', 'EXPIRED', 'REVOKED'))</sql>
+        <createIndex tableName="access_leases" indexName="idx_access_leases_game_status">
+            <column name="game_session_id"/>
+            <column name="status"/>
+        </createIndex>
+
+        <createTable tableName="access_audit_events">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" primaryKeyName="access_audit_events_pkey" nullable="false"/>
+            </column>
+            <column name="game_session_id" type="BIGINT">
+                <constraints nullable="false" foreignKeyName="fk_access_audit_game"
+                             references="game_sessions(id)" deleteCascade="true"/>
+            </column>
+            <column name="turn_number" type="INTEGER"><constraints nullable="false"/></column>
+            <column name="event_type" type="VARCHAR(30)"><constraints nullable="false"/></column>
+            <column name="request_id" type="BIGINT"/>
+            <column name="lease_id" type="BIGINT"/>
+            <column name="actor_type" type="VARCHAR(10)"><constraints nullable="false"/></column>
+            <column name="actor_seat" type="INTEGER"/>
+            <column name="target_seat" type="INTEGER"/>
+            <column name="scope" type="VARCHAR(30)"/>
+            <column name="detail" type="VARCHAR(500)"/>
+            <column name="created_at" type="TIMESTAMP WITH TIME ZONE"><constraints nullable="false"/></column>
+        </createTable>
+        <createIndex tableName="access_audit_events" indexName="idx_access_audit_game">
+            <column name="game_session_id"/>
+            <column name="id"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="ai-private-memory" author="developer">
+        <createTable tableName="ai_private_notes">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" primaryKeyName="ai_private_notes_pkey" nullable="false"/>
+            </column>
+            <column name="game_session_id" type="BIGINT">
+                <constraints nullable="false" foreignKeyName="fk_ai_private_notes_game"
+                             references="game_sessions(id)" deleteCascade="true"/>
+            </column>
+            <column name="seat" type="INTEGER"><constraints nullable="false"/></column>
+            <column name="content" type="VARCHAR(4096)"><constraints nullable="false"/></column>
+            <column name="updated_at" type="TIMESTAMP WITH TIME ZONE"><constraints nullable="false"/></column>
+        </createTable>
+        <addUniqueConstraint tableName="ai_private_notes" columnNames="game_session_id, seat"
+                             constraintName="uq_ai_private_note_game_seat"/>
+        <sql>ALTER TABLE ai_private_notes ADD CONSTRAINT ai_private_notes_seat_check CHECK (seat BETWEEN 1 AND 4)</sql>
+
+        <createTable tableName="ai_revealed_observations">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" primaryKeyName="ai_revealed_observations_pkey" nullable="false"/>
+            </column>
+            <column name="game_session_id" type="BIGINT">
+                <constraints nullable="false" foreignKeyName="fk_ai_revealed_observations_game"
+                             references="game_sessions(id)" deleteCascade="true"/>
+            </column>
+            <column name="recipient_seat" type="INTEGER"><constraints nullable="false"/></column>
+            <column name="source_card_name" type="VARCHAR(255)"><constraints nullable="false"/></column>
+            <column name="target_seat" type="INTEGER"><constraints nullable="false"/></column>
+            <column name="turn_number" type="INTEGER"><constraints nullable="false"/></column>
+            <column name="zone" type="VARCHAR(20)"><constraints nullable="false"/></column>
+            <column name="card_instance_id" type="BIGINT"/>
+            <column name="card_name" type="VARCHAR(255)"><constraints nullable="false"/></column>
+            <column name="card_text" type="TEXT"/>
+            <column name="mana_cost" type="VARCHAR(100)"/>
+            <column name="type_line" type="VARCHAR(255)"/>
+            <column name="observed_at" type="TIMESTAMP WITH TIME ZONE"><constraints nullable="false"/></column>
+        </createTable>
+        <sql>ALTER TABLE ai_revealed_observations ADD CONSTRAINT ai_revealed_observations_seats_check
+             CHECK (recipient_seat BETWEEN 1 AND 4 AND target_seat BETWEEN 1 AND 4)</sql>
+        <createIndex tableName="ai_revealed_observations" indexName="idx_ai_revealed_game_recipient">
+            <column name="game_session_id"/>
+            <column name="recipient_seat"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="ai-persistent-visibility-grants" author="developer">
+        <createTable tableName="ai_visibility_grants">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" primaryKeyName="ai_visibility_grants_pkey" nullable="false"/>
+            </column>
+            <column name="game_session_id" type="BIGINT">
+                <constraints nullable="false" foreignKeyName="fk_ai_visibility_grants_game"
+                             references="game_sessions(id)" deleteCascade="true"/>
+            </column>
+            <column name="viewer_seat" type="INTEGER"><constraints nullable="false"/></column>
+            <column name="target_seat" type="INTEGER"><constraints nullable="false"/></column>
+            <column name="source_permanent_instance_id" type="BIGINT"><constraints nullable="false"/></column>
+            <column name="max_top_cards" type="INTEGER"><constraints nullable="false"/></column>
+            <column name="status" type="VARCHAR(30)"><constraints nullable="false"/></column>
+            <column name="created_at" type="TIMESTAMP WITH TIME ZONE"><constraints nullable="false"/></column>
+            <column name="revoked_at" type="TIMESTAMP WITH TIME ZONE"/>
+        </createTable>
+        <sql>ALTER TABLE ai_visibility_grants ADD CONSTRAINT ai_visibility_grants_seats_check
+             CHECK (viewer_seat BETWEEN 1 AND 4 AND target_seat BETWEEN 1 AND 4)</sql>
+        <sql>ALTER TABLE ai_visibility_grants ADD CONSTRAINT ai_visibility_grants_top_count_check
+             CHECK (max_top_cards BETWEEN 1 AND 10)</sql>
+        <sql>ALTER TABLE ai_visibility_grants ADD CONSTRAINT ai_visibility_grants_status_check
+             CHECK (status IN ('ACTIVE', 'REVOKED', 'SOURCE_LEFT_PLAY'))</sql>
+        <createIndex tableName="ai_visibility_grants" indexName="idx_ai_visibility_game_viewer_status">
+            <column name="game_session_id"/>
+            <column name="viewer_seat"/>
+            <column name="status"/>
+        </createIndex>
+    </changeSet>
 
 </databaseChangeLog>

@@ -125,7 +125,7 @@ PHASE 0 - Contracts, identity, and safe boundaries
 
 PHASE 1 - Read-only public and own-private APIs
 
-[ ] T07 - Build explicit AI response projections.
+[x] T07 - Build explicit AI response projections.
     Map GameSession, PlayerGameState and GameCardInstance to dedicated AI DTOs.
     Include only the data allowed by T01; never serialize JPA entities or reuse
     GameStateDto. Keep owner and battlefield controller distinct where the
@@ -133,7 +133,7 @@ PHASE 1 - Read-only public and own-private APIs
     Acceptance: serialization tests assert that opponents' deck order, hands,
     face-down cards, internal IDs and save/write-only fields are absent.
 
-[ ] T08 - Implement the public game-state summary.
+[x] T08 - Implement the public game-state summary.
     GET /api/ai/v1/game/state returns the active slot's turn, phase, current
     player and version. GET /api/ai/v1/game/players returns the public summary
     per seat (display name, life, poison, commander damage, hand/deck counts,
@@ -143,16 +143,16 @@ PHASE 1 - Read-only public and own-private APIs
     Acceptance: all four seats see identical public fields; no card names or
     ordering from hidden zones appear.
 
-[ ] T09 - Implement public battlefield, graveyard, command-zone, exile and lands reads.
+[x] T09 - Implement public battlefield, graveyard, command-zone, exile and lands reads.
     Add GET /api/ai/v1/game/battlefield,
     /api/ai/v1/game/graveyards, /api/ai/v1/game/command-zones,
     /api/ai/v1/game/exile and /api/ai/v1/game/lands. Include visible card
     identity, controller, tapped state, counters, attachments, commander
     status and public modifiers.
     Acceptance: test each zone across all four seats and verify that face-down
-    exile is represented by a generic placeholder with no identity or card text.
+    exile (foretold) is represented by a generic placeholder with no identity or card text.
 
-[ ] T10 - Model hidden/public card visibility explicitly.
+[x] T10 - Model hidden/public card visibility explicitly.
     GameCardInstance now persists faceDown and foretold state, with a migration
     and UI controls in exile. Public projections redact face-down identities;
     define any additional reveal bookkeeping needed by the later lease/audit
@@ -160,7 +160,7 @@ PHASE 1 - Read-only public and own-private APIs
     Acceptance: a face-down exiled card's identity is hidden from every public
     DTO; its owner can read foretold cards through the own-private endpoint.
 
-[ ] T11 - Implement authenticated-seat private reads.
+[x] T11 - Implement authenticated-seat private reads.
     GET /api/ai/v1/me/hand and GET /api/ai/v1/me/foretold-cards now resolve the
     seat from X-Api-Key. Extend the private projection with other explicitly
     approved own-private fields; never accept an arbitrary seat to read a hand.
@@ -169,7 +169,7 @@ PHASE 1 - Read-only public and own-private APIs
 
 PHASE 2 - Human-approved requests and bounded leases
 
-[ ] T12 - Define the request and grant types.
+[x] T12 - Define the request and grant types.
     Use a closed enum/schema, not caller-supplied URL strings. Initial read
     scopes: HAND_VIEW, LIBRARY_TOP_N, and LIBRARY_SEARCH. Initial action scopes:
     DRAW, DISCARD, SCRY, SURVEIL, and SEARCH_AND_MOVE. Every scope has explicit
@@ -178,7 +178,7 @@ PHASE 2 - Human-approved requests and bounded leases
     Acceptance: unknown scope values, unbounded amounts, arbitrary endpoint
     strings and mismatched targets are rejected before a request is persisted.
 
-[ ] T13 - Add the AI access-request API.
+[x] T13 - Add the AI access-request API.
     POST /api/ai/v1/access-requests accepts a source card name, a concise
     effect/reason, intended target and requested operation/parameters. Return a
     request ID and status only. GET /api/ai/v1/access-requests/{id} returns that
@@ -187,7 +187,7 @@ PHASE 2 - Human-approved requests and bounded leases
     Acceptance: the AI can request but cannot approve, widen, retarget, extend
     or self-issue a grant.
 
-[ ] T14 - Add human review/decision endpoints and an approval queue UI.
+[x] T14 - Add human review/decision endpoints and an approval queue UI.
     GET /api/admin/ai/access-requests?status=PENDING lists request metadata.
     POST /api/admin/ai/access-requests/{id}/decision approves with one or more
     bounded grant definitions, or denies with an optional reason. Build an
@@ -196,7 +196,7 @@ PHASE 2 - Human-approved requests and bounded leases
     Acceptance: UI shows requester, reason, target and requested information,
     but never the hidden response; only the authenticated human can decide.
 
-[ ] T15 - Implement one-time hidden-information consumption.
+[x] T15 - Implement one-time hidden-information consumption.
     POST /api/ai/v1/leases/{leaseId}/consume verifies principal, game, target,
     scope, expiry and remaining uses atomically, then returns only the approved
     hidden payload to that AI. Store no reusable raw lease secret in the client.
@@ -206,7 +206,7 @@ PHASE 2 - Human-approved requests and bounded leases
     wrong-game access, expiry, revocation and payload non-disclosure to humans
     or other AIs.
 
-[ ] T16 - Implement effect resolution separately from information reads.
+[x] T16 - Implement effect resolution separately from information reads.
     Do not give an AI the full-game PUT route. Add operation-specific, validated
     resolution for approved actions: draw moves cards library-to-hand; discard
     moves an allowed hand card to graveyard; scry chooses cards to keep/bottom;
@@ -228,7 +228,7 @@ PHASE 2 - Human-approved requests and bounded leases
 
 PHASE 3 - Memory, persistent visibility, and decision helpers
 
-[ ] T18 - Persist private revealed-information memory.
+[x] T18 - Persist private revealed-information memory.
     Add seat- and game-scoped private notes with
     GET/PUT /api/ai/v1/me/notes; validate size and never expose notes to another
     seat. Record successful observations for only the receiving AI seat, with
@@ -237,14 +237,21 @@ PHASE 3 - Memory, persistent visibility, and decision helpers
     another AI, and define cleanup/retention when a game is deleted.
     Acceptance: an observation is available to its recipient after restart,
     but absent from every other seat's response and from public summaries.
+    Private notes and observations are scoped to the active game and seat;
+    deleting the game cascades their removal.
 
-[ ] T19 - Add revocable, turn-aware persistent visibility.
+[x] T19 - Add revocable, turn-aware persistent visibility.
     Model effects such as Future Sight, Oracle of Mul Daya and Courser of
     Kruphix as explicit active visibility grants, separate from one-time leases.
     Human can grant/revoke them; define what happens when the source permanent
     leaves play or the turn/game changes. Do not infer this state from card text.
     Acceptance: only the authorized viewer sees the permitted top card(s), and
     visibility is removed at the correct state transition or human revocation.
+    Grants survive turn changes while the source remains face up on the
+    viewer's battlefield. Switching active games hides other games' grants;
+    switching back restores them only if the source remains in play. A source
+    leaving play permanently invalidates the grant, and game deletion cascades
+    its removal. Admin grant, list and revoke routes are under /api/admin/ai.
 
 [ ] T20 - Add AI helper endpoints only when their input state is modeled.
     Candidate routes: /api/ai/v1/me/playables, /me/mana, /me/abilities,
@@ -257,6 +264,9 @@ PHASE 3 - Memory, persistent visibility, and decision helpers
     Acceptance: each helper has deterministic fixture tests and returns no
     claim of legality when the current model cannot establish it. Defer a helper
     rather than fabricate data.
+    The existing /api/ai/v1/game/insights response is labelled as a heuristic
+    suggestion and uses public battlefield data only. New mana, playability,
+    stack, priority and combat helpers remain deferred until their state exists.
 
 PHASE 4 - End-to-end security and product documentation
 
@@ -297,8 +307,7 @@ approximately 99 cards each.
 The source files serah decklist copy.txt, squirrel deck list - proper.txt,
 trample dinosauers decklist  - proper.txt and yshtola deck - proper.txt contain
 98, 99, 98 and 98 main-deck cards respectively, plus one separately listed
-commander each. Their prepared-deck amount totals are therefore short by 20,
-18, 12 and 26 cards in this SQL snapshot. The Meatsqueak source names
+commander each. The Meatsqueak source names
 Meatsqueak, Hoard Lord as commander, but its database deck has no row marked
 is_commander. Treat this as a data/import discrepancy, not as evidence that the
 source lists are incomplete.

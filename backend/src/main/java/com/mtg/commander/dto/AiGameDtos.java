@@ -58,6 +58,28 @@ public final class AiGameDtos {
     public record Counter(String type, int amount, String name) {
     }
 
+    public record SeatInsight(
+            int playerId,
+            int permanentCount,
+            int creatureCount,
+            int totalCreaturePower,
+            int artifactCount,
+            String strongestCreatureName,
+            int strongestCreaturePower,
+            int threatScore) {
+    }
+
+    public record Insights(
+            String classification,
+            List<SeatInsight> seats,
+            Integer biggestBoardPlayerId,
+            Integer greatestThreatPlayerId,
+            int totalArtifacts,
+            Integer highestPowerCreaturePlayerId,
+            String highestPowerCreatureName,
+            int highestPowerCreaturePower) {
+    }
+
     public record PrivateCards(int playerId, List<PrivateCard> cards) {
     }
 

@@ -94,6 +94,58 @@ public class AiGameInformationService {
                 .toList();
     }
 
+    /** Aggregates public (face-up battlefield) information only; threat score is a simple heuristic. */
+    @Transactional(readOnly = true)
+    public AiGameDtos.Insights getInsights() {
+        List<AiGameDtos.SeatInsight> seats = activeGameService.getActiveGame().getPlayers().stream()
+                .map(this::seatInsight)
+                .toList();
+        AiGameDtos.SeatInsight biggest = seats.stream()
+                .max(Comparator.comparingInt(AiGameDtos.SeatInsight::permanentCount)).orElse(null);
+        AiGameDtos.SeatInsight threat = seats.stream()
+                .max(Comparator.comparingInt(AiGameDtos.SeatInsight::threatScore)).orElse(null);
+        AiGameDtos.SeatInsight strongest = seats.stream()
+                .max(Comparator.comparingInt(AiGameDtos.SeatInsight::strongestCreaturePower)).orElse(null);
+        boolean hasCreature = strongest != null && strongest.strongestCreatureName() != null;
+        return new AiGameDtos.Insights("HEURISTIC_SUGGESTION_NOT_A_RULES_RULING", seats,
+                biggest == null || biggest.permanentCount() == 0 ? null : biggest.playerId(),
+                threat == null || threat.threatScore() == 0 ? null : threat.playerId(),
+                seats.stream().mapToInt(AiGameDtos.SeatInsight::artifactCount).sum(),
+                hasCreature ? strongest.playerId() : null,
+                hasCreature ? strongest.strongestCreatureName() : null,
+                hasCreature ? strongest.strongestCreaturePower() : 0);
+    }
+
+    private AiGameDtos.SeatInsight seatInsight(PlayerGameState player) {
+        List<GameCardInstance> visible = player.getBattlefield().stream()
+                .filter(card -> !card.isFaceDown()).toList();
+        List<GameCardInstance> creatures = visible.stream().filter(this::isCreature).toList();
+        int totalPower = creatures.stream().mapToInt(this::numericPower).sum();
+        GameCardInstance strongest = creatures.stream()
+                .max(Comparator.comparingInt(this::numericPower)).orElse(null);
+        int artifacts = (int) visible.stream().filter(card -> typeLineContains(card, "artifact")).count();
+        int permanents = player.getBattlefield().size() + player.getLands().size();
+        return new AiGameDtos.SeatInsight(player.getPlayerId(), permanents, creatures.size(), totalPower,
+                artifacts, strongest == null ? null : strongest.getName(),
+                strongest == null ? 0 : numericPower(strongest), totalPower + creatures.size());
+    }
+
+    private boolean isCreature(GameCardInstance card) {
+        return typeLineContains(card, "creature");
+    }
+
+    private static boolean typeLineContains(GameCardInstance card, String type) {
+        return card.getTypeLine() != null && card.getTypeLine().toLowerCase(Locale.ROOT).contains(type);
+    }
+
+    private int numericPower(GameCardInstance card) {
+        try {
+            return Integer.parseInt(card.getPower().trim()) + card.getPowerIncreaseFromText();
+        } catch (RuntimeException notANumber) {
+            return 0;
+        }
+    }
+
     private List<AiGameDtos.PlayerZone> zones(Function<PlayerGameState, List<GameCardInstance>> select) {
         return activeGameService.getActiveGame().getPlayers().stream()
                 .map(player -> new AiGameDtos.PlayerZone(player.getPlayerId(),
@@ -127,7 +179,7 @@ public class AiGameInformationService {
 
     private AiGameDtos.Card publicCard(GameCardInstance card) {
         if (card.isFaceDown()) {
-            return new AiGameDtos.Card("Face-down card", true, null, null, null, List.of(),
+            return new AiGameDtos.Card(placeholderName(card), true, null, null, null, List.of(),
                     null, null, card.isTapped(), card.isSummoningSick(), false, false, 0, 0, 0, 0,
                     card.getCounters().stream()
                             .map(counter -> new AiGameDtos.Counter(
@@ -162,9 +214,13 @@ public class AiGameInformationService {
 
     private List<String> attachedNames(GameCardInstance card) {
         return card.getAttachedCards().stream()
-                .map(attached -> attached.isFaceDown() ? "Face-down card" : attached.getName())
+                .map(attached -> attached.isFaceDown() ? placeholderName(attached) : attached.getName())
                 .sorted(Comparator.naturalOrder())
                 .toList();
+    }
+
+    private static String placeholderName(GameCardInstance card) {
+        return card.isForetold() ? "Foretold" : "Face-down card";
     }
 
     private AiGameDtos.PrivateCard privateCard(GameCardInstance card) {

@@ -58,6 +58,11 @@ public class AiGameController {
         return gameInformation.getPublicExile();
     }
 
+    @GetMapping("/game/insights")
+    public AiGameDtos.Insights getInsights() {
+        return gameInformation.getInsights();
+    }
+
     @GetMapping("/me/hand")
     public AiGameDtos.PrivateCards getHand(
             @RequestHeader(value = "X-Api-Key", required = false) String apiKey) {

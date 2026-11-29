@@ -1,4 +1,4 @@
-package com.mtg.commander.controller;
+package com.mtg.commander.webapp;
 
 import com.mtg.commander.dto.AiGameDtos;
 import com.mtg.commander.service.AiGameInformationService;
@@ -18,7 +18,7 @@ public class AvailableAttackersController {
         this.gameInformationService = gameInformationService;
     }
 
-    // Public endpoint: any of the four players' untapped, non-summoning-sick, non-stunned creatures.
+    // Public endpoint: a player's untapped, non-summoning-sick, non-stunned creatures.
     @GetMapping("/availableAttackers/{playerId}")
     public List<AiGameDtos.Card> getAvailableAttackers(@PathVariable int playerId) {
         return gameInformationService.getAvailableAttackers(playerId);
