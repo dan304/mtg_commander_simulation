@@ -3,7 +3,6 @@ package com.mtg.commander.service;
 import com.mtg.commander.model.ImportStats;
 import com.mtg.commander.repository.CardRepository;
 import com.mtg.commander.repository.ImportStatsRepository;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
