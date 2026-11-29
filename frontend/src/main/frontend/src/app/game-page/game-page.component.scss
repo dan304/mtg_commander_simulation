@@ -49,12 +49,27 @@ body {
 .player-grid {
   width: 75%;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   grid-template-rows: 1fr 1fr;
   gap: 10px;
 }
 
+.player-grid.expanded {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.player-grid.brawl-grid {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.player-area.hidden-area {
+  display: none;
+}
+
 .player-area {
+  min-width: 0;
   background-color: var(--theme-surface);
   color: var(--theme-text);
   border: 2px solid #34495e;
@@ -74,8 +89,8 @@ body {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  justify-content: flex-start;
+  gap: 8px 12px;
   margin-bottom: 8px;
   padding-bottom: 4px;
   border-bottom: 1px solid var(--theme-border);
@@ -83,7 +98,7 @@ body {
 
 .player-name-control {
   display: flex;
-  flex: 1 1 12ch;
+  flex: 0 1 auto;
   align-items: center;
   gap: 4px;
   min-width: 0;
@@ -121,6 +136,7 @@ body {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
+  margin-left: auto;
   font-size: 0.9rem;
 }
 
@@ -136,6 +152,7 @@ body {
   flex-direction: column;
   gap: 8px;
   flex-grow: 1;
+  min-width: 0;
 }
 
 .player-section {

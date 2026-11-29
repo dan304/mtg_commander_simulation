@@ -1,20 +1,55 @@
 <!-- Main Grid Layout -->
 <div class="main-container">
   <app-game-footer
+    [currentPhase]="currentPhase"
     [turnNumber]="turnNumber"
+    [saveSlot]="saveSlot"
+    [saveSlots]="saveSlots"
+    [isSaving]="isSavingGame"
+    [isLoading]="isLoadingGame"
+    [canSave]="canSaveGame"
+    [canInteract]="players.length === gameRules.playerCount"
+    [gameMode]="gameRules.gameMode"
+    [peaceTimeTurns]="gameRules.peaceTimeTurns"
+    (saveSlotChange)="saveSlot = $event"
+    (saveGame)="saveGame()"
+    (saveNewGame)="saveNewGame($event)"
+    (loadGame)="loadGame()"
     (phaseChange)="setPhase($event)"
     (nextTurn)="nextTurn()">
   </app-game-footer>
 
+  @if (gameStateError) {
+    <p class="game-state-message game-state-error" role="alert">{{gameStateError}}</p>
+  }
+  @if (gameStateStatus) {
+    <p class="game-state-message" role="status">{{gameStateStatus}}</p>
+  }
+
   <main class="main-content">
     <!-- Player Grid -->
-    <div class="player-grid">
+    <div class="player-grid" [class.expanded]="expandedPlayerId !== null"
+         [class.brawl-grid]="gameRules.gameMode === 'BRAWL'">
       <div
         *ngFor="let player of players"
         class="player-area"
+        [class.hidden-area]="expandedPlayerId !== null && expandedPlayerId !== player.playerId"
         [class.current-player]="player.playerId === currentPlayer">
         <div class="player-header">
           <div class="player-name-control">
+            <button
+              type="button"
+              (click)="toggleExpanded(player)"
+              class="edit-icon expand-icon"
+              [attr.title]="expandedPlayerId === player.playerId ? 'Reduce view (4 players)' : 'Expanded view'"
+              [attr.aria-label]="expandedPlayerId === player.playerId ? 'Reduce view' : 'Expanded view'">
+              <i
+                class="pi"
+                [class.pi-search-minus]="expandedPlayerId === player.playerId"
+                [class.pi-search-plus]="expandedPlayerId !== player.playerId"
+                aria-hidden="true">
+              </i>
+            </button>
             <button
               type="button"
               (click)="togglePlayerEdit(player)"
@@ -59,10 +94,7 @@
             </button>
           }
           <span class="player-stats">
-            <span class="player-stat">Hand: {{player.hand.length}}</span>
-            <span class="player-stat">Lands: {{player.lands.length}}</span>
             <span class="player-stat">Deck: {{player.deck.length}}</span>
-            <span class="player-stat">Poison: {{player.poisonCounters}}</span>
           </span>
         </div>
         <div class="player-info">
@@ -74,6 +106,7 @@
             [playerHand]="player.hand"
             [playerDeck]="player.deck"
             [selectedCard]="selectedCard"
+            [battlefieldCards]="battlefieldCards"
             (cardSelected)="selectCard($event, player.name)"
             (cardDragStarted)="startCardDrag($event)"
             (cardDragEnded)="endCardDrag()"
@@ -89,11 +122,13 @@
             [playerDeck]="player.deck"
             [selectedCard]="selectedCard"
             [expanded]="true"
+            [battlefieldCards]="battlefieldCards"
             (cardSelected)="selectCard($event, player.name)"
             (cardDragStarted)="startCardDrag($event)"
             (cardDragEnded)="endCardDrag()"
             (cardDropped)="dropCardOnArea($event)"
-            (cardPlayed)="onCardPlayed($event)">
+            (cardPlayed)="onCardPlayed($event)"
+            (tokenCreateRequested)="onCreateToken($event)">
           </app-card-area>
           <app-card-area
             areaTitle="Graveyard"
@@ -155,6 +190,7 @@
               <button type="button" (click)="openInteraction(player, 'hand')">Edit hand</button>
               <button type="button" (click)="openInteraction(player, 'scry')">Scry</button>
               <button type="button" (click)="openInteraction(player, 'surveil')">Surveil</button>
+              <button type="button" (click)="shuffleDeck(player)">Shuffle Deck</button>
             </div>
           }
         </div>
@@ -166,17 +202,22 @@
       <app-card-detail-viewer
         [card]="selectedCard"
         [playerName]="selectedPlayerName"
-        [battlefieldCards]="battlefieldCards">
+        [battlefieldCards]="battlefieldCards"
+        (tokenStackAction)="onTokenStackAction($event)">
       </app-card-detail-viewer>
 
       <div class="commentary-section">
         <div class="commentary-title">Planned Play &amp; Commentary:</div>
-        <textarea class="commentary-area" placeholder="Enter your planned moves and commentary here..."></textarea>
+        <textarea class="commentary-area" [(ngModel)]="plannedPlayText" placeholder="Enter your planned moves and commentary here..."></textarea>
 
         <div class="commentary-title">Player Feedback:</div>
-        <textarea class="feedback-area" placeholder="Provide feedback to AI players..."></textarea>
+        <textarea class="feedback-area" [(ngModel)]="plannedPlayFeedback" placeholder="Provide feedback to AI players..."></textarea>
 
-        <button class="post-button">Post</button>
+        <div class="planned-play-actions">
+          <button class="post-button" type="button" (click)="postPlannedPlay('PENDING')">Post</button>
+          <button class="post-button" type="button" (click)="postPlannedPlay('CONFIRMED')">Confirm / Executed</button>
+          <button class="post-button" type="button" (click)="postPlannedPlay('INVALIDATED')">Mark Invalid</button>
+        </div>
       </div>
     </div>
   </main>

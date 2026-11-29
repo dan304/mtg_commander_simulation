@@ -33,8 +33,25 @@
     </section>
     <label class="tapped-control">
       <input type="checkbox" [(ngModel)]="selectedCard.tapped">
-      <span>Tapped</span>
     </label>
+    <label class="tapped-control">
+      <input type="checkbox" [(ngModel)]="selectedCard.summoningSick">
+      <span>Summoning sick</span>
+    </label>
+    @if (selectedCard.isToken) {
+      <label class="tapped-control">
+        <span>Stack quantity (1-{{selectedCard.stackCount}})</span>
+        <input type="number" min="1" [max]="selectedCard.stackCount" [(ngModel)]="stackQuantity">
+      </label>
+      <div class="action-buttons">
+        <button type="button" class="action-button" (click)="actOnTokenStack('TAP')">Tap</button>
+        <button type="button" class="action-button" (click)="actOnTokenStack('UNTAP')">Untap</button>
+        <button type="button" class="action-button" (click)="actOnTokenStack('ADD_COUNTER')">Add counter</button>
+        <button type="button" class="action-button" (click)="actOnTokenStack('DESTROY')">Destroy</button>
+        <button type="button" class="action-button" (click)="actOnTokenStack('EXILE')">Exile</button>
+        <button type="button" class="action-button" (click)="actOnTokenStack('REMOVE')">Remove</button>
+      </div>
+    }
     <a
       [href]="getScryfallUrl(selectedCard)"
       target="_blank"

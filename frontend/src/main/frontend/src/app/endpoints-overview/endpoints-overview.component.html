@@ -1,0 +1,164 @@
+<main class="endpoints-overview">
+  <h1>Endpoints Overview</h1>
+
+  <div class="category-grid">
+    @for (category of categories; track category.title) {
+      <section class="category-panel" [attr.aria-label]="category.title + ' endpoints'">
+        <h2>{{category.title}}</h2>
+        <p class="summary">{{category.summary}}</p>
+        <ul>
+          @for (endpoint of category.endpoints; track endpoint.path) {
+            <li>
+              <span class="method">{{endpoint.method}}</span>
+              <code>{{endpoint.path}}</code>
+              <span class="description">{{endpoint.description}}</span>
+            </li>
+          }
+        </ul>
+      </section>
+    }
+  </div>
+
+  <section class="review" aria-label="Access review">
+    <h2>Access review <button type="button" (click)="reload()">Refresh</button></h2>
+    @if (error) {
+      <p class="error" role="alert">{{error}}</p>
+    }
+
+    <h3>Pending requests ({{pendingRequests.length}})</h3>
+    @if (pendingRequests.length === 0) {
+      <p class="empty">No pending requests.</p>
+    }
+    @for (request of pendingRequests; track request.id) {
+      @if (forms.get(request.id); as form) {
+        <article class="request-card">
+          <p>
+            <strong>Seat {{request.requesterSeat}}</strong> requests <strong>{{request.scope}}</strong>
+            on seat <strong>{{request.targetSeat}}</strong> (amount {{request.requestedAmount}})
+          </p>
+          <p>Source card: {{request.sourceCardName}}</p>
+          <p>Reason: {{request.reason}}</p>
+          <div class="review-form">
+            <label>Max amount
+              <input type="number" min="1" max="100" [(ngModel)]="form.maxAmount">
+            </label>
+            <label>Allowed zones
+              <input type="text" [placeholder]="allowedZoneValues.join(',')" [(ngModel)]="form.allowedZones">
+            </label>
+            <label>Card filter
+              <input type="text" [(ngModel)]="form.cardFilter">
+            </label>
+            <label>Valid minutes
+              <input type="number" min="1" max="60" [(ngModel)]="form.validMinutes">
+            </label>
+            <label>Uses
+              <input type="number" min="1" max="10" [(ngModel)]="form.maxUses">
+            </label>
+            <label>Deny reason
+              <input type="text" [(ngModel)]="form.denyReason">
+            </label>
+          </div>
+          <div class="actions">
+            <button type="button" class="approve" (click)="approve(request)">Approve</button>
+            <button type="button" class="deny" (click)="deny(request)">Deny</button>
+          </div>
+        </article>
+      }
+    }
+
+    <h3>Active leases</h3>
+    <div class="filters" aria-label="Active lease filters">
+      <label>Game session ID
+        <input type="number" min="1" [(ngModel)]="leaseGameSessionId">
+      </label>
+      <label>Requester or target seat
+        <input type="number" min="1" max="4" [(ngModel)]="leaseSeat">
+      </label>
+      <button type="button" (click)="refreshLeases()">Apply filters</button>
+    </div>
+    <table>
+      <thead>
+        <tr><th>ID</th><th>Game</th><th>Requester</th><th>Target</th><th>Scope</th><th>Uses</th><th>Status</th><th>Expires</th><th></th></tr>
+      </thead>
+      <tbody>
+        @for (lease of leases; track lease.id) {
+          <tr>
+            <td>{{lease.id}}</td>
+            <td>{{lease.gameSessionId}}</td>
+            <td>Seat {{lease.requesterSeat}}</td>
+            <td>Seat {{lease.targetSeat}}</td>
+            <td>{{lease.scope}}</td>
+            <td>{{lease.usesConsumed}} / {{lease.maxUses}}</td>
+            <td>{{lease.status}}</td>
+            <td>{{lease.expiresAt | date:'short'}}</td>
+            <td>
+              @if (lease.status === activeLeaseStatus) {
+                <button type="button" (click)="revoke(lease)">Revoke</button>
+              }
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+
+    <h3>Request history</h3>
+    <table>
+      <thead>
+        <tr><th>ID</th><th>Requester</th><th>Target</th><th>Scope</th><th>Card</th><th>Status</th><th>Created</th></tr>
+      </thead>
+      <tbody>
+        @for (request of historyRequests; track request.id) {
+          <tr>
+            <td>{{request.id}}</td>
+            <td>Seat {{request.requesterSeat}}</td>
+            <td>Seat {{request.targetSeat}}</td>
+            <td>{{request.scope}}</td>
+            <td>{{request.sourceCardName}}</td>
+            <td>{{request.status}}</td>
+            <td>{{request.createdAt | date:'short'}}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+
+    <h3>Audit log (most recent 200 matching events)</h3>
+    <div class="filters" aria-label="Audit history filters">
+      <label>Game session ID
+        <input type="number" min="1" [(ngModel)]="auditGameSessionId">
+      </label>
+      <label>Turn
+        <input type="number" min="1" [(ngModel)]="auditTurnNumber">
+      </label>
+      <label>Seat (actor or target)
+        <input type="number" min="1" max="4" [(ngModel)]="auditSeat">
+      </label>
+      <label>From
+        <input type="datetime-local" [(ngModel)]="auditFrom">
+      </label>
+      <label>To
+        <input type="datetime-local" [(ngModel)]="auditTo">
+      </label>
+      <button type="button" (click)="refreshAudit()">Apply filters</button>
+    </div>
+    <table>
+      <thead>
+        <tr><th>Time</th><th>Game</th><th>Turn</th><th>Event</th><th>Actor</th><th>Request</th><th>Lease</th><th>Target</th><th>Scope</th></tr>
+      </thead>
+      <tbody>
+        @for (event of audit; track event.id) {
+          <tr>
+            <td>{{event.createdAt | date:'medium'}}</td>
+            <td>{{event.gameSessionId}}</td>
+            <td>{{event.turnNumber}}</td>
+            <td>{{event.eventType}}</td>
+            <td>{{event.actorType}}{{event.actorSeat ? ' (seat ' + event.actorSeat + ')' : ''}}</td>
+            <td>{{event.requestId}}</td>
+            <td>{{event.leaseId}}</td>
+            <td>{{event.targetSeat}}</td>
+            <td>{{event.scope}}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </section>
+</main>

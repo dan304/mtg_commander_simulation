@@ -1,15 +1,22 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, HostListener, OnInit } from '@angular/core';
+import { SharedService } from '../shared.service';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Card } from '../../entities/Card';
-import { PlayerService } from '../../services/PlayerService';
 import { Player } from '../../entities/Player';
 import { Counter } from '../../entities/Counter';
 import { CounterType } from '../../entities/CounterType';
 import { Phase } from '../../entities/Phase';
+import { shuffleDeck } from '../../services/DeckShuffler';
+import { DEFAULT_GAME_RULES, GameRulesDto, GameStateApiService, GameStateDto, LoadedGameState } from '../../services/GameStateApiService';
+import { GameSession, NEW_SAVE_SLOT } from '../../entities/GameSession';
 import type {
   CardAreaKey,
   CardDragStartedEvent,
-  CardDropTargetEvent
+  CardDropTargetEvent,
+  CreateTokenEvent
 } from '../shared/card-area/card-area.component';
+import type { TokenStackActionEvent } from '../shared/card-detail-viewer/card-detail-viewer.component';
+import type { NewSaveConfiguration } from './game-header-footer/game-header-footer.component';
 
 type PlayerInteraction = 'draw' | 'poison' | 'commander-damage' | 'life' | 'hand' | 'scry' | 'surveil';
 type TopCardDestination = 'top' | 'bottom' | 'graveyard';
@@ -33,7 +40,16 @@ export class GamePageComponent implements OnInit {
   pendingCardMove: PendingCardMove | null = null;
   cardMoveError = '';
   currentPlayer: number = 1;
-  turnNumber: number = 14;
+  turnNumber = 1;
+  currentPhase = Phase.UPKEEP;
+  saveSlot = '';
+  saveSlots: GameSession[] = [];
+  loadedSlot = '';
+  gameStateVersion = 0;
+  gameStateError = '';
+  gameStateStatus = '';
+  isSavingGame = false;
+  isLoadingGame = false;
 
   players: Player[] = [];
   selectedPlayerName: string = '';
@@ -46,16 +62,250 @@ export class GamePageComponent implements OnInit {
   selectedDeckCard: Card | null = null;
   interactionPreviewCards: Card[] = [];
   interactionCardDestinations: TopCardDestination[] = [];
-  playerService: PlayerService = new PlayerService();
-  
+  expandedPlayerId: number | null = null;
+  plannedPlayText = '';
+  plannedPlayFeedback = '';
+  plannedPlayStatus = 'PENDING';
+  gameRules: GameRulesDto = { ...DEFAULT_GAME_RULES };
+
+  constructor(private readonly gameStateApi: GameStateApiService, private sharedService: SharedService) {}
+
+  toggleExpanded(player: Player): void {
+    this.expandedPlayerId = this.expandedPlayerId === player.playerId ? null : player.playerId;
+  }
+
+  @HostListener('document:keydown', ['$event'])
+  onKeydown(event: KeyboardEvent): void {
+    if (this.expandedPlayerId === null || this.players.length === 0) {
+      return;
+    }
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') {
+      return;
+    }
+    const target = event.target as HTMLElement | null;
+    if (target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) {
+      return;
+    }
+    const index = this.players.findIndex(player => player.playerId === this.expandedPlayerId);
+    const step = event.key === 'ArrowRight' ? 1 : -1;
+    const next = (Math.max(index, 0) + step + this.players.length) % this.players.length;
+    this.expandedPlayerId = this.players[next].playerId;
+    event.preventDefault();
+  }
+
   ngOnInit(): void {
     this.init();
   }
 
-  init() {
-    this.playerService.initialize4Players();
-    this.players = this.playerService.getPlayers();
+  init(): void {
+    this.isLoadingGame = true;
+    this.sharedService.getSaveSlots().subscribe({
+      next: slots => {
+        const template = slots.find(slot => slot.defaultTemplate);
+        if (!template) {
+          this.gameStateError = 'The default starting template is missing.';
+          this.isLoadingGame = false;
+          return;
+        }
+        this.saveSlots = [template, ...slots.filter(slot => !slot.defaultTemplate)];
+        const activeGame = this.saveSlots.find(slot => slot.activeGame && !slot.defaultTemplate);
+        this.saveSlot = activeGame?.slotKey ?? template.slotKey;
+        this.isLoadingGame = false;
+        this.loadGame();
+      },
+      error: error => {
+        this.gameStateError = this.getRequestError(error, 'Could not load the save slots.');
+        this.isLoadingGame = false;
+      }
+    });
+  }
+
+  loadGame(): void {
+    if (!this.saveSlot || this.saveSlot === NEW_SAVE_SLOT || this.isLoadingGame || this.isSavingGame) {
+      return;
+    }
+    this.gameStateError = '';
+    this.gameStateStatus = '';
+    this.isLoadingGame = true;
+    this.gameStateApi.load(this.saveSlot).subscribe({
+      next: state => {
+        this.applyGameState(this.gameStateApi.hydrate(state));
+        this.loadedSlot = state.slotKey;
+        const loadedSlot = this.saveSlots.find(slot => slot.slotKey === state.slotKey);
+        this.markActiveSlot(loadedSlot && !loadedSlot.defaultTemplate ? state.slotKey : null);
+        this.isLoadingGame = false;
+      },
+      error: error => {
+        this.gameStateError = this.getRequestError(error, 'Could not load the game from PostgreSQL.');
+        this.isLoadingGame = false;
+      }
+    });
+  }
+
+  get canSaveGame(): boolean {
+    if (this.saveSlot === NEW_SAVE_SLOT) {
+      return this.players.length >= 2;
+    }
+    const slot = this.saveSlots.find(item => item.slotKey === this.saveSlot);
+    return this.players.length === this.gameRules.playerCount
+      && this.loadedSlot === this.saveSlot
+      && !!slot
+      && !slot.defaultTemplate;
+  }
+
+  saveNewGame(configuration: NewSaveConfiguration): void {
+    const title = configuration.title;
+    if (!this.canSaveGame || this.saveSlot !== NEW_SAVE_SLOT || this.isSavingGame || this.isLoadingGame) {
+      return;
+    }
+    this.gameRules = { ...configuration.rules };
+    this.isSavingGame = true;
+    this.gameStateError = '';
+    this.gameStateStatus = '';
+    const state: LoadedGameState = {
+      slotKey: this.loadedSlot,
+      turnNumber: this.turnNumber,
+      currentPhase: this.currentPhase,
+      currentPlayer: this.currentPlayer,
+      version: this.gameStateVersion,
+      players: this.players.slice(0, this.gameRules.playerCount).map(player => {
+        player.lifePoints = this.gameRules.startingLife;
+        if (this.gameRules.manaRule === 'HEARTSTONE') {
+          player.deck = player.deck.filter(card =>
+            !card.getTypes().some(type => type.toLocaleLowerCase() === 'land'));
+          player.hand = player.hand.filter(card =>
+            !card.getTypes().some(type => type.toLocaleLowerCase() === 'land'));
+        }
+        return player;
+      }),
+      rules: this.gameRules
+    };
+    this.gameStateApi.createSave(title, state).subscribe({
+      next: saved => {
+        const created: GameSession = {
+          id: 0,
+          slotKey: saved.slotKey,
+          sessionTitle: title,
+          defaultTemplate: false,
+          activeGame: true
+        };
+        this.sharedService.getSaveSlots().subscribe({
+          next: slots => {
+            const template = slots.find(slot => slot.defaultTemplate);
+            this.saveSlots = template ? [template, ...slots.filter(slot => !slot.defaultTemplate)] : slots;
+            this.finishNewSave(saved, title);
+          },
+          error: () => {
+            this.saveSlots = [...this.saveSlots.map(slot => ({ ...slot, activeGame: false })), created];
+            this.finishNewSave(saved, title);
+          }
+        });
+      },
+      error: error => {
+        this.gameStateError = this.getRequestError(error, 'Could not create the save.');
+        this.isSavingGame = false;
+      }
+    });
+  }
+
+  private finishNewSave(saved: GameStateDto, title: string): void {
+    this.applyGameState(this.gameStateApi.hydrate(saved));
+    this.loadedSlot = saved.slotKey;
+    this.saveSlot = saved.slotKey;
+    this.markActiveSlot(saved.slotKey);
+    this.gameStateStatus = `Saved as "${title}".`;
+    this.isSavingGame = false;
+  }
+
+  saveGame(): void {
+    if (!this.canSaveGame || this.isSavingGame || this.isLoadingGame) {
+      return;
+    }
+    this.isSavingGame = true;
+    this.gameStateError = '';
+    this.gameStateStatus = '';
+    const state: LoadedGameState = {
+      slotKey: this.saveSlot,
+      turnNumber: this.turnNumber,
+      currentPhase: this.currentPhase,
+      currentPlayer: this.currentPlayer,
+      version: this.gameStateVersion,
+      players: this.players,
+      rules: this.gameRules
+    };
+    this.gameStateApi.save(this.saveSlot, state).subscribe({
+      next: saved => {
+        this.applyGameState(this.gameStateApi.hydrate(saved));
+        this.gameStateStatus = `Saved to ${this.saveSlot}.`;
+        this.isSavingGame = false;
+      },
+      error: error => {
+        this.gameStateError = this.getRequestError(error, 'Could not save the game.');
+        this.isSavingGame = false;
+      }
+    });
+  }
+
+  postPlannedPlay(status: 'PENDING' | 'CONFIRMED' | 'INVALIDATED' = 'PENDING'): void {
+    const play = {
+      turnNumber: this.turnNumber,
+      phase: this.currentPhase,
+      playerSeatId: this.currentPlayer,
+      gameVersion: this.gameStateVersion,
+      status,
+      newToBattlefield: [],
+      newToLandsZone: [],
+      playExplanationText: this.plannedPlayText
+    };
+    this.gameStateApi.updatePlannedPlay(play).subscribe({
+      next: () => {
+        this.plannedPlayStatus = status;
+        this.gameStateStatus = status === 'INVALIDATED'
+          ? 'Planned play marked invalid.'
+          : status === 'CONFIRMED'
+            ? 'Planned play confirmed.'
+            : 'Planned play posted.';
+      },
+      error: error => {
+        this.gameStateError = this.getRequestError(error, 'Could not update planned play.');
+      }
+    });
+  }
+
+  private applyGameState(state: LoadedGameState): void {
+    this.players = state.players;
+    this.gameRules = state.rules ?? { ...DEFAULT_GAME_RULES };
+    this.turnNumber = state.turnNumber;
+    this.currentPhase = state.currentPhase;
+    this.currentPlayer = state.currentPlayer;
+    this.gameStateVersion = state.version;
+    this.selectedCard = null;
+    this.selectedPlayerName = '';
     this.refreshBattlefieldCards();
+    this.gameStateApi.getPlannedPlay().subscribe({
+      next: (play: unknown) => {
+        if (play && typeof play === 'object') {
+          const planned = play as { status?: string; playExplanationText?: string };
+          this.plannedPlayStatus = planned.status ?? 'PENDING';
+          this.plannedPlayText = planned.playExplanationText ?? '';
+        }
+      },
+      error: () => {
+        this.plannedPlayText = '';
+        this.plannedPlayStatus = 'PENDING';
+      }
+    });
+  }
+
+  private markActiveSlot(slotKey: string | null): void {
+    this.saveSlots = this.saveSlots.map(slot => ({ ...slot, activeGame: slot.slotKey === slotKey }));
+  }
+
+  private getRequestError(error: unknown, fallback: string): string {
+    if (error instanceof HttpErrorResponse && error.error?.message) {
+      return error.error.message;
+    }
+    return error instanceof Error ? error.message : fallback;
   }
 
   startCardDrag(event: CardDragStartedEvent): void {
@@ -71,6 +321,38 @@ export class GamePageComponent implements OnInit {
     if (area === 'battlefield') {
       this.refreshBattlefieldCards();
     }
+  }
+
+  onCreateToken(event: CreateTokenEvent): void {
+    if (!this.saveSlot || this.saveSlot === NEW_SAVE_SLOT) {
+      this.gameStateError = 'Load or save a game before creating tokens.';
+      return;
+    }
+    this.gameStateApi.createTokens(this.saveSlot, event).subscribe({
+      next: state => {
+        this.applyGameState(this.gameStateApi.hydrate(state));
+        this.gameStateStatus = `Created ${event.quantity} token${event.quantity === 1 ? '' : 's'}.`;
+      },
+      error: error => {
+        this.gameStateError = this.getRequestError(error, 'Could not create the token.');
+      }
+    });
+  }
+
+  onTokenStackAction(event: TokenStackActionEvent): void {
+    if (!this.saveSlot || this.saveSlot === NEW_SAVE_SLOT) {
+      this.gameStateError = 'Load or save a game before changing a token stack.';
+      return;
+    }
+    this.gameStateApi.actOnStack(this.saveSlot, event).subscribe({
+      next: () => {
+        this.loadGame();
+        this.gameStateStatus = `${event.quantity} token${event.quantity === 1 ? '' : 's'}: ${event.action.toLowerCase()}.`;
+      },
+      error: error => {
+        this.gameStateError = this.getRequestError(error, 'Could not update the token stack.');
+      }
+    });
   }
 
   dropCardOnArea(target: CardDropTargetEvent): void {
@@ -143,7 +425,14 @@ export class GamePageComponent implements OnInit {
       this.cardMoveError = 'The card could not be moved.';
       return false;
     }
+    if (move.area === 'exiled' && move.targetArea !== 'exiled') {
+      card.foretold = false;
+      card.faceDown = false;
+    }
     targetCards.push(card);
+    if (move.targetArea === 'battlefield' && move.area !== 'battlefield') {
+      card.applySummoningSickness();
+    }
 
     if (this.selectedCard === card) {
       this.selectedPlayerName = targetPlayer.name;
@@ -181,6 +470,11 @@ export class GamePageComponent implements OnInit {
     this.interactionMenuPlayerId = this.interactionMenuPlayerId === player.playerId
       ? null
       : player.playerId;
+  }
+
+  shuffleDeck(player: Player): void {
+    this.interactionMenuPlayerId = null;
+    player.deck = shuffleDeck(player.deck);
   }
 
   openInteraction(player: Player, interaction: PlayerInteraction): void {
@@ -413,13 +707,48 @@ export class GamePageComponent implements OnInit {
   }
 
   nextTurn() {
+    if (this.players.length !== this.gameRules.playerCount) {
+      return;
+    }
+    this.turnNumber++;
+    this.players.find(player => player.playerId === this.currentPlayer)?.battlefield.forEach(card => {
+      card.summoningSick = false;
+    });
     this.currentPlayer = (this.currentPlayer % this.players.length) + 1;
+    if (this.gameRules.manaRule === 'HEARTSTONE') {
+      const crystal = new Card(
+        'ManaCrystal',
+        'Tap for 1 mana of any colour.',
+        '',
+        ['Land']
+      );
+      crystal.isToken = false;
+      crystal.tapped = false;
+      this.players.find(player => player.playerId === this.currentPlayer)?.lands.push(crystal);
+    }
+    this.currentPhase = Phase.UPKEEP;
+    this.saveLatest();
+  }
+
+  private saveLatest(): void {
+    this.gameStateApi.saveLatest({
+      slotKey: this.loadedSlot,
+      turnNumber: this.turnNumber,
+      currentPhase: this.currentPhase,
+      currentPlayer: this.currentPlayer,
+      version: this.gameStateVersion,
+      players: this.players,
+      rules: this.gameRules
+    }).subscribe({
+      next: () => this.gameStateStatus = 'Latest game state saved.',
+      error: error => this.gameStateError = this.getRequestError(error, 'Could not save the latest game state.')
+    });
   }
 
   setPhase(phase: Phase) {
-    console.log(`Setting phase to ${phase}`);
+    this.currentPhase = phase;
     if (phase === Phase.UPKEEP) {
-      this.playerService.getPlayerBattlefieldById(this.currentPlayer).forEach(card => {
+      this.players.find(player => player.playerId === this.currentPlayer)?.battlefield.forEach(card => {
         if (card.tapped) {
           if(card.counters.some(counter => counter.getType() === CounterType.STUN)) {
             card.reduceCounterAmount(CounterType.STUN, 1);

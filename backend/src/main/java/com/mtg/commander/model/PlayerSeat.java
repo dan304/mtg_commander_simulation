@@ -1,0 +1,49 @@
+package com.mtg.commander.model;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+
+/** Session-independent settings of one of the four seats: human flag and the AI api key. */
+@Entity
+@Table(name = "player_seats")
+public class PlayerSeat {
+    @Id
+    @Column(name = "seat_number")
+    private int seatNumber;
+
+    @Column(nullable = false)
+    private boolean human = true;
+
+    @Column(name = "api_key", nullable = false, unique = true)
+    private String apiKey;
+
+    protected PlayerSeat() {
+    }
+
+    public PlayerSeat(int seatNumber, String apiKey) {
+        this.seatNumber = seatNumber;
+        this.apiKey = apiKey;
+    }
+
+    public int getSeatNumber() {
+        return seatNumber;
+    }
+
+    public boolean isHuman() {
+        return human;
+    }
+
+    public void setHuman(boolean human) {
+        this.human = human;
+    }
+
+    public String getApiKey() {
+        return apiKey;
+    }
+
+    public void setApiKey(String apiKey) {
+        this.apiKey = apiKey;
+    }
+}

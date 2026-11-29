@@ -1,0 +1,368 @@
+AI GAME API, HIDDEN-INFORMATION LEASES, AND ADMIN UI
+Implementation task breakdown
+
+Purpose
+-------
+Build a small, secure API for AI-controlled Commander seats, including public game
+information, a player's own private information, human-approved access to other
+hidden information, and a human UI to administer requests and grants.
+
+This remains a game-state tracker, not a Magic rules engine. The human resolves
+effects the application cannot model. No AI endpoint may bypass the human's
+existing game-state workflow or write an unrestricted GameStateDto.
+
+Canonical access policy
+-----------------------
+* Public game reads are deliberately available without an API key, per the
+  current requirement. They expose only public projections and only the active
+  game; deployments must not expose this local-use application to untrusted
+  networks.
+* Own-private reads require the seat's API key in `X-Api-Key`; identity comes
+  from that key, never from a seat/player path parameter or request body.
+* An AI can read its own private information. Another player's hidden information
+  requires a human-approved, narrowly scoped, expiring grant.
+* The active save slot is selected by the human loading a saved game or creating
+  a fresh save. Loading the default template clears the active marker. A slot
+  name supplied by an API caller is not authorization.
+* The approval UI shows request metadata, not the hidden response. The backend
+  returns an approved response only to the requesting AI seat.
+* Do not parse card text to auto-approve requests. Text parsing may suggest
+  parameters to the human, who must confirm or change them.
+* A lease authorizes only the described information or action, target, limits,
+  game, and seat. It is not a reusable endpoint allow-list.
+* Distinguish reading hidden information from changing game state. Draw,
+  discard, search, scry, and surveil effects can require both a bounded action
+  grant and a validated game-state update.
+
+Current project baseline and history
+------------------------------------
+* The current GameController exposes GET /api/game/{slot} and accepts full-state
+  PUTs. GameStateDto contains every seat's deck, hand, graveyard, battlefield,
+  exile, lands, and command zone. It is a human UI save format, not a safe AI
+  response DTO. Never return it from an AI endpoint.
+* GameSession currently records a turn number, phase, current player and version.
+  There is no persisted stack, combat assignment, mana pool, or full rules engine.
+  Do not advertise those as authoritative API data until modeled.
+* PlayerSeat, PlayerSeatService and /api/seats already provide four persistent
+  seats and per-seat API keys. Keys are currently stored in clear text and the
+  current HumanRequestGuard trusts loopback plus Origin/Referer headers. That
+  guard is not human authentication; local clients can forge those headers.
+* AccessControlService and /api/access/{endpoints,generate,validate} are an
+  in-memory access-code prototype, not a lease system. Grants do not survive a
+  restart, are not bound to an authenticated requester/game session, and the
+  immutable used flag cannot reliably enforce one-time consumption. Replace
+  this path rather than extending it.
+* README history e1b3db6 proposed direct /api/game/read/players/{playerId}/...
+  endpoints, including full-hand and scry reads guarded by access codes, plus
+  /api/access/generate and /validate. Those paths let a caller name another seat
+  and do not define durable, resource-scoped authorization.
+* README history 02ec380 documents the newer slot-based full-game API and
+  player-state reads. Keep those human application routes separate from the
+  AI-facing projection and authorization layer.
+* The current deck-assignment UI already manages seat human flags and keys.
+  Extend that Angular application for access administration; do not make a
+  second, disconnected admin app.
+
+Suggested implementation order
+-------------------------------
+
+PHASE 0 - Contracts, identity, and safe boundaries
+
+[ ] T01 - Write the AI API contract and visibility matrix.
+    Define the active-game context, DTOs, error status codes, seat identity,
+    pagination/version behavior, and field-by-field classification as PUBLIC,
+    OWN_PRIVATE, or LEASED_HIDDEN. Specify the API prefix as /api/ai/v1 and
+    separate human routes under /api/admin. Document which data is not modeled.
+    Acceptance: an endpoint/field matrix covers every proposed route and there
+    is no ambiguous "playerId" parameter for the authenticated AI's own seat.
+
+[ ] T02 - Track the active save slot.
+    Track active_game on saved sessions, set it when the human loads a saved game
+    or starts a fresh saved game, and clear it when the default template is
+    loaded. The current implementation does this automatically through the game
+    UI; add explicit active-game administration only if product requirements
+    call for a separate selector.
+    Acceptance: at most one saved session is active, and public/private AI reads
+    resolve only that session without accepting a slot from the caller.
+
+[ ] T03 - Implement separate AI and human authentication.
+    Require X-Api-Key for own-private routes and reject missing or invalid keys.
+    Public game reads intentionally do not require a key. Protect /api/admin/**
+    with a human session and CSRF protection for state changes. Replace
+    Origin/Referer and loopback checks as the authorization mechanism.
+    Acceptance: tests cover AI-to-human, human-to-AI, unknown-key and missing
+    credential attempts; no controller trusts a caller-supplied seat as identity.
+
+[ ] T04 - Harden seat-key lifecycle and the existing key UI.
+    Prefer storing a one-way hash of each API key, showing the secret only when
+    generated/regenerated, and supporting revoke/rotate. Update /api/seats and
+    its UI so a lost key is rotated rather than read back in clear text. If
+    repeat display is a hard requirement, decide on authenticated encryption
+    before implementation and keep its encryption secret outside the database.
+    Acceptance: database backups do not contain usable bearer keys; rotation
+    immediately invalidates the old key and does not change other seats.
+
+[ ] T05 - Replace the access-code prototype with persisted access records.
+    Add Liquibase changes and repositories for requests, grants/leases, and
+    audit metadata. Bind records to game session, requester seat, target seat,
+    requested/granted capability, parameters, source/reason, status, expiry,
+    decision time, consumption/revocation time, and human administrator.
+    Define request states PENDING, APPROVED, DENIED, EXPIRED and CANCELLED;
+    define lease states ACTIVE, CONSUMED, EXPIRED and REVOKED.
+    Use transaction locking/atomic updates to make one-time consumption safe
+    under concurrent requests. Never put returned hidden card contents in a
+    global audit log.
+    Acceptance: records survive application restart; expired, revoked, consumed,
+    wrong-game and wrong-seat grants fail closed.
+
+[ ] T06 - Retire the prototype access-code endpoints.
+    Replace /api/access/endpoints, /generate and /validate with the request and
+    grant lifecycle below. Remove or adapt AccessControlService only after all
+    usages are migrated. Do not retain a second implementation that silently
+    issues unscoped codes.
+    Acceptance: repository search and tests show there is one authorization
+    implementation and no legacy code can grant hidden-information access.
+
+PHASE 1 - Read-only public and own-private APIs
+
+[x] T07 - Build explicit AI response projections.
+    Map GameSession, PlayerGameState and GameCardInstance to dedicated AI DTOs.
+    Include only the data allowed by T01; never serialize JPA entities or reuse
+    GameStateDto. Keep owner and battlefield controller distinct where the
+    current zone membership provides that distinction.
+    Acceptance: serialization tests assert that opponents' deck order, hands,
+    face-down cards, internal IDs and save/write-only fields are absent.
+
+[x] T08 - Implement the public game-state summary.
+    GET /api/ai/v1/game/state returns the active slot's turn, phase, current
+    player and version. GET /api/ai/v1/game/players returns the public summary
+    per seat (display name, life, poison, commander damage, hand/deck counts,
+    permanent counts and public zone counts).
+    Expose only counts for hidden zones. Report mana only when explicitly
+    represented in state; do not infer available mana from card names/text.
+    Acceptance: all four seats see identical public fields; no card names or
+    ordering from hidden zones appear.
+
+[x] T09 - Implement public battlefield, graveyard, command-zone, exile and lands reads.
+    Add GET /api/ai/v1/game/battlefield,
+    /api/ai/v1/game/graveyards, /api/ai/v1/game/command-zones,
+    /api/ai/v1/game/exile and /api/ai/v1/game/lands. Include visible card
+    identity, controller, tapped state, counters, attachments, commander
+    status and public modifiers.
+    Acceptance: test each zone across all four seats and verify that face-down
+    exile (foretold) is represented by a generic placeholder with no identity or card text.
+
+[x] T10 - Model hidden/public card visibility explicitly.
+    GameCardInstance now persists faceDown and foretold state, with a migration
+    and UI controls in exile. Public projections redact face-down identities;
+    define any additional reveal bookkeeping needed by the later lease/audit
+    implementation.
+    Acceptance: a face-down exiled card's identity is hidden from every public
+    DTO; its owner can read foretold cards through the own-private endpoint.
+
+[x] T11 - Implement authenticated-seat private reads.
+    GET /api/ai/v1/me/hand and GET /api/ai/v1/me/foretold-cards now resolve the
+    seat from X-Api-Key. Extend the private projection with other explicitly
+    approved own-private fields; never accept an arbitrary seat to read a hand.
+    Acceptance: a missing/invalid key is rejected; seat 1 can read seat 1's hand
+    but cannot read seats 2-4 by changing the route, query or request body.
+
+PHASE 2 - Human-approved requests and bounded leases
+
+[x] T12 - Define the request and grant types.
+    Use a closed enum/schema, not caller-supplied URL strings. Initial read
+    scopes: HAND_VIEW, LIBRARY_TOP_N, and LIBRARY_SEARCH. Initial action scopes:
+    DRAW, DISCARD, SCRY, SURVEIL, and SEARCH_AND_MOVE. Every scope has explicit
+    target seat, maximum amount, allowed zones/card filter, game, expiry and
+    use limit. Validate incompatible or out-of-range fields server-side.
+    Acceptance: unknown scope values, unbounded amounts, arbitrary endpoint
+    strings and mismatched targets are rejected before a request is persisted.
+
+[x] T13 - Add the AI access-request API.
+    POST /api/ai/v1/access-requests accepts a source card name, a concise
+    effect/reason, intended target and requested operation/parameters. Return a
+    request ID and status only. GET /api/ai/v1/access-requests/{id} returns that
+    request's status to its authenticated requester and no other seat. Allow
+    cancellation only by its requester while it is still pending.
+    Acceptance: the AI can request but cannot approve, widen, retarget, extend
+    or self-issue a grant.
+
+[x] T14 - Add human review/decision endpoints and an approval queue UI.
+    GET /api/admin/ai/access-requests?status=PENDING lists request metadata.
+    POST /api/admin/ai/access-requests/{id}/decision approves with one or more
+    bounded grant definitions, or denies with an optional reason. Build an
+    Angular /ai-access route linked from navigation, with a pending queue and a
+    review form for operation, target, card/effect, amount and optional filter.
+    Acceptance: UI shows requester, reason, target and requested information,
+    but never the hidden response; only the authenticated human can decide.
+
+[x] T15 - Implement one-time hidden-information consumption.
+    POST /api/ai/v1/leases/{leaseId}/consume verifies principal, game, target,
+    scope, expiry and remaining uses atomically, then returns only the approved
+    hidden payload to that AI. Store no reusable raw lease secret in the client.
+    Make retry behavior explicit: an accepted response is one use, and a
+    consumed lease cannot reveal the payload again.
+    Acceptance: tests cover replay, simultaneous consume, wrong-seat access,
+    wrong-game access, expiry, revocation and payload non-disclosure to humans
+    or other AIs.
+
+[x] T16 - Implement effect resolution separately from information reads.
+    Do not give an AI the full-game PUT route. Add operation-specific, validated
+    resolution for approved actions: draw moves cards library-to-hand; discard
+    moves an allowed hand card to graveyard; scry chooses cards to keep/bottom;
+    surveil chooses cards to keep/move to graveyard; search returns only the
+    allowed candidates and records the selected result. Apply each result
+    transactionally, validate card instance IDs against the approved seat/zone,
+    consume the grant once, and advance the game version.
+    Acceptance: an AI cannot move a card outside the grant, change another
+    player's state without approval, submit an arbitrary GameStateDto, or
+    partially apply an operation after validation fails. If an effect cannot be
+    represented safely, return it to the human for manual resolution.
+
+[ ] T17 - Add active-grant management and audit history.
+    Add human endpoints/UI for listing, revoking and filtering active leases,
+    plus request/decision/consume/revoke history by game, turn, seat and time.
+    Audit metadata only; keep private observations scoped to their recipient.
+    Acceptance: revoked/expired grants stop working immediately and the human
+    can reconstruct who requested, approved, used or denied each grant.
+
+PHASE 3 - Memory, persistent visibility, and decision helpers
+
+[x] T18 - Persist private revealed-information memory.
+    Add seat- and game-scoped private notes with
+    GET/PUT /api/ai/v1/me/notes; validate size and never expose notes to another
+    seat. Record successful observations for only the receiving AI seat, with
+    source, target, turn, game and observed card/zone. Add
+    GET /api/ai/v1/me/revealed-information. Do not copy one AI's observation to
+    another AI, and define cleanup/retention when a game is deleted.
+    Acceptance: an observation is available to its recipient after restart,
+    but absent from every other seat's response and from public summaries.
+    Private notes and observations are scoped to the active game and seat;
+    deleting the game cascades their removal.
+
+[x] T19 - Add revocable, turn-aware persistent visibility.
+    Model effects such as Future Sight, Oracle of Mul Daya and Courser of
+    Kruphix as explicit active visibility grants, separate from one-time leases.
+    Human can grant/revoke them; define what happens when the source permanent
+    leaves play or the turn/game changes. Do not infer this state from card text.
+    Acceptance: only the authorized viewer sees the permitted top card(s), and
+    visibility is removed at the correct state transition or human revocation.
+    Grants survive turn changes while the source remains face up on the
+    viewer's battlefield. Switching active games hides other games' grants;
+    switching back restores them only if the source remains in play. A source
+    leaving play permanently invalidates the grant, and game deletion cascades
+    its removal. Admin grant, list and revoke routes are under /api/admin/ai.
+
+[ ] T20 - Add AI helper endpoints only when their input state is modeled.
+    Candidate routes: /api/ai/v1/me/playables, /me/mana, /me/abilities,
+    /me/attackers and /me/blockers, plus /api/ai/v1/game/threat-summary,
+    /game/stack and /game/combat. First persist the mana pool/known mana sources,
+    summoning sickness, stack items/targets, priority and relevant combat state;
+    define which abilities can be derived. Label heuristic results as
+    suggestions, not legal game rulings. Threat summaries must use public
+    information only.
+    Acceptance: each helper has deterministic fixture tests and returns no
+    claim of legality when the current model cannot establish it. Defer a helper
+    rather than fabricate data.
+    The existing /api/ai/v1/game/insights response is labelled as a heuristic
+    suggestion and uses public battlefield data only. New mana, playability,
+    stack, priority and combat helpers remain deferred until their state exists.
+
+PHASE 4 - End-to-end security and product documentation
+
+[ ] T21 - Add an API authorization/visibility test matrix.
+    Cover every route for unauthenticated, AI seat 1, AI seat 2 and human admin;
+    public reads, own-private reads, cross-seat hidden reads, pending/approved/
+    denied/expired/revoked/consumed leases, active-game changes, and malformed
+    operation payloads. Include concurrency tests for consume and resolution.
+    Acceptance: automated tests prove both allowed and denied outcomes and
+    assert response bodies do not leak hidden names on failures.
+
+[ ] T22 - Add OpenAPI examples and operator documentation.
+    Document authentication, active-game selection, public/private/leased
+    fields, request/approval/consume/resolution examples, status codes, key
+    rotation, local setup, and the human's manual-resolution responsibilities.
+    Mark unsupported stack/combat/mana/rules data and the old access-code routes
+    as unavailable.
+    Acceptance: examples can be run against a seeded local game without using
+    administrator credentials as an AI credential.
+
+Database card-text test catalog
+-------------------------------
+Source inspected: the current commander_db_dump.sql prepared_decks and
+prepared_deck_cards tables joined to cards.text, plus the four source lists in
+import decklists. The SQL dump is a snapshot, not a guarantee about a later live
+database. These are sample cards for test fixtures; tests should not depend on
+their current shuffled game locations.
+
+Prepared deck data in this snapshot:
+* Serah & Venat, Hydelins Company: 57 unique entries, 78 copies.
+* Meatsqueak – The Squirrel Pantry: 58 unique entries, 81 copies; no row is
+  marked is_commander in this snapshot.
+* Tramplesaurus Rex b2 modificadiño: 56 unique entries, 86 copies.
+* Y'shtola, Night's Blessed Less Scions Updated: 63 unique entries, 72 copies.
+The four lists contain 234 prepared_deck_cards rows and 317 copies total, not
+approximately 99 cards each.
+
+The source files serah decklist copy.txt, squirrel deck list - proper.txt,
+trample dinosauers decklist  - proper.txt and yshtola deck - proper.txt contain
+98, 99, 98 and 98 main-deck cards respectively, plus one separately listed
+commander each. The Meatsqueak source names
+Meatsqueak, Hoard Lord as commander, but its database deck has no row marked
+is_commander. Treat this as a data/import discrepancy, not as evidence that the
+source lists are incomplete.
+
+[ ] T23 - Reconcile prepared decks with their source lists before using them as
+    complete integration fixtures. Compare card names and quantities, ensure
+    sideboards are excluded, confirm the commander row/flag, and find whether
+    missing copies/cards are caused by import, catalog matching or this dump.
+    Do not invent replacement cards. Acceptance: each saved prepared deck
+    matches its source main-deck quantity and commander, or is explicitly
+    labelled a partial fixture with the missing entries documented.
+
+Keyword scan across the four saved lists (candidate card-text matches, not a
+rules interpretation): draw 39, scry 3, surveil 0, reveal 15, search 20,
+discard 5, mill 0, top/bottom-of-library 2, exile 24, shuffle 21. There are no
+surveil or mill keyword examples in these decks, so use explicit synthetic
+fixtures for those cases.
+
+Useful real-card scenarios:
+* Lembas - "scry 1, then draw a card": test chained top-card visibility and one
+  draw; the draw must not reveal a different player's hand.
+* Temple of Plenty - "scry 1": test viewing one top card and choosing whether
+  to put it on the bottom.
+* Candy Trail - "scry 2": test an exact two-card bound and a short-library edge.
+* Cultivate - search up to two basic lands, reveal them, put one onto the
+  battlefield tapped and one into hand, then shuffle. Test bounded search,
+  reveal, destination choice and private hand response.
+* Ash Barrens - basic landcycling discards this card, searches for and reveals
+  a basic land, puts it into hand, then shuffles. Test discard cost plus search
+  as one approved operation, not two unrestricted endpoint calls.
+* Nature's Lore - search for a Forest and put it onto the battlefield, then
+  shuffle. Test a search filter and a battlefield destination.
+* Path to Exile - the target creature's controller may search for a basic land
+  and put it onto the battlefield tapped. Test that the request targets the
+  affected seat, not automatically the AI requester.
+* Dig Through Time - looks at the top seven, puts two in hand and the rest on
+  the bottom in any order. Test amount caps, choice, ordering and private
+  response handling.
+* Clive's Hideaway - looks at the top four, exiles one face down and puts the
+  rest on the bottom in random order. Test face-down exile visibility and
+  ensure public exile does not expose the selected card.
+* Clifftop Lookout - reveals from the top until a land is revealed, puts that
+  land onto the battlefield tapped and bottoms the rest in random order. Test
+  variable-length reveals and a library with no remaining land.
+* Loran of the Third Path / Tataru Taru - draw effects can involve an opponent.
+  Test that each player's resulting hand remains private to that player.
+* Tranquil Thicket - cycling discards itself and draws a card. Test discard and
+  draw as one effect while exposing only the resulting public graveyard card.
+* Surveil and mill - no matching card text was found in the four deck lists.
+  Add synthetic cards with surveil 2 and mill 2 text so their zone transitions
+  and authorization are still covered.
+* Opponent-hand reveal - no saved-deck card explicitly reveals a player's hand.
+  Add a synthetic effect fixture to test a HAND_VIEW lease for another seat and
+  prove that the response is hidden from the human approval UI and other AIs.
+
+For repeatable tests, keep a small fixture containing the named card texts and
+explicit card-instance zones. Do not require a live imported database, rely on
+keyword matching to execute rules, or use real player API keys in tests.

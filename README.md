@@ -4,27 +4,142 @@ A Java Spring Boot application with Angular frontend for simulating Magic: The G
 
 ## Project Structure
 
-- `backend/` - Spring Boot backend application
+- `backend/` - JPA domain, repositories, services, DTOs, and Liquibase migrations
 - `frontend/` - Angular frontend application
-- `webapp/` - New web module containing controllers, security config and main application class
+- `webapp/` - Executable Spring Boot application, controllers, security, and runtime configuration
 
 ## Features
 
 - Track 4 players' life points, hands, graveyards, and battlefields
 - Manage lands and mana resources
 - Display battlefield cards in a scrollable list with search functionality
-- Connect to PostgreSQL database for card information
+- Persist the card catalog, dynamic card types, and game state in PostgreSQL
+- Load the protected Default starting template and save games in existing slots or named snapshots
 - Load decks from .txt files
-- API access control for human vs AI player interactions
-- Import statistics tracking
-- Full card import functionality
+- Import JSONL card data in batches, skipping cards already stored by Scryfall ID
+- Assign prepared decks to the four players, view, edit and delete decks (see [Deck Assignment](#deck-assignment-and-game-features-version-070))
+- Save games into new save slots, overwrite them, and autosave a "Latest" state on End Turn
+- Shuffle a player's deck from the interaction menu
+- Start a fresh game from the Home page with the currently assigned decks
+- Expanded single-player view with arrow-key navigation between players
+- Card area with horizontal scrolling and a highlighted selected card
+
+## Deck Assignment and Game Features (version 0.7.0)
+
+The deck assignment page lets you give each of the four players one of the prepared decks stored in
+the database, however many there are.
+
+**Assignments**
+- Each seat has a dropdown with all prepared decks plus "— not assigned —". A seat may be empty
+  (`null` deck); the application, template preparation and saving all work with one or more empty
+  seats. An empty seat has no cards in the game.
+- Saving the assignments rebuilds the default template from the selected decks. Seat numbers must be
+  distinct and every chosen deck must exist (otherwise HTTP 400/409).
+- Each seat has a **View details** button that opens the deck dialog in *read-only* mode.
+
+**Edit prepared deck**
+- A separate section below the assignments has a dropdown (`#id · name`) listing every prepared deck
+  and an **Edit Deck** button that opens the dialog in edit mode.
+
+**Deck dialog**
+- Name and description (text area) are editable and saved with *Save deck details*.
+- The card table has no type column; the commander is highlighted with an underlined bold name and a
+  border (gold in dark mode, blue in light mode). The dialog follows the dark/light theme.
+- Each non-commander card has a red trash icon (Font Awesome). Removals are applied only when the
+  deck is saved. The commander cannot be removed.
+- Basic lands (cards with both the `Basic` and `Land` types) have a pencil icon to change their
+  amount (minimum 1). All other cards keep their amount.
+- **Delete Deck** is enabled only after ticking the "Confirm" checkbox.
+- Before deleting, the dialog warns when the deck is still used: it lists the players it is assigned
+  to in the template and the saves that reference it.
+- In read-only mode, editing, saving and deleting are hidden.
+
+**Deleting an assigned deck**
+- Deletion is allowed. The reference in `player_game_states.prepared_deck_id` is set to `NULL` for all
+  players that used the deck. Leftover card instances of such an empty seat are removed the next time
+  the default template is prepared.
+
+**Deck selects**
+- Every deck dropdown (assignments and the edit section) shows the commander name as a tooltip, both
+  on the options and on the closed select. `GET /api/prepared-decks` returns a `commanderName`
+  (multiple commanders joined with " / ").
+- In the deck dialog the commander rows are always listed first.
+
+**Deck import (`/api/import/deck`)**
+- Supports the MTG Arena style "proper" list: main list, optional `SIDEBOARD:` block (skipped, not part of the deck), then a
+  blank line and the commander. The older `Commander`/`Deck`/`Name` format still works.
+- Decks without a name are called `Deck-1`, `Deck-2`, … (highest existing number plus 1).
+- Import fails with "Card not found in catalog" when a card is missing in the database.
+
+**Home page**
+- **Start fresh Game** opens `/cmdgame` with the default template: the decks currently assigned to
+  the four players, shuffled, seven cards drawn each, 40 life points. The default template is never
+  bound to fixed decks; it is rebuilt whenever the assignment changes **or** the content of an
+  assigned deck (cards or amounts) no longer matches the template, so library counts always equal
+  the deck size (e.g. 92 or 100 cards). Seats without a deck are skipped when shuffling.
+
+**Game page**
+- The save dropdown has a "New Save" option that asks for a title and creates a new save slot.
+- Loading a save asks for confirmation ("Are you sure you want to load Save …?").
+- Ending a turn stores the state in the session titled "Latest".
+- *Shuffle Deck* in the interaction menu shuffles the player's library with the same algorithm as the
+  fresh-game initialisation, without drawing seven cards.
+- Each player header shows only the name, life points and the deck size ("Deck: n"); the hand, lands
+  and poison counters were removed from the page. The life point counter sits next to the name.
+- **Expanded view:** the magnifier-plus button left of the pencil enlarges one player area to the whole
+  player grid; it turns into a magnifier-minus button that restores the 4-player grid. The card detail
+  viewer keeps its width in both modes. In expanded view the **left/right arrow keys** switch to the
+  previous/next player (4 → 1 and 1 → 4 wrap around); the keys are ignored while typing in an input,
+  textarea or select.
+- **Card area:** expanding it does not widen the player grid (columns use `minmax(0, 1fr)`). If more
+  cards exist than fit, a horizontal scrollbar appears, styled separately for light and dark mode.
+  The card selected for the detail viewer has a light-blue border (slightly orange in dark mode).
+
+**Seats: human flag and api keys**
+- Every player row on the assignment page has a **Human** checkbox. A click saves immediately
+  (`PUT /api/seats/{seat}/human`), independent of the deck assignment save.
+- Every seat has a generated api key (32 random bytes, URL-safe). **ApiKey neu generieren** creates a new
+  key (after a confirmation), the copy icon button shows the current key in a dialog and copies it to the
+  clipboard.
+- Human flag and keys live in the table `player_seats` (seat 1–4) and are **not** bound to a game
+  session, so they stay the same when another save is loaded or the backend restarts; an AI keeps its
+  seat number across game states.
+- Endpoints: `GET /api/admin/seats`, `PUT /api/admin/seats/{seat}/human`, `GET|POST /api/admin/seats/{seat}/api-key`
+  (read / regenerate). `PlayerSeatService.findSeatByApiKey` resolves a key to its seat for the AI endpoints.
+- Protection: everything under `/api/admin/**` requires a human session and a CSRF token. The human logs in with
+  `POST /api/admin/login` (`{"password": "..."}`, password from `app.admin.password`; if empty a random one is
+  logged at startup). The session cookie is the identity; an `X-Api-Key` never grants it. State-changing admin
+  requests must echo the `XSRF-TOKEN` cookie in an `X-XSRF-TOKEN` header, which the frontend seat service does
+  (it prompts for the password on HTTP 401).
+  Unauthenticated requests get HTTP 401. Keys are stored in clear text for now (see T04 in
+  `Todos_endpoints_for_AI.txt`).
+
+**Deck endpoints**
+- GET `/api/prepared-decks` - List decks (id, name, description)
+- GET `/api/prepared-decks/{id}` - Deck details with cards
+- GET `/api/prepared-decks/{id}/usage` - Players assigned in the template and saves referencing the deck
+- PUT `/api/prepared-decks/{id}` - Update name, description and optionally the remaining cards/amounts
+- DELETE `/api/prepared-decks/{id}` - Delete a deck and detach it from players
+- GET/PUT `/api/game/deck-assignments` - Read or save the four seat assignments (`preparedDeckId` may be `null`)
+
+After pulling these changes run `npm install` in `frontend/src/main/frontend` (Font Awesome).
 
 ## Running the Application
 
-### Backend (Spring Boot)
-1. Navigate to `backend` directory
-2. Run: `mvn spring-boot:run`
-3. The backend will start on port 8081
+From the repository root, build the executable webapp and its backend dependency:
+
+```text
+mvn -pl webapp -am -DskipTests package
+java -jar webapp/target/webapp-0.0.1-SNAPSHOT.jar
+```
+
+The backend runs on port 8080 and expects PostgreSQL at `localhost:25600`. The Windows
+`scripts/run-backend.bat` builds and launches the webapp module. `scripts/run-complete.sh` starts
+the PostgreSQL container, builds the Maven reactor, and launches the backend.
+
+For IntelliJ, reload the repository-root `pom.xml` as a Maven project, then run
+`com.mtg.commander.CommanderSimulatorApplication` with the `webapp` module classpath. The `backend`
+module contains persistence/domain code; it is not a Spring Boot application.
 
 ### Frontend (Angular)
 1. Navigate to `frontend/src/main/frontend` directory
@@ -37,95 +152,116 @@ A Java Spring Boot application with Angular frontend for simulating Magic: The G
 - GET `/api/cards` - Get all cards
 - GET `/api/cards/{id}` - Get specific card
 
-### Game State (Human player access only)
-- GET `/api/game/read/players/{playerId}/life` - Get player life points
-- GET `/api/game/read/players/{playerId}/hand-size` - Get player hand size
-- GET `/api/game/read/players/{playerId}/battlefield` - Get battlefield cards
-- GET `/api/game/read/players/{playerId}/graveyard` - Get graveyard cards
-- GET `/api/game/read/phase` - Get current game phase
+### Game State
+- GET `/api/game/slots` - List sessions with their ID, slot key, title, default-template and active-game flags
+- GET `/api/game/{slot}` - Load a complete four-player game state
+- PUT `/api/game/{slot}` - Save the complete game state (optimistic version check)
+- POST `/api/game/{sourceSlot}/snapshots/{targetSlot}` - Create a new named copy; existing slots are not overwritten
+- GET `/api/game/{slot}/player-states` - List the player states and persistent player IDs for a slot
+- GET `/api/game/player-states?playerId={id}` - List saved states for a persistent player ID
+- GET `/api/game/player-states/{id}` - Load one player state
+- PUT `/api/game/player-states/{id}` - Save one player state using the returned DTO and version
 
-### Read-Only Endpoints (AI Players)
-- GET `/api/game/read/players/{playerId}/battlefield/getAllCreatures` - Get all creatures on battlefield
-- GET `/api/game/read/players/{playerId}/battlefield/getAllArtifacts` - Get all artifacts on battlefield
-- GET `/api/game/read/players/{playerId}/battlefield/get/{cardid}` - Get specific card from battlefield
-- GET `/api/game/read/players/{playerId}/resources/getManaAvailable` - Get available mana
-- GET `/api/game/read/players/{playerId}/resources/getLandsTapped` - Get tapped lands count
-- GET `/api/game/read/players/{playerId}/resources/getTreasuretokensAvailable` - Get treasure tokens count
-- GET `/api/game/read/players/{playerId}/hand/getFullHand` - Get full hand (requires access code)
-- GET `/api/game/read/players/{playerId}/hand/getOneCardRandom` - Get random card from hand (requires access code)
-- GET `/api/game/read/players/{playerId}/deck/scry/{number}` - Scry top cards (requires access code)
+### AI Information API
+These read-only routes expose only the active game. Loading a saved game or creating a fresh save makes it
+active; loading the default template clears the active game. Requests return HTTP 404 when no saved game is
+active. Public routes require no API key; they expose only public information and are intended for local use.
 
-### Edit Endpoints (Human Player Only)
-- POST `/api/game/edit/players/{playerId}/battlefield/removeTargetCard` - Remove card from battlefield
-- POST `/api/game/edit/players/{playerId}/battlefield/exileTargetCard` - Exile card from battlefield
-- POST `/api/game/edit/players/{playerId}/battlefield/removeAll` - Remove all cards from battlefield
-- POST `/api/game/edit/players/{playerId}/graveyard/returntoHand` - Return card to hand
-- POST `/api/game/edit/players/{playerId}/graveyard/returnToBattlefield` - Return card to battlefield
-- POST `/api/game/edit/players/{playerId}/graveyard/exile` - Exile card from graveyard
-- POST `/api/game/edit/players/{playerId}/hand/addCard` - Add card to hand
-- POST `/api/game/edit/players/{playerId}/hand/removeCard` - Remove card from hand
-- POST `/api/game/edit/players/{playerId}/deck/search` - Search deck for card (requires access code)
-- POST `/api/game/edit/players/{playerId}/deck/mill/{number}` - Mill cards from top of deck (requires access code)
-- POST `/api/game/edit/players/{playerId}/deck/draw/{number}` - Draw cards from deck (requires access code)
-- POST `/api/game/edit/players/{playerId}/deck/drawForTurn` - Draw card for turn (automatic access)
+- GET `/api/ai/v1/game/state` - Active slot, turn, phase, current player and version
+- GET `/api/ai/v1/game/players` - Public player totals and counts, including hand/library sizes
+- GET `/api/ai/v1/game/battlefield` - Battlefield cards by player
+- GET `/api/ai/v1/game/graveyards` - Graveyard cards by player
+- GET `/api/ai/v1/game/command-zones` - Command-zone cards by player
+- GET `/api/ai/v1/game/exile` - Exiled cards by player; face-down cards are represented by a generic
+  placeholder without identity or card text
+- GET `/api/ai/v1/game/lands` - Lands by player
+- GET `/api/ai/v1/me/hand` - The API-key owner's hand
+- GET `/api/ai/v1/me/foretold-cards` - The API-key owner's foretold exiled cards
 
-### Access Management (Human player only)
-- GET `/api/access/endpoints` - Get available endpoints for access codes
-- POST `/api/access/generate` - Generate access code for specific endpoint
-- POST `/api/access/validate` - Validate an access code
+The two `/me` routes require the owner's `X-Api-Key` header and return HTTP 401 for a missing or invalid key.
+They do not accept a player/seat parameter. These endpoints are read-only; access leases for other players'
+hidden information and administrative lease controls are not implemented yet.
 
-### Import Statistics
-- GET `/api/import/statistics` - Get latest import statistics
-- GET `/api/database/import-statistics` - Get latest import statistics (alternative endpoint)
-- POST `/api/import/cards?lines=10000&testOnly=false` - Start card import process
+The player-state DTO contains its own `id`, the persistent `playerId` (`Long`), `slotKey`,
+game `version`, optional `preparedDeckId`, and a `player` object in the existing frontend shape.
+The nested `player.playerId` is the seat number (1–4), not the persistent player ID. Player-state
+saves check the version of the entire game. Slot names contain 1–30 letters, digits, underscores
+or hyphens and are case-insensitive.
+The Default template is read-only. Create an editable game with
+`POST /api/game/{templateSlotKey}/snapshots/{newSlotKey}`; reload the page to see the new slot.
+The dropdown displays nonblank session titles, falling back to `Save-{id}`. Saving is enabled only
+after the selected editable slot has been loaded, preventing accidental overwrites.
 
-## Security Features
+### Card Import
+- POST `/api/import/cards?lines=0` - Import all available JSONL records
+- POST `/api/import/cards?lines=1000` - Import up to 1,000 records
+- GET `/api/import/statistics?deckImport=false` - Retrieve card-import statistics (`true` selects deck statistics)
+- POST `/api/import/deck` - Import a UTF-8 deck list as multipart form field `file`
 
-1. **Access Control**: Only human players can perform destructive actions (destroy, exile, bounce)
-2. **API Keys**: AI players can only access specific endpoints with generated access codes
-3. **One-time Use Codes**: Access codes are single-use and expire after one hour
-4. **Restricted Endpoints**: Most write operations are restricted to human player only
+## Security
+
+The current game and card APIs, and the public AI information routes, are permitted without authentication
+for local use. The private AI routes validate `X-Api-Key` at the controller boundary. Everything under
+`/api/admin/**` requires a human session and CSRF token (see the seat section). The prototype `/api/access/*`
+access-code endpoints were removed; persisted request/lease/audit tables (`access_requests`,
+`access_leases`, `access_audit_events`) and `AccessRecordService` replace them, with the HTTP request and
+decision routes still to come (T13/T14). Do not expose this development configuration to an untrusted network.
 
 ## Data Model
 
 ### Card Entity
-- `id`: Unique identifier
-- `name`: Card name
-- `alternativeTitle`: Alternative card title (for reprints)
-- `permanent`: Whether the card is permanent
-- `manaAsString`: Mana cost as string
-- `text`: Card effect text
-- `mana`: Embedded ManaCost object with colorless and colored mana
-- `type`: Set of card types (CREATURE, INSTANT, SORCERY, etc.)
-- `colour`: List of card colors (WHITE, BLUE, BLACK, RED, GREEN)
-- Transient fields for game state tracking
+- Shared catalog data includes card name, Scryfall/Oracle IDs, mana cost, type line, power/toughness,
+  card text, colors, and dynamically persisted card types.
+- The `mana` convenience object and legacy game-state fields are transient; mutable game state belongs
+  to `GameCardInstance` rows, not shared catalog cards.
 
-### Creature Card Subclass
-- `creatureType`: Enum of creature types
-- `power` and `toughness`: Creature stats
-- Special tracking flags for adventure/prepared status, summoning sickness, commander status
+### Game State
+- `GameSession` owns turn, phase, current player, and a save-slot key.
+- `Player` holds the reusable player identity; each session has four `PlayerGameState` seats with
+  their own life, counters, commander and ordered card zones. A player can appear in multiple saves.
+- A `PreparedDeck` is a reusable card list, referenced by a player state but not changed during play.
+- `GameCardInstance` stores per-copy state such as owner, tapped/commander state, counters, and
+  attachments; `GameCardCounter` stores individual counters.
 
-## Dummy Data
+## Default Starting Game
 
-The application includes dummy cards for testing:
-1. "Card 1" - Creature with 1/1 power/toughness and tap effect
-2. "Card 2" - Instant spell with target creature effect
-3. "Card 3" - Aura enchantment with +2/+2 to target creature effect
+The protected Default template uses the prepared decks currently assigned to seats 1–4 on the Deck
+Assignment page (see above). Import decks with `/api/import/deck` first and assign them.
+Each load moves every library card once by a random distance with wraparound and draws seven cards
+(the shuffle and draw are applied to the loaded state only, so every load shuffles anew). Card
+quantities are preserved, including multiple copies of basic lands. A commander is the card flagged
+as commander in the deck; the legacy name-based fallback (Tippy-Toe) only applies to decks without a
+flagged commander. Existing saves keep their own cards and are never rebuilt.
 
 ## Testing the Application
 
-1. Start backend: `mvn spring-boot:run`
-2. Access API at: `http://localhost:8081/api/demo`
+1. Start PostgreSQL and the backend using the instructions above.
+2. Verify game slots at: `http://localhost:8080/api/game/slots`
 3. Start frontend: `ng serve --port 4201` 
 4. Access UI at: `http://localhost:4201`
 
-## Next Steps
+## Backend Persistence Status
 
-1. Connect to PostgreSQL database with card data
-2. Implement full game state management
-3. Create proper AI player integration
-4. Add detailed battlefield and graveyard tracking
-5. Implement comprehensive game phase handling
+The backend module owns the PostgreSQL entities, Spring Data repositories, transactional services,
+DTOs, and Liquibase migrations. The webapp module is the only executable Spring Boot application and
+depends on the backend module. This root Maven reactor layout replaces the previous nested/missing
+webapp build references.
+
+The card catalog and discovered card types are persisted. Game state is persisted in the built-in
+and named slots, including four player seats, ordered zones, game-card instances, counters,
+attachments, commander state, and commander damage. Game state is loaded and saved through the
+`/api/game` endpoints above. Startup initializes missing slots idempotently; it does not overwrite
+existing slot data. Liquibase migrates existing game players and zones into player-state rows,
+retaining their IDs and saved data. Legacy player rows remain separate identities; they are not
+automatically merged across slots. Back up an existing database before applying the migration.
+
+The PostgreSQL integration test requires an **empty disposable database**. Set
+`COMMANDER_TEST_DATABASE_URL`, `COMMANDER_TEST_DATABASE_USER`, and `COMMANDER_TEST_DATABASE_PASSWORD`
+and run `mvn -pl webapp -am -Dtest=PlayerGameStateIntegrationTest -Dsurefire.failIfNoSpecifiedTests=false test`.
+Without the URL the integration test is skipped.
+
+The game-state persistence plan and its acceptance criteria below document the intended data contract
+and follow-up verification scope; they are not a statement that the backend is still in-memory.
 
 ## Angular Frontend Structure
 
@@ -182,7 +318,7 @@ The project now includes scripts for managing the PostgreSQL database:
 
 - `run-complete.sh` - Starts the complete system:
   1. Starts PostgreSQL database
-  2. Starts Spring Boot backend (port 8081)
+  2. Starts Spring Boot backend (port 8080)
   3. Waits for initialization and provides status information
 
 ### Docker Setup Notes
@@ -207,164 +343,66 @@ If you encounter npipe errors or Docker connection issues:
 4. Verify Docker daemon is responsive by running: `docker info`
 
 ### Running the System
-To start the complete system:
-1. Run `run-complete.sh` in Git Bash
-2. The scripts will automatically handle database, backend, and frontend startup
-3. All processes will run in the background
-4. Press Enter to keep them running
+Start PostgreSQL separately with `scripts/start-db.sh`, and install the frontend dependencies in
+`frontend/src/main/frontend` with `npm install`. Then run `scripts/start-all.sh` in Git Bash.
+It builds the Maven reactor, starts the webapp on port 8080 and the frontend on port 4201, and
+waits for both to respond. Output is written to `backend.log` and `frontend.log` in the project
+root. The services continue running after the script exits.
+
+Alternatively, `scripts/run-complete.sh` starts PostgreSQL and the backend only.
 
 ### Stopping the System
-Use `stop-all.sh` to stop both backend and frontend services.
-Use `stop-db.sh` to stop just the database.
+Use `scripts/stop-all.sh` to stop the backend and frontend started by `start-all.sh`. It does not
+stop independently launched services or PostgreSQL. Use `scripts/stop-db.sh` to stop the database.
 
 ## Data Import
 
-### JSON File Structure
-The application will process a JSONL file containing Magic: The Gathering card data with the following key fields:
-- `name`: Card name
-- `oracle_text`: Card effect text (this is the primary text field we use)
-- `mana_cost`: Mana cost string (e.g., "{1}{U}{R}{W}")
-- `cmc`: Converted mana cost (sum of all mana costs)
-- `type_line`: Full type line with card types and subtypes
-- `id`: Sryfall ID for duplicate detection
+The full card-import button in Database Overview is temporarily disabled. The endpoint
+`POST /api/import/cards` remains available and accepts:
 
-### Example JSON Structure
-```json
-{
-  "name": "Lightning Bolt",
-  "oracle_text": "Deal 3 damage to any target.",
-  "mana_cost": "{R}",
-  "cmc": 1,
-  "type_line": "Instant"
-}
+- `lines`: number of JSONL records to process; `0` imports the complete file
+Legacy requests with `testOnly=true` are rejected rather than starting an actual import.
+The service reads the path configured by
+`cards.import.file-path`, defaulting to `import cards/default-cards-20261109100640.jsonl` relative to
+the repository root. Override the property if the backend starts elsewhere. It parses records in batches of 1,000 through
+`CardsFromJsonParserFactory`, and the controller returns the imported-card count or an HTTP error.
+The UTF-8 file is read once. Invalid records or database errors stop the import; previously committed
+batches remain in the database, and the import can be run again.
+
+Imported cards and their dynamically discovered types are persisted to PostgreSQL. Existing cards are
+identified by Scryfall ID and skipped on subsequent imports. Different printings with the same Oracle
+ID remain separate cards. Types from each batch are matched by normalized name and new types are
+saved before the cards. The full catalog import can be lengthy; use the `lines` parameter to run a
+smaller import first.
+SQL statement output is disabled by default, and Hibernate logs at WARN or higher.
+Avoid running multiple imports concurrently.
+Types are inferred from printed type lines, so unusual novelty-card wording can produce extra type
+names. The catalog does not model individual card faces: when power or toughness appears only on
+faces, those values are not currently stored.
+
+Example request:
+
+```text
+POST http://localhost:8080/api/import/cards?lines=0
 ```
 
-### Import Process Features
-The card import system includes:
-
-1. **Parallel Processing**: 
-   - Uses batch processing of 1000 lines at a time
-   - Processes large JSONL files efficiently without memory issues
-   - Saves batches to database in chunks
-
-2. **Error Handling**:
-   - Graceful handling of malformed JSON lines
-   - Logs each problematic line with line number and error details
-   - Continues processing even if individual lines fail
-   - No single point of failure during import
-
-3. **Duplicate Prevention**:
-   - Checks for duplicate Sryfall IDs to prevent database conflicts
-   - Skips cards that already exist in the database
-   - Maintains data integrity
-
-4. **Progress Tracking**:
-   - Logs progress every 5,000 cards processed
-   - Shows percentage completion relative to total file size
-   - Provides real-time feedback during long imports
-
-5. **Memory Efficiency**:
-   - Processes files in batches (no loading entire 600MB file into memory)
-   - Handles large JSONL files without performance issues
-   - Efficient parsing and object creation
-
-### Import Endpoint
-The application provides an API endpoint for importing cards:
-- `POST /api/import/cards?lines=10000&testOnly=false`
-- `lines`: Number of lines to process (default 10,000)
-- `testOnly`: Set to true for test mode without actual database changes
-
-### Testing Import
-To test the import functionality:
-1. Run `./run-complete.sh` to start database and backend
-2. Make a POST request to `/api/import/cards?lines=10000&testOnly=false`
-3. Monitor logs for progress and errors
-4. Check database for imported cards
-
-### Example Test Output
-```
-INFO  Starting card import from G:\default-cards-20261109100640.jsonl
-INFO  Processing batch 1 with 1000 lines
-INFO  Saved batch 1 with 1000 cards
-INFO  Processing batch 2 with 1000 lines
-INFO  ...
-INFO  Import completed successfully. Total cards: 10000, Unique types: 14
-```
-
-### Card Type Parsing
-- `type_line` is parsed to extract card types:
-  - "Creature" → CREATURE type
-  - "Instant" → INSTANT type  
-  - "Sorcery" → SORCERY type
-  - "Enchantment" → ENCHANTMENT type
-  - "Artifact" → ARTIFACT type
-  - "Land" → LAND type
-  - "Planeswalker" → PLANESWALKER type
-  - "Legendary" → LEGENDARY type
-
-### Mana Cost Parsing
-- `mana_cost` is parsed into:
-  - Colorless mana amount (e.g., "1" from "{1}{U}{R}{W}")
-  - Colored mana costs (W, U, B, R, G)
-  - Phyrexian mana (e.g., "W/P") treated as base color
-  - Stored in `manaAsString` field for later processing
-
-## Import Process
-
-The import system will:
-1. Read JSONL file in batches of 1000 lines
-2. Convert each card to our internal Card format
-3. Extract all relevant information including type line parsing
-4. Check for duplicate Sryfall IDs to avoid database conflicts
-5. Write converted cards to database in batches for efficient storage
-
-## Memory Optimization
-
-- Cards are stored as base `Card` objects unless they are creatures (when `isCreature()` returns true)
-- Only creature cards are converted to `CreatureCard` subclass when more detailed information is available
-- This approach saves memory by avoiding unnecessary object hierarchy
-
-## Import Statistics Tracking
-
-The application now tracks import statistics including:
-1. **Import Date**: Timestamp of when the import occurred
-2. **Cards Imported**: Total number of cards processed in this import
-3. **Unique Types Imported**: Number of unique card types found during import
-4. **Status Message**: Status information about the import (success, error, etc.)
-
-### API Endpoints for Import Statistics:
-- `GET /api/import/statistics` - Get latest import statistics
-- `GET /api/database/import-statistics` - Get latest import statistics (alternative endpoint)
-
-These endpoints return an ImportStats object with the following fields:
-- `importDate`: Date and time of import
-- `cardsImported`: Count of cards imported
-- `uniqueTypesImported`: Count of unique card types
-- `statusMessage`: Status message ("never" if no imports yet, or error messages)
-
-## Import Button in Database Overview
-
-The database overview page now includes buttons to trigger card import:
-
-1. **Start Test Import (1000 lines)** - Run a test import with 1000 lines for quick testing
-2. **Start Full Import (10000 lines)** - Run a full import with 10,000 lines
-
-The import process will:
-- Read from `G:/project-mtg-commander-simulator/import cards/default-cards-20261109100640.jsonl`
-- Parse cards in batches of 1000 lines
-- Save to the database
-- Track and save statistics automatically
+Deck lists are either the MTG Arena "proper" format (main list, `SIDEBOARD:` block, blank line,
+commander) or the older `Name ...`, optional `Commander`, `Deck` and optional `Sideboard` format, with
+card lines in the form `quantity card name`. Sideboards are ignored. Card names must already
+exist in the catalog; an invalid or missing card aborts the import without saving a partial deck.
+When multiple printings share a name, the lowest-ID catalog entry is selected. If there is no exact
+match, a front-face name can match a catalog name of the form `front face // back face`.
 
 ## New Game Page Implementation
 
-A new game page has been implemented at `/cmdgame` with a grid layout featuring:
+The game page at `/cmdgame` has this layout:
 
 ### Page Structure:
 1. **Header** - Contains player information and life points, highlighting the current player
-2. **Main Grid Layout** - Organized in 3 columns:
-   - Left Column: Player information and controls
-   - Center Column: Battlefield view (scrollable card list)
-   - Right Column: Detailed card view and player stats
+2. **Main Layout** - Two areas:
+   - Left (75 %): a 2×2 player grid (or one expanded player area) with name, life points, deck size,
+     commander and the card zones
+   - Right: the card detail viewer, which keeps its width in every view mode
 3. **Footer** - Contains game phases, turn number, and control buttons
 
 ### Implementation Details:
@@ -374,8 +412,84 @@ A new game page has been implemented at `/cmdgame` with a grid layout featuring:
 - Added header and footer components to maintain consistent UI elements across pages
 - Integrated with existing application structure and services
 
+## AI Player API: Remaining Work
+
+The public and own-private read endpoints are implemented as described above. Remaining work includes
+persisted, game-scoped access leases for opponents' hidden information, human approval/revocation UI,
+auditing without storing revealed card contents, and broader authorization/visibility integration tests.
+See [Todos_endpoints_for_AI.txt](Todos_endpoints_for_AI.txt) for the refined task breakdown.
+
 ## AI Assistant Development Guidelines
 
 1. This is a local-use web application. The Angular initial-bundle budget may be increased up to 3 MB as needed.
 2. After Angular frontend changes, verify compilation with `scripts/run-angular-serve.sh` and inspect `frontend/src/main/frontend/angular-serve-feedback.txt`. If compilation fails, make up to two corrective attempts. Once compilation succeeds, report completion.
 3. Do not run browser automation (including Playwright or browser MCP tools) unless the user explicitly requests it. The user will test visual changes in their browser and provide feedback.
+
+## Game-State Persistence Design and Verification
+
+The implementation separates shared catalog card data from mutable game-card instances. The target
+schema and acceptance criteria below remain useful for reviewing completeness and planning additional
+tests. In particular, keep catalog definitions immutable during gameplay; counters, tapped state,
+attachments, zone membership, and other mutable values belong to a game-specific card instance.
+
+### Target data model
+
+1. Keep `cards` as the shared catalog, keyed by its database ID and unique Scryfall ID. Store printed
+   name/title, oracle text, mana cost, types, colors, and permanent classification there. Do not store a
+   player's mutable copy of a card on this row.
+2. Add `game_session` with an ID, optional name, creation/update timestamps, turn number, current phase,
+   current-player reference, and an optimistic-lock version.
+3. Add `game_player` with a generated ID, game-session foreign key, seat number (1-4), display name,
+   life total, poison counters, human/AI flag, and commander reference. Enforce one player per seat in a
+   game and exactly four players when a game is initialized.
+4. Add `game_card_instance` to represent each physical/logical copy in a game. It should reference a
+   catalog card when applicable and record owner, controller, token status/name for tokens without a
+   catalog row, tapped state, commander tax, and other per-copy state. Zone membership should live only
+   in the zone tables. Counters should be
+   child rows keyed by card instance and counter type/name; attachments should use a join table between
+   card instances with foreign keys and self-attachment protection.
+5. Implement the explicitly requested ordered zone tables: `player_deck`, `player_hand`,
+   `player_graveyard`, `player_battlefield`, `player_exile`, `player_lands`, and `player_command_zone`.
+   Each row should reference a player and a `game_card_instance`, include a zero-based position, and
+   have a uniqueness constraint on `(player_id, position)`. Ensure an instance belongs to exactly one
+   zone through service-level validation inside the same transaction; never duplicate a catalog card
+   just to move it between zones.
+6. Add foreign keys, indexes for game/player/zone lookups, unique seat and position constraints, and
+   Liquibase migrations. Define delete behavior explicitly: deleting a game removes its player/instance/
+   zone state but must not delete shared catalog cards.
+
+### Implementation phases
+
+1. **Audit and contract:** inventory the existing card/player fields and frontend zones; define DTOs for
+   game creation, full-state load/save, zones, counters, and attachments. Decide which fields are
+   canonical catalog data versus per-game state before writing migrations.
+2. **Schema and entities:** add versioned Liquibase changesets and JPA entities/relationships for the
+   game, players, instances, counters, attachments, and each required zone table. Add repository
+   interfaces with narrowly scoped queries. Keep database entities out of controller responses.
+3. **Transactional services:** implement idempotent initialization of exactly four seats and a default
+   game; implement atomic state save/load and zone movement. Validate ownership, controller, valid
+   positions, attachment cycles, commander uniqueness, and cross-game references before commit. Use
+   optimistic locking to reject stale saves rather than silently overwriting newer state.
+4. **API and seed migration:** expose versioned DTO-based endpoints to create/load/save a game and
+   mutate player/zone state. Replace hard-coded in-memory player/card fixtures only after equivalent
+   database-backed behavior exists. Make default demo-game creation idempotent so application restart
+   does not append duplicate players/cards.
+5. **Frontend integration:** add an Angular game-state service; load a game at `/cmdgame`, persist edits
+   through the API, and preserve stable instance IDs across hand, battlefield, graveyard, exile, lands,
+   deck, and command-zone moves. Keep the current local fixture available only as an explicit demo or
+   offline fallback, not as a success-shaped response to API failures.
+6. **Verification and rollout:** test Liquibase against an empty database and an existing catalog,
+   validate four-player constraints, save/load round trips, ordering, tokens, counters, tapped state,
+   attachments, commander state, and rollback on invalid moves. Add repository/service/controller tests,
+   then run an end-to-end game-state test before removing old transient arrays and fixtures.
+
+### Acceptance criteria
+
+- Restarting the backend and loading the saved game reproduces all four seats, life totals, every zone's
+  card order, tokens, tapped state, counters, attachments, and commander state.
+- Moving a card between zones is atomic, preserves its game-card instance identity, and cannot create
+  duplicate zone membership.
+- Saving a game never mutates or deletes the shared catalog card.
+- Creating the default game more than once is idempotent; concurrent stale writes are reported instead
+  of silently losing changes.
+- Frontend errors are surfaced to the user, and the API never substitutes mock state for failed loads.

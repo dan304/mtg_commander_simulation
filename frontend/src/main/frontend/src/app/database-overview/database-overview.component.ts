@@ -1,5 +1,7 @@
 import { Component, OnInit } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { ImportService } from '../import.service';
+import { forkJoin } from 'rxjs';
 
 @Component({
     selector: 'app-database-overview',
@@ -15,6 +17,12 @@ export class DatabaseOverviewComponent implements OnInit {
   cardsImported = 0;
   uniqueTypesImported = 0;
   importInProgress = false;
+  importMessage = '';
+  importError = '';
+  preparedDeckFile: File | null = null;
+  lastDeckImportDate = 'never';
+  deckCardsImported = 0;
+  deckUniqueTypesImported = 0;
 
   constructor(private importService: ImportService) { }
 
@@ -23,53 +31,78 @@ export class DatabaseOverviewComponent implements OnInit {
   }
 
   loadDatabaseStats(): void {
-    // In a real implementation, this would call the backend API
-    // For now, we'll use mock data to demonstrate the structure
-    
-    // Mock data - in a real app this would come from the API
-    this.cardCount = 12500;
-    this.playerCount = 0; // No explicit player entities in current model
-    this.potentialCommandersCount = 3750;
-    this.lastImportDate = '2026-11-12';
-    this.cardsImported = 12500;
-    this.uniqueTypesImported = 14;
+    forkJoin({
+      overview: this.importService.getDatabaseOverview(),
+      deck: this.importService.getImportStats(true)
+    }).subscribe({
+      next: ({ overview, deck }) => {
+        this.cardCount = overview.cardCount;
+        this.playerCount = overview.playerCount;
+        this.potentialCommandersCount = overview.potentialCommandersCount;
+        this.lastImportDate = overview.lastImportStats.importDate ?? 'never';
+        this.cardsImported = overview.lastImportStats.cardsImported;
+        this.uniqueTypesImported = overview.lastImportStats.uniqueTypesImported;
+        this.lastDeckImportDate = deck.importDate ?? 'never';
+        this.deckCardsImported = deck.cardsImported;
+        this.deckUniqueTypesImported = deck.uniqueTypesImported;
+      },
+      error: error => this.importError = this.getErrorMessage(error)
+    });
   }
 
   startImport(): void {
     this.importInProgress = true;
-    
-    // Call the import service to start the import process
-    this.importService.importCards(10000, false).subscribe({
+
+    this.importMessage = '';
+    this.importError = '';
+    this.importService.importCards(0).subscribe({
       next: (response) => {
-        console.log('Import started successfully:', response);
+        this.importMessage = response;
         this.importInProgress = false;
-        // Refresh stats after import
         this.loadDatabaseStats();
       },
       error: (error) => {
-        console.error('Import failed:', error);
+        this.importError = this.getErrorMessage(error);
         this.importInProgress = false;
-        alert('Import failed. Check console for details.');
       }
     });
   }
 
-  startTestImport(): void {
+  onPrepareDeckFileChanged(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    if (input.files && input.files.length > 0) {
+      this.preparedDeckFile = input.files[0];
+    } else {
+      this.preparedDeckFile = null;
+    }
+  }
+
+  startDeckImport(): void {
+    if (!this.preparedDeckFile) {
+      this.importError = 'No prepared deck file selected.';
+      return;
+    }
+
     this.importInProgress = true;
-    
-    // Call the import service to start a test import process
-    this.importService.importCards(1000, true).subscribe({
+    this.importMessage = '';
+    this.importError = '';
+    this.importService.importDeck(this.preparedDeckFile).subscribe({
       next: (response) => {
-        console.log('Test import started successfully:', response);
+        this.importMessage = response;
         this.importInProgress = false;
-        // Refresh stats after import
         this.loadDatabaseStats();
       },
       error: (error) => {
-        console.error('Test import failed:', error);
+        this.importError = this.getErrorMessage(error);
         this.importInProgress = false;
-        alert('Test import failed. Check console for details.');
       }
     });
+  }
+
+  private getErrorMessage(error: unknown): string {
+    if (error instanceof HttpErrorResponse) {
+      return typeof error.error === 'string' ? error.error : error.message;
+    }
+    return error instanceof Error ? error.message : 'An unknown import error occurred.';
   }
 }

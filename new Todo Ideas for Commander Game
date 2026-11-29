@@ -1,0 +1,334 @@
+# Commander Game - Planned Feature Tasks
+
+Status: Planning only. These tasks are not implemented.
+
+## T01 - Planned-play API and AI turn-plan workflow
+
+**Goal**
+Add a public read-only view of the play that an AI seat intends to make after its turn begins.
+
+**Backend**
+- Add `GET /plannedplay` (or the project's existing `/api/ai/v1/...` convention if the API contract requires that prefix).
+- Keep the endpoint public and limited to the active game.
+- Define a persisted or transactional DTO containing:
+  - `turnNumber`, `phase`, `playerSeatId`, `gameVersion`
+  - `newToBattlefield` an array of all newly added cards compared to the last game state battlefield with card name, rules text, colors, mana cost, target, counters, and relevant public modifiers
+  - `newToLandsZone`
+  - `playExplanationText`
+- Add update endpoints for the human/admin to set or clear a plan. The update must advance the game/version state used by public projections and reject plans for an inactive seat/game.
+- Require the update to represent only cards actually added or announced; do not infer targets or effects from card text.
+- Include a plan status such as `PENDING`, `CONFIRMED`, or `INVALIDATED`.
+
+**Frontend**
+- Add a "planned play" action to the main-phase menu.
+- Show the AI plan in the active game UI to the human game admin.
+- Provide controls for `Invalid feedback`, `Confirm/execute`, and `Clear plan`.
+- Let the human mark targets and newly played cards while executing the plan. The normal card/land move workflow must remain the source of truth.
+- When execution changes board state, refresh both the game state and planned-play view.
+
+**Acceptance**
+- Before execution, public callers can retrieve the same plan.
+- After execution, the plan is confirmed and does not claim cards that were not moved.
+- Invalid feedback is visible to the admin and does not alter game state.
+- Other AI/public readers can see targets and new battlefield/land entries.
+- The endpoint never exposes hidden hand/library card identity outside the AI's own private API.
+
+**Open questions**
+- Should feedback be free text only, or are predefined feedback codes also required? 
+> Feedback will be free text from the human player, together with a status attribute planStatus CONFIRMED or INVALIDATED
+- Does `/plannedplay` replace any existing AI turn-plan endpoint or just expose a new view of it? 
+> It does not replace any endpoint, it is a new endpoint that the AI Player will use for this purpose.
+
+---
+
+## T02 - Token creation dialog and card-area play button
+
+**Goal**
+Replace the full-card play control with a compact expanded card-area control and add token creation.
+
+**Backend**
+- Add a token-specific model or entity view that is not a normal library/card database record.
+- Support creating 1-99 identical tokens in one operation.
+- Copy mode must accept an existing battlefield card instance and copy its publicly relevant printed characteristics.
+- Custom mode must validate name, 1-99 quantity, up to two colors, power/toughness, creature types, keyword abilities, and the temporary flag.
+- Persist token identity separately from `Card`/`DeckCard`; tokens must retain owner/controller, battlefield zone, tapped state, counters, attachments, and temporary status.
+- Provide token types/keywords/type options through existing card metadata or a dedicated database table/enum.
+- Return rejected validation details as field-specific errors.
+
+**Frontend**
+- Show only a green circular plus button centered at the bottom of an expanded card area. Hide it when the area is collapsed.
+- Add `Create token` to the play menu.
+- Implement two radio choices:
+  - Existing card: searchable/autocomplete across all four battlefield views, with a `Legendary` override checkbox.
+  - Custom token: name, quantity (1-99), power, toughness, optional two-color selection, keyword multi-select, creature-type multi-select, and `Temporary until end of turn`.
+- Create `Creature` as the default custom token type.
+- The final action creates the requested quantity on the selected player's battlefield and closes the dialog only after success.
+
+**Acceptance**
+- The expanded card area and collapsed card area behave consistently.
+- Copy mode cannot copy a card from a hidden zone.
+- Custom mode rejects invalid quantities, duplicate colors, and unsupported values.
+- Temporary tokens are scheduled for destruction at the end of the controller's turn.
+- Every token has an owner/controller and can be distinguished from persistent cards.
+
+**Open questions**
+- Should copy mode autocomplete include only creature permanents, or all battlefield cards? 
+> All cards, of all types that are not Instant or Sorcery types. Artifacts , Sagas and Enchantments could also be copied, these dont need to have power or toughness.
+- Is "Temporary" an end-of-turn cleanup for all token types or creatures only? 
+> For all where temporary is set to true
+
+---
+
+## T03 - Token removal and graveyard behavior
+
+**Goal**
+Ensure token destruction/exile/removal never creates a graveyard card record, a token should never end up like usual cards in the exile, graveyard, or in the hand zone.
+
+**Backend**
+- Implement token-only zone transition operations for destroy, exile, remove, and end-of-turn cleanup.
+- Destroyed/exiled tokens must disappear from battlefield results and must not be inserted into graveyard/exile persistent-card collections.
+- If the UI supplies a token or token stack, validate the requested count and return remaining count/stack data.
+- Remove all attached Aura/equipment references and process attached Aura graveyard behavior at the operation boundary.
+
+**Frontend**
+- Update card detail and stack detail actions so token destroy/exile/remove requests include a quantity.
+- Refresh battlefield, graveyard, and exile views after the operation.
+- Do not offer a `to graveyard` token action; offer `destroy`, `exile`, and `remove` as appropriate.
+
+**Acceptance**
+- A destroyed or exiled token never appears in the graveyard or persistent exile zone.
+- Partial destruction leaves exactly the requested untargeted count.
+- Attachments are cleaned consistently.
+
+**Open questions**
+- Should `Remove` mean delete a token with no event history, while `Destroy`/`Exile` remain visible in an activity log?
+> Remove gets logged too, it's for cases like sacrfice or bounce effects
+- Is a public audit log required for token removal?
+> No.
+
+---
+
+## T04 - Token stack model and battlefield grouping
+
+**Goal**
+Represent identical battlefield tokens as stacks while keeping each token entity separately addressable.
+
+**Backend**
+- Add a stack projection containing `stackId`, owner, controller, printed characteristics, count, tapped/untapped status, counter values, and attachment state.
+- Group tokens only when they have matching printed type/power/toughness, colors, keywords, name, tapped state, counter types/counts, and no individual attachments.
+- Equipments/Auras must prevent stacking for attached tokens.
+- Preserve individual token IDs beneath each stack for split, count, and future rules operations.
+- Define and test stack splitting/merging rules for tap, counters, attach/detach, and zone transitions.
+
+**Frontend**
+- Render layered card borders at the lower edge of the card box and a count badge on the stack.
+- Add stack selection to card detail and battlefield interactions.
+- Keep single-card interactions available after selecting a count of one.
+- Refresh stack IDs/counts after any state change rather than inventing a client-only count.
+
+**Acceptance**
+- Identical tokens are grouped; counters or attachments automatically create separate stacks.
+- Splitting a count creates two stacks whose totals equal the source count.
+- A client cannot change a count larger than the actual stack count.
+- Stack state survives save/load and game refresh.
+
+**Open question**
+- When uncountered tokens merge back together, should card position/arrival order be preserved in the save format?
+> no, position and arrival order are not relevant for token cards
+---
+
+## T05 - Partial stack interactions
+
+**Goal**
+Allow a player to act on only X of N tokens in a stack.
+
+**Backend**
+- Add validated split operations for:
+  - tap/untap a quantity
+  - add/remove a counter type to a quantity
+  - destroy/exile/remove a quantity
+  - optionally attach/detach an Aura or equipment to a selected quantity
+- Use the source stack and requested count as inputs; never accept arbitrary target token IDs outside the source stack.
+- Perform the split transactionally .
+- Validate that counters and attachments remain consistent in each resulting stack.
+
+**Frontend**
+- In card detail, show `Selected from stack: X of N` and a numeric quantity control with min/max validation.
+- On tap, untap, counter, destroy, or exile, call the same source-stack operation shape.
+- Immediately render the resulting untouched and changed stacks.
+
+**Acceptance**
+- X = 9 of 25 can be tapped and creates an untapped 16 stack plus tapped 9 stack.
+- Adding/removing counters creates stacks with exactly the resulting counter values.
+- Destroy/exile prompts for quantity and cannot remove more than N.
+- Failed operations leave the original stack unchanged.
+
+**Open questions**
+- Should attack declarations use this stack split immediately, or should combat assignments remain a separate combat data model?
+> attack declarations and combat assignment will be implemented seperatly at another point in time
+
+
+---
+
+## T06 - Equipment and Aura attachment lifecycle
+
+**Goal**
+Enforce and maintain single-target Equipment/Aura attachment references.
+
+**Backend**
+- Add or complete `attachedTo`/`attachments` references on battlefield card instances.
+- the same Equipment or Aura can not be attached to two creatures at the same time.
+- On attachment, detach from the previous target before applying the new one.
+- When an Aura/equipment leaves the battlefield, remove its attachment reference.
+- When an equipped creature leaves battlefield, preserve Equipment on battlefield and detach it.
+- When an enchanted creature is destroyed, move its attached Aura to graveyard; if the creature is exiled, move the Aura to the graveyard .
+- Persist attachment changes transactionally with zone changes.
+
+**Frontend**
+- Add attach/detach controls to card detail for eligible Equipment/Aura cards.
+- Show attached creature names and allow detached Equipment/Auras to select a creature to attach to in detail view.
+- Do not show a creature that is in an incompatible zone or already has the attachment.
+- After destruction/exile, refresh battlefield and graveyard/exile so derived references are never stale.
+
+**Acceptance**
+- No attachment reference is shared by two creatures.
+- Destroying an enchanted creature sends Aura to graveyard by default.
+- Exiling/destroying an equipped creature leaves Equipment battlefield-ready and detached.
+- Destroying Equipment/Auras cleans the creature's attachment list.
+
+**Open question**
+- Which Aura exceptions need manual override at this phase; should the UI include `Treat attachment as exception`?
+> No, do not add to the UI any function for Aura edge cases
+
+---
+
+## T07 - Game setup wizard and game modes
+
+**Goal**
+Let the human select Commander, Brawl, or Custom rules when starting a fresh game.
+
+**Backend**
+- Add a fresh-game configuration DTO with:
+  - `gameMode`: `COMMANDER`, `BRAWL`, `CUSTOM`
+  - `startingLife` 1-999
+  - `playerCount`: derived or fixed; Commander 4, Brawl 2, Custom 2/3/4
+  - `manaRule`: `MTG` or `HEARTHSTONE`
+  - `peaceTimeTurns`: 0-9
+- Validate mode/player/life combinations server-side.
+- Apply defaults: Commander 40 life/4 players, Brawl 25 life/2 players.
+- Persist configuration on `GameSession`.
+- In Hearthstone mode: Filter lands out of deck arrays before initial draw and retain cards in deck metadata for a restore/inspection flow.
+- Use the same save slot and active-game workflow as existing fresh/saved games.
+
+**Frontend**
+- Start fresh game opens a setup/rules page.
+- Render a game-mode dropdown and mode-specific player counts.
+- Add starting-life numeric field, mana-rule dropdown, and peace-time counter.
+- Disable/gray `Brawl` player count number component and show read-only 2-player grid preview.
+- Prevent starting until required configuration is valid.
+
+**Acceptance**
+- Commander/Brawl defaults are correct.
+- Custom mode accepts 2/3/4 players.
+- Invalid life, mana-rule, and player-count values are rejected.
+- Reopening the setup for a started game never silently changes existing player state.
+
+**Open questions**
+- Can game mode/rules be changed after start, or must only a fresh game expose them?
+> Game mode and rules can only be set at the start of a fresh game, never be changed after the start for an already existing gamestate.
+- Is 0 allowed for starting life or peace time, and are 999/9 the confirmed limits?
+> 0 is allowed for peacetime and is the default value, 1 is the minimum vlaue for life. 999 / 9 are the upper limits 
+
+---
+
+## T08 - Hearthstone mana-rule implementation
+
+**Goal**
+Implement the optional linear mana-crystal rule.
+
+**Backend**
+- For sessions using Hearthstone mana, remove land cards from each player's draw deck when the game starts.
+- Add a persisted non-database `ManaCrystal` card instance at the beginning of each player's upkeep and before draw.
+- Use printed properties: zone land, name `ManaCrystal`, text `Tap for 1 mana of any colour`, controller owner, untapped.
+- Count ManaCrystal and normal battlefield lands in available-mana calculations.
+- When a card effect would add a land from deck/library to hand or battlefield, create the equivalent ManaCrystal manually through the existing human resolution workflow or, if explicitly modeled, add a ManaCrystal to the requested zone.
+- Expose no extra card database ID or false deck/library membership.
+
+**Frontend**
+- Show ManaCrystal with a clear generated-card indicator and the exact rule text.
+- At upkeeps, provide the human with an automated `Add ManaCrystal` action and confirm the resulting land count.
+- When resolving land-search effects, offer `Add ManaCrystal` as the Hearthstone substitute.
+- Update available-mana display for ManaCrystal and tapped/untapped status.
+
+**Acceptance**
+- Hearthstone sessions start with lands excluded from all player draw decks.
+- One ManaCrystal enters land zone per eligible upkeep before draw. ManaCrystal added everytime after End Turn has been pressed for the new current player
+- Available-mana endpoint/UI counts ManaCrystal correctly.
+- No ManaCrystal is persisted as an imported Card or represented in deck cards.
+
+**Open questions**
+- Should ManaCrystal quantities cap at 99 or at an increasing turn mana rule?
+> Should cap at 16, noone needs more than that.
+- Does the Hearthstone mode allow normal lands already in deck? The proposed text says lands are filtered, but confirm.
+> No normal land cards should remain in the deck - no matter the name of the card, no matter the effect, if it is type Land, it gets filtered out of the deck for this match.
+
+---
+
+## T09 - Peace-time protection rule
+
+**Goal**
+Prevent prohibited combat/removal/life events during configured opening turns.
+
+**Backend**
+- Persist `peaceTimeTurns` on `GameSession`.
+- Define effective protected turn as the first `peaceTimeTurns` completed opening turns for all players.
+- Block buttons for:
+  - exile/destroy effects
+- prompt one confirmation dialog for human applying player life loss
+- Keep life gain, mana, normal untap/upkeep, and card play available unless explicitly prohibited.
+- Expose the remaining peace-time status in public game state.
+- Use one shared rules guard so frontend and API enforce the same value.
+
+**Frontend**
+- Display remaining peace-time turns/status on game header.
+- Disable attacker declaration during phase "Combat" and removal actions.
+- Show an explanation naming the active restriction.
+- Allow the human/game admin to resolve/override only with an explicit confirmation and audit entry.
+
+**Acceptance**
+- The server rejects blocked operations regardless of frontend state.
+- The remaining protected turn count is consistent for all players.
+- Peace time ending at the configured boundary enables all listed actions immediately.
+- Manual overrides are audited and cannot bypass the action's normal validation.
+
+**Open question**
+- Is a 1-value counter one full round or one turn for the current player?
+> a 1 value stands for a full round, so only after all 4 players each had their own round, the peace round time gets reduced by one. A peace time value of 4 means, that only on turn 17, when player 1 has become the current player for the fourth time, the peace time stops
+
+---
+
+## T10 - Brawl two-player layout
+
+**Goal**
+Adjust the game UI for Brawl sessions.
+
+**Frontend**
+- When game mode is Brawl, render a 2-row grid: player one in upper half and player two in lower half.
+- Reuse existing card-area components; do not duplicate game logic.
+- Hide/disable unused seat slots and adjust responsive widths/heights.
+- Add a clear Brawl badge and starting-life default in the game header.
+
+**Backend**
+- Return/validate exactly two active seats for Brawl.
+- Reuse the active seat projection and public/private APIs; do not create Brawl-only game-state DTO fields unless layout metadata is required.
+- Reject adding a third active seat to a Brawl session.
+
+**Acceptance**
+- Brawl mode always shows only two seats.
+- Commander/Custom layouts remain unchanged.
+- Resizing and expanded card areas preserve the upper/lower split.
+- No Brawl-only logic leaks into saved non-Brawl games.
+
+**Open question**
+- Should Brawl 2 players be seated upper/lower on every screen size or switch to side-by-side on narrow devices?
+> Always Upper/ lower division on every device. The total game screen size of both players combined should be equal to the current game view size for all four players combined.

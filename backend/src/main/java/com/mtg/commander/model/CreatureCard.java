@@ -1,15 +1,9 @@
 package com.mtg.commander.model;
 
-import jakarta.persistence.*;
-import java.util.*;
+import jakarta.persistence.Transient;
 
-@Entity
-@Table(name = "creature_cards")
-@PrimaryKeyJoinColumn(name = "card_id")
 public class CreatureCard extends Card {
     private CreatureType creatureType;
-    private int power;
-    private int toughness;
     private boolean hasAdventureOrPrepared;
     
     @Transient
@@ -40,22 +34,6 @@ public class CreatureCard extends Card {
     
     public void setCreatureType(CreatureType creatureType) {
         this.creatureType = creatureType;
-    }
-    
-    public int getPower() {
-        return power;
-    }
-    
-    public void setPower(int power) {
-        this.power = power;
-    }
-    
-    public int getToughness() {
-        return toughness;
-    }
-    
-    public void setToughness(int toughness) {
-        this.toughness = toughness;
     }
     
     public boolean hasAdventureOrPrepared() {

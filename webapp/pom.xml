@@ -7,8 +7,9 @@
 
     <parent>
         <groupId>com.mtg.commander</groupId>
-        <artifactId>commander-simulator</artifactId>
-        <version>0.0.1-SNAPSHOT</version>
+        <artifactId>commander-simulator-parent</artifactId>
+        <version>0.8.2</version>
+        <relativePath>../pom.xml</relativePath>
     </parent>
 
     <artifactId>webapp</artifactId>
@@ -18,6 +19,10 @@
     <description>Web application module for Commander Simulator</description>
 
     <dependencies>
+        <dependency>
+            <groupId>com.mtg.commander</groupId>
+            <artifactId>backend</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
@@ -55,9 +60,16 @@
             <groupId>org.liquibase</groupId>
             <artifactId>liquibase-core</artifactId>
         </dependency>
+
     </dependencies>
 
     <build>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>true</filtering>
+            </resource>
+        </resources>
         <plugins>
             <plugin>
                 <groupId>org.springframework.boot</groupId>

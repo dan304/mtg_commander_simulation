@@ -1,6 +1,8 @@
 package com.mtg.commander.model;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.Fetch;
+import org.hibernate.annotations.FetchMode;
 import java.util.*;
 
 @Entity
@@ -10,26 +12,46 @@ public class Card {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
     
+    @Column(nullable = false)
     private String name;
+    @Column(name = "alternative_title")
     private String alternativeTitle;
     private boolean permanent;
+    @Column(name = "mana_as_string", length = 100)
     private String manaAsString;
-    private String text; // Added card effect text
-    private String sfyllId; // Added Sryfall ID field
+    @Column(columnDefinition = "text")
+    private String text;
+    @Column(name = "scryfall_id")
+    private String sfyllId;
+    @Column(name = "oracle_id")
+    private String oracleId;
+    @Column(name = "type_line", length = 255)
+    private String typeLine;
+    @Column(length = 40)
+    private String power;
+    @Column(length = 40)
+    private String toughness;
     
-    @Embedded
+    @Transient
     private ManaCost mana;
     
-    @ElementCollection
-    @CollectionTable(name = "card_types")
-    @Enumerated(EnumType.STRING)
+    @ManyToMany(fetch = FetchType.EAGER)
+    @JoinTable(
+            name = "card_type_links",
+            joinColumns = @JoinColumn(name = "card_id"),
+            inverseJoinColumns = @JoinColumn(name = "card_type_id")
+    )
     private Set<CardType> type;
     
-    @ElementCollection
-    @CollectionTable(name = "card_colours")
+    // Loaded with a separate select: joining it together with the eager type set repeats each colour per type.
+    @Fetch(FetchMode.SELECT)
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "card_colours", joinColumns = @JoinColumn(name = "card_id"))
     @Enumerated(EnumType.STRING)
+    @Column(name = "colour")
     private List<Colour> colour;
     
+    // These are per-game values; keep catalog cards immutable and persist them on game-card instances.
     @Transient
     private boolean inExile;
     
@@ -122,6 +144,46 @@ public class Card {
     
     public void setSfyllId(String sfyllId) {
         this.sfyllId = sfyllId;
+    }
+
+    public String getScryfallId() {
+        return sfyllId;
+    }
+
+    public void setScryfallId(String scryfallId) {
+        this.sfyllId = scryfallId;
+    }
+
+    public String getOracleId() {
+        return oracleId;
+    }
+
+    public void setOracleId(String oracleId) {
+        this.oracleId = oracleId;
+    }
+
+    public String getTypeLine() {
+        return typeLine;
+    }
+
+    public void setTypeLine(String typeLine) {
+        this.typeLine = typeLine;
+    }
+
+    public String getPower() {
+        return power;
+    }
+
+    public void setPower(String power) {
+        this.power = power;
+    }
+
+    public String getToughness() {
+        return toughness;
+    }
+
+    public void setToughness(String toughness) {
+        this.toughness = toughness;
     }
     
     public ManaCost getMana() {
@@ -219,7 +281,7 @@ public class Card {
     public boolean isCreature() {
         if (type != null) {
             for (CardType cardType : type) {
-                if (cardType.name().equalsIgnoreCase("CREATURE")) {
+                if ("CREATURE".equalsIgnoreCase(cardType.getName())) {
                     return true;
                 }
             }

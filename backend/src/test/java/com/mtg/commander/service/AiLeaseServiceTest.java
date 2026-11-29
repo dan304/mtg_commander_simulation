@@ -1,0 +1,228 @@
+package com.mtg.commander.service;
+
+import com.mtg.commander.model.AccessLease;
+import com.mtg.commander.model.AccessScope;
+import com.mtg.commander.model.GameCardInstance;
+import com.mtg.commander.model.GameSession;
+import com.mtg.commander.model.PlayerGameState;
+import jakarta.persistence.EntityManager;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.server.ResponseStatusException;
+import com.mtg.commander.repository.AccessLeaseRepository;
+
+import java.util.List;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+class AiLeaseServiceTest {
+    private AccessRecordService records;
+    private AccessLeaseRepository leases;
+    private EntityManager entityManager;
+    private PlayerGameState target;
+    private AiLeaseService service;
+
+    @BeforeEach
+    void setUp() {
+        GameSession game = new GameSession();
+        game.setId(7L);
+        target = new PlayerGameState();
+        target.setPlayerId(2);
+        for (long id = 1; id <= 5; id++) {
+            target.getDeck().add(card(id, "Library " + id, id == 4 ? "Forest" : "Spell"));
+        }
+        target.getHand().add(card(10, "Hand card", "Instant"));
+        target.getHand().add(card(11, "Other hand card", "Land"));
+        game.getPlayers().add(target);
+        ActiveGameService active = mock(ActiveGameService.class);
+        when(active.getActiveGame()).thenReturn(game);
+        records = mock(AccessRecordService.class);
+        leases = mock(AccessLeaseRepository.class);
+        entityManager = mock(EntityManager.class);
+        service = new AiLeaseService(active, records, leases, entityManager, mock(AiMemoryService.class));
+    }
+
+    @Test
+    void handViewReturnsHandAndSpendsTheLeaseOnce() {
+        lease(1, 1, AccessScope.HAND_VIEW, 1, null);
+
+        AiLeaseService.HiddenPayload payload = service.consumeRead(1, 1);
+
+        assertThat(payload.cards()).extracting(card -> card.name()).containsExactly("Hand card", "Other hand card");
+        verify(records).consume(1, 1);
+    }
+
+    @Test
+    void libraryTopNIsLimitedToTheGrantedAmount() {
+        lease(1, 1, AccessScope.LIBRARY_TOP_N, 2, null);
+
+        assertThat(service.consumeRead(1, 1).cards()).extracting(card -> card.name())
+                .containsExactly("Library 1", "Library 2");
+    }
+
+    @Test
+    void librarySearchOnlyReturnsMatchingCandidates() {
+        lease(1, 1, AccessScope.LIBRARY_SEARCH, 5, "forest");
+
+        assertThat(service.consumeRead(1, 1).cards()).extracting(card -> card.name()).containsExactly("Library 4");
+    }
+
+    @Test
+    void anotherSeatCannotUseTheLeaseAndNothingIsSpent() {
+        lease(1, 1, AccessScope.HAND_VIEW, 1, null);
+
+        assertThat(statusOf(() -> service.consumeRead(1, 3))).isEqualTo(403);
+        assertThat(statusOf(() -> service.resolve(1, 3, null))).isEqualTo(403);
+        verify(records, never()).consume(anyLong(), anyInt());
+    }
+
+    @Test
+    void failedAtomicSpendBlocksReplayAndPayload() {
+        lease(1, 1, AccessScope.HAND_VIEW, 1, null);
+        when(records.consume(1, 1)).thenThrow(new ResponseStatusException(
+                org.springframework.http.HttpStatus.FORBIDDEN, "The lease cannot be used."));
+
+        assertThat(statusOf(() -> service.consumeRead(1, 1))).isEqualTo(403);
+    }
+
+    @Test
+    void actionLeasesCannotBeReadAndReadLeasesCannotResolve() {
+        lease(1, 1, AccessScope.DRAW, 1, null);
+        lease(2, 1, AccessScope.HAND_VIEW, 1, null);
+
+        assertThat(statusOf(() -> service.consumeRead(1, 1))).isEqualTo(400);
+        assertThat(statusOf(() -> service.resolve(2, 1, null))).isEqualTo(400);
+    }
+
+    @Test
+    void drawMovesTopCardsToHandAndBumpsTheGameVersion() {
+        lease(1, 1, AccessScope.DRAW, 2, null);
+
+        AiLeaseService.ResolutionResult result = service.resolve(1, 1,
+                new AiLeaseService.Resolution(2, null, null, null, null));
+
+        assertThat(result.cardsMoved()).isEqualTo(2);
+        assertThat(target.getHand()).hasSize(4);
+        assertThat(target.getDeck()).hasSize(3);
+        verify(entityManager).flush();
+    }
+
+    @Test
+    void drawBeyondTheGrantChangesNothing() {
+        lease(1, 1, AccessScope.DRAW, 1, null);
+
+        assertThat(statusOf(() -> service.resolve(1, 1,
+                new AiLeaseService.Resolution(2, null, null, null, null)))).isEqualTo(400);
+        assertThat(target.getDeck()).hasSize(5);
+        verify(records, never()).consume(anyLong(), anyInt());
+    }
+
+    @Test
+    void discardRejectsCardsOutsideTheApprovedZoneWithoutPartialEffect() {
+        lease(1, 1, AccessScope.DISCARD, 2, null);
+
+        assertThat(statusOf(() -> service.resolve(1, 1,
+                new AiLeaseService.Resolution(null, List.of(10L, 1L), null, null, null)))).isEqualTo(400);
+        assertThat(target.getHand()).hasSize(2);
+        assertThat(target.getGraveyard()).isEmpty();
+    }
+
+    @Test
+    void discardMovesApprovedHandCardToGraveyard() {
+        lease(1, 1, AccessScope.DISCARD, 1, null);
+
+        service.resolve(1, 1, new AiLeaseService.Resolution(null, List.of(11L), null, null, null));
+
+        assertThat(target.getGraveyard()).extracting(GameCardInstance::getName).containsExactly("Other hand card");
+        assertThat(target.getHand()).hasSize(1);
+    }
+
+    @Test
+    void scryReordersTopAndSendsOthersToTheBottom() {
+        lease(1, 1, AccessScope.SCRY, 3, null);
+
+        service.resolve(1, 1, new AiLeaseService.Resolution(null, null, List.of(3L, 2L), List.of(1L), null));
+
+        assertThat(target.getDeck()).extracting(GameCardInstance::getName)
+                .containsExactly("Library 3", "Library 2", "Library 4", "Library 5", "Library 1");
+    }
+
+    @Test
+    void scryMustCoverExactlyTheTopCards() {
+        lease(1, 1, AccessScope.SCRY, 3, null);
+
+        assertThat(statusOf(() -> service.resolve(1, 1,
+                new AiLeaseService.Resolution(null, null, List.of(1L, 3L), List.of(), null)))).isEqualTo(400);
+        assertThat(target.getDeck()).extracting(GameCardInstance::getName).startsWith("Library 1", "Library 2");
+    }
+
+    @Test
+    void surveilMovesChosenTopCardToGraveyard() {
+        lease(1, 1, AccessScope.SURVEIL, 2, null);
+
+        service.resolve(1, 1, new AiLeaseService.Resolution(null, null, List.of(2L), null, List.of(1L)));
+
+        assertThat(target.getGraveyard()).extracting(GameCardInstance::getName).containsExactly("Library 1");
+        assertThat(target.getDeck().get(0).getName()).isEqualTo("Library 2");
+    }
+
+    @Test
+    void searchOnlyTakesCandidatesMatchingTheGrantFilter() {
+        lease(1, 1, AccessScope.SEARCH_AND_MOVE, 1, "forest");
+
+        assertThat(statusOf(() -> service.resolve(1, 1,
+                new AiLeaseService.Resolution(null, List.of(2L), null, null, null)))).isEqualTo(400);
+        service.resolve(1, 1, new AiLeaseService.Resolution(null, List.of(4L), null, null, null));
+
+        assertThat(target.getHand()).extracting(GameCardInstance::getName).contains("Library 4");
+        assertThat(target.getDeck()).hasSize(4);
+    }
+
+    @Test
+    void grantWithoutTheSourceZoneIsRefused() {
+        lease(1, 1, AccessScope.DISCARD, 1, null).setAllowedZones("LIBRARY");
+
+        assertThat(statusOf(() -> service.resolve(1, 1,
+                new AiLeaseService.Resolution(null, List.of(10L), null, null, null)))).isEqualTo(403);
+    }
+
+    private AccessLease lease(long id, int requesterSeat, AccessScope scope, int maxAmount, String filter) {
+        AccessLease lease = new AccessLease();
+        lease.setId(id);
+        lease.setRequestId(99L);
+        lease.setRequesterSeat(requesterSeat);
+        lease.setTargetSeat(2);
+        lease.setGameSessionId(7L);
+        lease.setScope(scope);
+        lease.setMaxAmount(maxAmount);
+        lease.setCardFilter(filter);
+        when(leases.findById(id)).thenReturn(Optional.of(lease));
+        when(leases.findByIdForUpdate(id)).thenReturn(Optional.of(lease));
+        return lease;
+    }
+
+    private static GameCardInstance card(long id, String name, String typeLine) {
+        GameCardInstance card = new GameCardInstance();
+        ReflectionTestUtils.setField(card, "id", id);
+        card.setName(name);
+        card.setTypeLine(typeLine);
+        return card;
+    }
+
+    private static int statusOf(Runnable action) {
+        try {
+            action.run();
+        } catch (ResponseStatusException error) {
+            return error.getStatusCode().value();
+        }
+        throw new AssertionError("Expected a ResponseStatusException");
+    }
+}

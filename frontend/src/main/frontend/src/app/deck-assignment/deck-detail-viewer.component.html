@@ -1,0 +1,131 @@
+<div class="dialog-backdrop" (click)="closed.emit()">
+  <section
+    class="deck-dialog"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="deck-detail-title"
+    (click)="$event.stopPropagation()">
+    <header class="dialog-header">
+      <h2 id="deck-detail-title">Deck details</h2>
+      <button type="button" class="close-button" aria-label="Close deck details" (click)="closed.emit()">×</button>
+    </header>
+
+    @if (isLoading) {
+      <p role="status">Loading deck…</p>
+    }
+    @if (errorMessage) {
+      <p class="message error" role="alert">{{errorMessage}}</p>
+    }
+    @if (deck && !isLoading) {
+      <form (ngSubmit)="save()">
+        <label class="field">
+          Deck name
+          <input name="name" [(ngModel)]="name" required maxlength="255" [disabled]="isSaving || readOnly">
+        </label>
+        <label class="field">
+          Description
+          <textarea name="description" [(ngModel)]="description" rows="4" [disabled]="isSaving || readOnly"></textarea>
+        </label>
+
+        <h3>Cards ({{individualCardCount}} individual | {{totalCardCount}} total)</h3>
+        <div class="card-table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Card</th>
+                <th scope="col">Amount</th>
+                <th scope="col" class="actions-column"><span class="visually-hidden">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (card of cards; track card.id) {
+                <tr [class.commander]="card.commander">
+                  <td>{{card.cardName}}</td>
+                  <td>
+                    @if (editingCardId === card.id) {
+                      <input
+                        class="amount-input"
+                        type="number"
+                        min="1"
+                        step="1"
+                        [name]="'amount-' + card.id"
+                        [ngModel]="card.amount"
+                        (ngModelChange)="changeAmount(card, $event)"
+                        [attr.aria-label]="'Amount of ' + card.cardName">
+                    } @else {
+                      {{card.amount}}
+                    }
+                  </td>
+                  <td class="row-actions">
+                    @if (card.basicLand && !readOnly) {
+                      <button
+                        type="button"
+                        class="icon-button edit-button"
+                        [attr.aria-label]="'Edit amount of ' + card.cardName"
+                        title="Edit amount"
+                        [disabled]="isSaving"
+                        (click)="toggleAmountEdit(card)">
+                        <i class="fa-solid fa-pen" aria-hidden="true"></i>
+                      </button>
+                    }
+                    @if (!card.commander && !readOnly) {
+                      <button
+                        type="button"
+                        class="icon-button trash-button"
+                        [attr.aria-label]="'Remove ' + card.cardName + ' from the deck'"
+                        title="Remove card"
+                        [disabled]="isSaving"
+                        (click)="removeCard(card)">
+                        <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
+                      </button>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        @if (cardsChanged) {
+          <p class="message status" role="status">Card changes are applied when you press "Save deck details".</p>
+        }
+
+        @if (statusMessage) {
+          <p class="message status" role="status">{{statusMessage}}</p>
+        }
+        <footer class="dialog-actions">
+          @if (!readOnly) {
+            @if (isInUse && usage) {
+              <p class="message error delete-warning" role="alert">
+                Warning: This deck is still in use.
+                @if (usage.assignedPlayers.length > 0) {
+                  Assigned to: {{usage.assignedPlayers.join(', ')}}.
+                }
+                @if (usage.sessionTitles.length > 0) {
+                  Referenced by saves: {{usage.sessionTitles.join(', ')}}.
+                }
+                Deleting it leaves these players without a deck.
+              </p>
+            }
+            <div class="delete-group">
+              <label class="delete-confirm">
+                <input type="checkbox" name="confirmDelete" [(ngModel)]="confirmDelete" [disabled]="isSaving || isDeleting">
+                Confirm
+              </label>
+              <button
+                type="button"
+                class="delete-button"
+                [disabled]="!confirmDelete || isSaving || isDeleting"
+                (click)="deleteDeck()">
+                {{isDeleting ? 'Deleting…' : 'Delete Deck'}}
+              </button>
+            </div>
+            <button type="submit" class="save-button" [disabled]="isSaving || isDeleting || name.trim().length === 0">
+              {{isSaving ? 'Saving…' : 'Save deck details'}}
+            </button>
+          }
+          <button type="button" class="cancel-button" [disabled]="isSaving" (click)="closed.emit()">Close</button>
+        </footer>
+      </form>
+    }
+  </section>
+</div>

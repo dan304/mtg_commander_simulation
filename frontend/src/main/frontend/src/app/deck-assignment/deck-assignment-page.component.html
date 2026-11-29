@@ -1,0 +1,121 @@
+<app-header-footer></app-header-footer>
+
+<main class="deck-assignment-page">
+  <h2>Assign decks to players</h2>
+  <p>Select the prepared deck each player should use when the next new game is created.</p>
+
+  @if (isLoading) {
+    <p role="status">Loading prepared decks…</p>
+  }
+  @if (errorMessage) {
+    <p class="message error" role="alert">{{errorMessage}}</p>
+  }
+  @if (statusMessage) {
+    <p class="message status" role="status">{{statusMessage}}</p>
+  }
+
+  @if (!isLoading && assignments.length > 0) {
+    <section class="assignment-list" aria-label="Player deck assignments">
+      @for (assignment of assignments; track assignment.playerId) {
+        <div class="assignment-row">
+          <label [for]="'deck-player-' + assignment.playerId">
+            {{assignment.playerName || 'Player ' + assignment.playerId}}
+          </label>
+          <select
+            [id]="'deck-player-' + assignment.playerId"
+            [(ngModel)]="assignment.preparedDeckId"
+            [title]="commanderTitle(assignment.preparedDeckId)"
+            [disabled]="isSaving">
+            <option [ngValue]="null">— not assigned —</option>
+            @for (deck of decks; track deck.id) {
+              <option [ngValue]="deck.id" [title]="deck.commanderName ? 'Commander: ' + deck.commanderName : ''">{{deck.name}}</option>
+            }
+          </select>
+          <button
+            type="button"
+            class="secondary-button"
+            [disabled]="assignment.preparedDeckId === null"
+            (click)="openDetails(assignment.preparedDeckId, true)">
+            View details
+          </button>
+          <div class="seat-controls">
+            <label class="human-toggle">
+              <input
+                type="checkbox"
+                [checked]="isHuman(assignment.playerId)"
+                [disabled]="isSaving"
+                (change)="onHumanChange(assignment.playerId, $event)" />
+              Human
+            </label>
+            <button type="button" class="secondary-button" (click)="regenerateKey(assignment.playerId)">
+              ApiKey neu generieren
+            </button>
+            <button
+              type="button"
+              class="secondary-button icon-button"
+              title="Copy Apikey"
+              aria-label="Copy Apikey"
+              (click)="showKey(assignment.playerId)">
+              <i class="fa-solid fa-copy" aria-hidden="true"></i>
+            </button>
+          </div>
+        </div>
+      }
+    </section>
+
+    <button type="button" class="save-button" [disabled]="!canSave" (click)="save()">
+      {{isSaving ? 'Saving…' : 'Save assignments'}}
+    </button>
+  }
+
+  @if (!isLoading && assignments.length === 0 && !errorMessage) {
+    <p>No player assignments are available.</p>
+  }
+
+  <section class="deck-editing" aria-labelledby="deck-editing-title">
+    <h3 id="deck-editing-title">Edit prepared deck</h3>
+    <p>Choose any prepared deck to rename, edit or delete it.</p>
+    <div class="deck-editing-controls">
+      <select
+        id="deck-dropdown"
+        aria-label="Prepared deck to edit"
+        [(ngModel)]="deckIdToEdit"
+        [title]="commanderTitle(deckIdToEdit)"
+        [disabled]="isSaving">
+        <option [ngValue]="null">— choose a deck —</option>
+        @for (deck of decks; track deck.id) {
+          <option [ngValue]="deck.id" [title]="deck.commanderName ? 'Commander: ' + deck.commanderName : ''">#{{deck.id}} · {{deck.name}}</option>
+        }
+      </select>
+      <button
+        id="deck-detail-edit"
+        type="button"
+        class="secondary-button"
+        [disabled]="deckIdToEdit === null"
+        (click)="openDetails(deckIdToEdit, false)">
+        Edit Deck
+      </button>
+    </div>
+  </section>
+</main>
+
+@if (keyDialog) {
+  <div class="key-backdrop" (click)="closeKeyDialog()">
+    <div class="key-dialog" role="dialog" aria-modal="true" aria-label="Api key" (click)="$event.stopPropagation()">
+      <h3>Api key of player {{keyDialog.seat}}</h3>
+      <p>{{keyDialog.copied ? 'The key was copied to the clipboard.' : 'Copy the key manually (clipboard not available).'}}</p>
+      <input type="text" readonly class="key-value" [value]="keyDialog.apiKey" (focus)="$any($event.target).select()" />
+      <button type="button" class="secondary-button" (click)="closeKeyDialog()">Close</button>
+    </div>
+  </div>
+}
+
+@if (selectedDeckId !== null) {
+  <app-deck-detail-viewer
+    [deckId]="selectedDeckId"
+    (closed)="closeDetails()"
+    (deckDeleted)="onDeckDeleted($event)"
+    (deckUpdated)="updateDeckSummary($event)"
+    [readonly]="readOnly">
+  </app-deck-detail-viewer>
+}

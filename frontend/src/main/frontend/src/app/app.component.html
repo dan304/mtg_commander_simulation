@@ -1,8 +1,26 @@
 <nav class="app-navigation">
+  <span class="app-title">Commander Simulator {{version | async}}</span>
+  <span class="nav-spacer"></span>
   <a routerLink="/">Home</a>
   <a routerLink="/cmdgame">Game</a>
-  <a routerLink="/database-overview">Database Overview</a>
-  <a routerLink="/cardAreaPreview">Card Area Preview</a>
+  <div class="nav-menu">
+    <button
+      type="button"
+      class="nav-menu-button"
+      [attr.aria-expanded]="adminMenuOpen"
+      aria-haspopup="true"
+      (click)="toggleAdminMenu()">
+      Administration
+    </button>
+    @if (adminMenuOpen) {
+      <div class="nav-menu-items" role="menu" aria-label="Administration">
+        <a role="menuitem" routerLink="/deckassignment" (click)="closeAdminMenu()">Deck Assignment</a>
+        <a role="menuitem" routerLink="/database-overview" (click)="closeAdminMenu()">Database Overview</a>
+        <a role="menuitem" routerLink="/cardAreaPreview" (click)="closeAdminMenu()">Card Area Preview</a>
+      </div>
+    }
+  </div>
+  <a routerLink="/endpoints-overview">Endpoints Overview</a>
   <button
     type="button"
     class="theme-toggle"

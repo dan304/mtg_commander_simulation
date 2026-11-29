@@ -1,0 +1,109 @@
+package com.mtg.commander.service;
+
+import com.mtg.commander.dto.AiGameDtos;
+import com.mtg.commander.model.AiPrivateNote;
+import com.mtg.commander.model.AiRevealedObservation;
+import com.mtg.commander.model.GameSession;
+import com.mtg.commander.repository.AiPrivateNoteRepository;
+import com.mtg.commander.repository.AiRevealedObservationRepository;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+
+@Service
+public class AiMemoryService {
+    public static final int MAX_NOTE_LENGTH = 4096;
+
+    private final ActiveGameService activeGameService;
+    private final AiPrivateNoteRepository notes;
+    private final AiRevealedObservationRepository observations;
+    private final Clock clock;
+
+    public AiMemoryService(ActiveGameService activeGameService, AiPrivateNoteRepository notes,
+                           AiRevealedObservationRepository observations, Clock clock) {
+        this.activeGameService = activeGameService;
+        this.notes = notes;
+        this.observations = observations;
+        this.clock = clock;
+    }
+
+    public record Note(Long gameSessionId, int seat, String content, Instant updatedAt) {
+    }
+
+    public record RevealedInformation(Long gameSessionId, int recipientSeat, String sourceCardName,
+                                      int targetSeat, int turnNumber, String zone, Long cardInstanceId,
+                                      String cardName, String cardText, String manaCost, String typeLine,
+                                      Instant observedAt) {
+    }
+
+    @Transactional(readOnly = true)
+    public Note getNote(int seat) {
+        GameSession game = activeGameService.getActiveGame();
+        return notes.findByGameSessionIdAndSeat(game.getId(), seat)
+                .map(AiMemoryService::toNote)
+                .orElse(new Note(game.getId(), seat, "", null));
+    }
+
+    @Transactional
+    public Note putNote(int seat, String content) {
+        if (content == null || content.length() > MAX_NOTE_LENGTH) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Note content is required and must be at most " + MAX_NOTE_LENGTH + " characters.");
+        }
+        GameSession game = activeGameService.getActiveGame();
+        AiPrivateNote note = notes.findByGameSessionIdAndSeat(game.getId(), seat).orElseGet(AiPrivateNote::new);
+        note.setGameSessionId(game.getId());
+        note.setSeat(seat);
+        note.setContent(content);
+        note.setUpdatedAt(clock.instant());
+        return toNote(notes.save(note));
+    }
+
+    @Transactional(readOnly = true)
+    public List<RevealedInformation> getRevealedInformation(int seat) {
+        GameSession game = activeGameService.getActiveGame();
+        return observations.findByGameSessionIdAndRecipientSeatOrderByObservedAtAsc(game.getId(), seat).stream()
+                .map(AiMemoryService::toRevealedInformation)
+                .toList();
+    }
+
+    @Transactional
+    public void recordObservation(GameSession game, int recipientSeat, int targetSeat, String sourceCardName,
+                                  String zone, List<AiGameDtos.PrivateCard> cards) {
+        Instant observedAt = clock.instant();
+        List<AiRevealedObservation> records = cards.stream().map(card -> {
+            AiRevealedObservation observation = new AiRevealedObservation();
+            observation.setGameSessionId(game.getId());
+            observation.setRecipientSeat(recipientSeat);
+            observation.setSourceCardName(sourceCardName);
+            observation.setTargetSeat(targetSeat);
+            observation.setTurnNumber(game.getTurnNumber());
+            observation.setZone(zone);
+            observation.setCardInstanceId(card.instanceId());
+            observation.setCardName(card.name());
+            observation.setCardText(card.text());
+            observation.setManaCost(card.manaCost());
+            observation.setTypeLine(card.typeLine());
+            observation.setObservedAt(observedAt);
+            return observation;
+        }).toList();
+        observations.saveAll(records);
+    }
+
+    private static Note toNote(AiPrivateNote note) {
+        return new Note(note.getGameSessionId(), note.getSeat(), note.getContent(), note.getUpdatedAt());
+    }
+
+    private static RevealedInformation toRevealedInformation(AiRevealedObservation observation) {
+        return new RevealedInformation(observation.getGameSessionId(), observation.getRecipientSeat(),
+                observation.getSourceCardName(), observation.getTargetSeat(), observation.getTurnNumber(),
+                observation.getZone(), observation.getCardInstanceId(), observation.getCardName(),
+                observation.getCardText(), observation.getManaCost(), observation.getTypeLine(),
+                observation.getObservedAt());
+    }
+}

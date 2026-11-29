@@ -1,31 +1,74 @@
 package com.mtg.commander.webapp;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
-import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.HttpStatusEntryPoint;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import java.util.Arrays;
+import java.util.List;
+
+/**
+ * Three separate trust zones: /api/admin/** needs a human session plus a CSRF token, own-private AI
+ * routes authenticate with X-Api-Key inside the controller, and public game reads need nothing.
+ */
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
-    
+    private static final String ADMIN_PATH = "/api/admin/";
+    private static final String LOGIN_PATH = "/api/admin/login";
+
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }
-    
+
+    @Bean
+    public CorsConfigurationSource corsConfigurationSource(
+            @Value("${app.human-origins:http://localhost:4201,http://localhost:8080}") String origins) {
+        CorsConfiguration admin = new CorsConfiguration();
+        admin.setAllowedOrigins(Arrays.stream(origins.split(",")).map(String::trim).toList());
+        admin.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+        admin.setAllowedHeaders(List.of("Content-Type", "X-XSRF-TOKEN"));
+        admin.setAllowCredentials(true);
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/api/admin/**", admin);
+        return source;
+    }
+
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
-            .csrf(AbstractHttpConfigurer::disable)
+            .cors(Customizer.withDefaults())
+            .csrf(csrf -> csrf
+                .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+                .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
+                // Legacy human UI routes outside /api/admin are unchanged; the login itself has no session yet.
+                .requireCsrfProtectionMatcher(request ->
+                        request.getRequestURI().startsWith(ADMIN_PATH)
+                                && !request.getRequestURI().equals(LOGIN_PATH)
+                                && !HttpMethod.GET.matches(request.getMethod())
+                                && !HttpMethod.HEAD.matches(request.getMethod())
+                                && !HttpMethod.OPTIONS.matches(request.getMethod())))
+            .exceptionHandling(handling -> handling
+                .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
             .authorizeHttpRequests(authz -> authz
-                .requestMatchers("/api/cards/**").permitAll()
-                .requestMatchers("/api/game/**").authenticated() // Protect game endpoints
-                .requestMatchers("/api/access/**").authenticated() // Protect access management
+                .requestMatchers(HttpMethod.OPTIONS, "/api/admin/**").permitAll()
+                .requestMatchers(LOGIN_PATH).permitAll()
+                .requestMatchers("/api/admin/**").hasRole("HUMAN")
                 .anyRequest().permitAll()
             );
         return http.build();

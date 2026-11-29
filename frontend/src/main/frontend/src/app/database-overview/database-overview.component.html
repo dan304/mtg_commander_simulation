@@ -40,14 +40,38 @@
     </table>
   </div>
 
+
+
   <div class="import-controls">
     <h3>Import Controls</h3>
-    <button (click)="startTestImport()" [disabled]="importInProgress" class="import-btn">
-      {{importInProgress ? 'Importing...' : 'Start Test Import (1000 lines)'}}
+    <button (click)="startImport()" [disabled]="true" class="import-btn">
+      Start Full Import
     </button>
-    <button (click)="startImport()" [disabled]="importInProgress" class="import-btn">
-      {{importInProgress ? 'Importing...' : 'Start Full Import (10000 lines)'}}
+    <input type="file" (change)="onPrepareDeckFileChanged($event)" [disabled]="importInProgress" class="import-file">
+    <button (click)="startDeckImport()" [disabled]="importInProgress" class="import-btn">
+      {{importInProgress ? 'Importing...' : 'Start Deck Import'}}
     </button>
+  </div>
+
+  <p *ngIf="importMessage" role="status">{{importMessage}}</p>
+  <p *ngIf="importError" role="alert">{{importError}}</p>
+
+  <div class="import-decks-stats-container">
+    <h3>Last Deck Import Attempt</h3>
+    <table class="stats-table">
+      <tr>
+        <td><strong>Import Date:</strong></td>
+        <td>{{lastDeckImportDate}}</td>
+      </tr>
+      <tr>
+        <td><strong>Cards Imported:</strong></td>
+        <td>{{deckCardsImported}}</td>
+      </tr>
+      <tr>
+        <td><strong>Unique Types Imported:</strong></td>
+        <td>{{deckUniqueTypesImported}}</td>
+      </tr>
+    </table>
   </div>
 
   <div class="actions">

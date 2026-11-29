@@ -3,36 +3,37 @@ package com.mtg.commander.controller;
 import com.mtg.commander.service.CardsImportService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/import")
+@CrossOrigin(origins = "http://localhost:4201")
 public class CardsImportController {
     
     private static final Logger logger = LoggerFactory.getLogger(CardsImportController.class);
     
-    @Autowired
-    private CardsImportService cardsImportService;
+    private final CardsImportService cardsImportService;
+
+    public CardsImportController(CardsImportService cardsImportService) {
+        this.cardsImportService = cardsImportService;
+    }
     
     @PostMapping("/cards")
     public ResponseEntity<String> importCards(
-            @RequestParam(defaultValue = "10000") int lines,
-            @RequestParam(defaultValue = "true") boolean testOnly) {
+            @RequestParam(defaultValue = "0") int lines,
+            @RequestParam(defaultValue = "false") boolean testOnly) {
         
         try {
             logger.info("Starting card import for {} lines", lines);
             
             if (testOnly) {
-                // Test mode - just show what would happen
-                return ResponseEntity.ok(String.format("Test mode: Would process %d lines", lines));
+                return ResponseEntity.badRequest().body("Test import is no longer available.");
             }
             
-            // Call the actual import service
-            cardsImportService.importCards(lines, testOnly);
-            
-            return ResponseEntity.ok(String.format("Successfully imported cards from first %d lines", lines));
+            int importedCards = cardsImportService.importCards(lines);
+            String range = lines <= 0 ? "all available lines" : String.format("up to %d lines", lines);
+            return ResponseEntity.ok(String.format("Imported %d cards from %s.", importedCards, range));
         } catch (Exception e) {
             logger.error("Error during card import: {}", e.getMessage(), e);
             return ResponseEntity.status(500).body("Import failed: " + e.getMessage());

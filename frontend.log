@@ -1,3 +1,1259 @@
 nohup: ignoring input
-Node packages may not be installed. Try installing with 'npm install'.
-Error: Could not find the '@angular-devkit/build-angular:dev-server' builder's node package.
+- Generating browser application bundles (phase: setup)...
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m  [2m | [22m[1mNames[22m        [2m | [22m [1mRaw size[22m
+[32mvendor.js[39m            [2m | [22m[2mvendor[22m       [2m | [22m  [36m3.00 MB[39m[2m | [22m
+[32mmain.js[39m              [2m | [22m[2mmain[22m         [2m | [22m[36m410.50 kB[39m[2m | [22m
+[32mpolyfills.js[39m         [2m | [22m[2mpolyfills[22m    [2m | [22m[36m246.13 kB[39m[2m | [22m
+[32mstyles.css, styles.js[39m[2m | [22m[2mstyles[22m       [2m | [22m[36m156.51 kB[39m[2m | [22m
+[32mruntime.js[39m           [2m | [22m[2mruntime[22m      [2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+[1m [22m                    [2m | [22m[1mInitial total[22m[2m | [22m  [1m3.82 MB[22m
+
+Build at: 2026-11-23T15:28:55.704Z - Hash: b5c9d7521addfd5f - Time: 1762ms
+
+** Angular Live Development Server is listening on localhost:4201, open your browser on http://localhost:4201/ **
+
+
+√ Compiled successfully.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m411.93 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-23T17:46:20.681Z - Hash: eeeeaa2482a926c6 - Time: 1296ms
+[1m[31m
+Error: [96msrc/app/database-overview/database-overview.component.html[0m:[93m51[0m:[93m34[0m - [91merror[0m[90m TS2339: [0mProperty 'onPrepareDeckFileChanged' does not exist on type 'DatabaseOverviewComponent'.
+
+[7m51[0m     <input type="file" (change)="onPrepareDeckFileChanged($event)" [disabled]="importInProgress" class="import-file">
+[7m  [0m [91m                                 ~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/database-overview/database-overview.component.ts[0m:[93m7[0m:[93m18[0m
+    [7m7[0m     templateUrl: './database-overview.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component DatabaseOverviewComponent.
+
+
+Error: [96msrc/app/database-overview/database-overview.component.html[0m:[93m52[0m:[93m22[0m - [91merror[0m[90m TS2551: [0mProperty 'startDeckImport' does not exist on type 'DatabaseOverviewComponent'. Did you mean 'startImport'?
+
+[7m52[0m     <button (click)="startDeckImport()" [disabled]="importInProgress" class="import-btn">
+[7m  [0m [91m                     ~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/database-overview/database-overview.component.ts[0m:[93m7[0m:[93m18[0m
+    [7m7[0m     templateUrl: './database-overview.component.html',
+    [7m [0m [96m                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Error occurs in the template of component DatabaseOverviewComponent.
+
+
+[39m[22m
+
+× Failed to compile.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m412.73 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-23T17:56:57.743Z - Hash: 49b6dc982609cf90 - Time: 226ms
+[1m[31m
+Error: [96msrc/app/database-overview/database-overview.component.ts[0m:[93m77[0m:[93m24[0m - [91merror[0m[90m TS2339: [0mProperty 'importDeck' does not exist on type 'ImportService'.
+
+[7m77[0m     this.importService.importDeck(this.preparedDeckFile).subscribe({
+[7m  [0m [91m                       ~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/database-overview/database-overview.component.ts[0m:[93m78[0m:[93m14[0m - [91merror[0m[90m TS7006: [0mParameter 'response' implicitly has an 'any' type.
+
+[7m78[0m       next: (response) => {
+[7m  [0m [91m             ~~~~~~~~[0m
+
+
+Error: [96msrc/app/database-overview/database-overview.component.ts[0m:[93m82[0m:[93m15[0m - [91merror[0m[90m TS7006: [0mParameter 'error' implicitly has an 'any' type.
+
+[7m82[0m       error: (error) => {
+[7m  [0m [91m              ~~~~~[0m
+
+
+[39m[22m
+
+× Failed to compile.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m412.73 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-23T17:56:59.055Z - Hash: 6c7108d6d5ed38e7 - Time: 178ms
+[1m[31m
+Error: [96msrc/app/database-overview/database-overview.component.ts[0m:[93m77[0m:[93m24[0m - [91merror[0m[90m TS2339: [0mProperty 'importDeck' does not exist on type 'ImportService'.
+
+[7m77[0m     this.importService.importDeck(this.preparedDeckFile).subscribe({
+[7m  [0m [91m                       ~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/database-overview/database-overview.component.ts[0m:[93m78[0m:[93m14[0m - [91merror[0m[90m TS7006: [0mParameter 'response' implicitly has an 'any' type.
+
+[7m78[0m       next: (response) => {
+[7m  [0m [91m             ~~~~~~~~[0m
+
+
+Error: [96msrc/app/database-overview/database-overview.component.ts[0m:[93m82[0m:[93m15[0m - [91merror[0m[90m TS7006: [0mParameter 'error' implicitly has an 'any' type.
+
+[7m82[0m       error: (error) => {
+[7m  [0m [91m              ~~~~~[0m
+
+
+[39m[22m
+
+× Failed to compile.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m412.81 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-23T17:57:09.351Z - Hash: adf9b10992826e4b - Time: 194ms
+[1m[31m
+Error: [96msrc/app/database-overview/database-overview.component.ts[0m:[93m59[0m:[93m3[0m - [91merror[0m[90m TS2393: [0mDuplicate function implementation.
+
+[7m59[0m   onPrepareDeckFileChanged(event: Event): void {
+[7m  [0m [91m  ~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/database-overview/database-overview.component.ts[0m:[93m62[0m:[93m3[0m - [91merror[0m[90m TS2393: [0mDuplicate function implementation.
+
+[7m62[0m   onPrepareDeckFileChanged(event: Event): void {
+[7m  [0m [91m  ~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/database-overview/database-overview.component.ts[0m:[93m80[0m:[93m24[0m - [91merror[0m[90m TS2339: [0mProperty 'importDeck' does not exist on type 'ImportService'.
+
+[7m80[0m     this.importService.importDeck(this.preparedDeckFile).subscribe({
+[7m  [0m [91m                       ~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/database-overview/database-overview.component.ts[0m:[93m81[0m:[93m14[0m - [91merror[0m[90m TS7006: [0mParameter 'response' implicitly has an 'any' type.
+
+[7m81[0m       next: (response) => {
+[7m  [0m [91m             ~~~~~~~~[0m
+
+
+Error: [96msrc/app/database-overview/database-overview.component.ts[0m:[93m85[0m:[93m15[0m - [91merror[0m[90m TS7006: [0mParameter 'error' implicitly has an 'any' type.
+
+[7m85[0m       error: (error) => {
+[7m  [0m [91m              ~~~~~[0m
+
+
+[39m[22m
+
+× Failed to compile.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m412.73 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-23T17:57:15.774Z - Hash: 6c7108d6d5ed38e7 - Time: 173ms
+[1m[31m
+Error: [96msrc/app/database-overview/database-overview.component.ts[0m:[93m77[0m:[93m24[0m - [91merror[0m[90m TS2339: [0mProperty 'importDeck' does not exist on type 'ImportService'.
+
+[7m77[0m     this.importService.importDeck(this.preparedDeckFile).subscribe({
+[7m  [0m [91m                       ~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/database-overview/database-overview.component.ts[0m:[93m78[0m:[93m14[0m - [91merror[0m[90m TS7006: [0mParameter 'response' implicitly has an 'any' type.
+
+[7m78[0m       next: (response) => {
+[7m  [0m [91m             ~~~~~~~~[0m
+
+
+Error: [96msrc/app/database-overview/database-overview.component.ts[0m:[93m82[0m:[93m15[0m - [91merror[0m[90m TS7006: [0mParameter 'error' implicitly has an 'any' type.
+
+[7m82[0m       error: (error) => {
+[7m  [0m [91m              ~~~~~[0m
+
+
+[39m[22m
+
+× Failed to compile.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m412.92 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-23T17:57:56.958Z - Hash: bf44d549f2961346 - Time: 183ms
+
+√ Compiled successfully.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m413.70 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-23T18:28:30.318Z - Hash: c6807673cb96a559 - Time: 247ms
+[1m[31m
+Error: [96msrc/app/database-overview/database-overview.component.ts[0m:[93m61[0m:[93m20[0m - [91merror[0m[90m TS2339: [0mProperty 'getImportStats' does not exist on type 'ImportService'.
+
+[7m61[0m this.importService.getImportStats(false).subscribe({
+[7m  [0m [91m                   ~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/database-overview/database-overview.component.ts[0m:[93m62[0m:[93m10[0m - [91merror[0m[90m TS7006: [0mParameter 'stats' implicitly has an 'any' type.
+
+[7m62[0m   next: (stats) => {
+[7m  [0m [91m         ~~~~~[0m
+
+
+Error: [96msrc/app/database-overview/database-overview.component.ts[0m:[93m67[0m:[93m11[0m - [91merror[0m[90m TS7006: [0mParameter 'error' implicitly has an 'any' type.
+
+[7m67[0m   error: (error) => {
+[7m  [0m [91m          ~~~~~[0m
+
+
+Error: [96msrc/app/database-overview/database-overview.component.ts[0m:[93m102[0m:[93m24[0m - [91merror[0m[90m TS2339: [0mProperty 'getImportStats' does not exist on type 'ImportService'.
+
+[7m102[0m     this.importService.getImportStats(true).subscribe({
+[7m   [0m [91m                       ~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/database-overview/database-overview.component.ts[0m:[93m103[0m:[93m14[0m - [91merror[0m[90m TS7006: [0mParameter 'stats' implicitly has an 'any' type.
+
+[7m103[0m       next: (stats) => {
+[7m   [0m [91m             ~~~~~[0m
+
+
+Error: [96msrc/app/database-overview/database-overview.component.ts[0m:[93m108[0m:[93m15[0m - [91merror[0m[90m TS7006: [0mParameter 'error' implicitly has an 'any' type.
+
+[7m108[0m       error: (error) => {
+[7m   [0m [91m              ~~~~~[0m
+
+
+[39m[22m
+
+× Failed to compile.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m413.92 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-23T18:28:36.414Z - Hash: 510286e70d984aa5 - Time: 180ms
+
+√ Compiled successfully.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m414.19 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-24T01:33:13.586Z - Hash: c6cb3e718014adcb - Time: 392ms
+[1m[31m
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m21[0m:[93m14[0m - [91merror[0m[90m TS2304: [0mCannot find name 'GameSession'.
+
+[7m21[0m   saveSlots: GameSession[] = [];
+[7m  [0m [91m             ~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m24[0m:[93m12[0m - [91merror[0m[90m TS2339: [0mProperty 'sharedService' does not exist on type 'GameHeaderFooterComponent'.
+
+[7m24[0m       this.sharedService.getSaveSlots().subscribe(slots => {
+[7m  [0m [91m           ~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m24[0m:[93m51[0m - [91merror[0m[90m TS7006: [0mParameter 'slots' implicitly has an 'any' type.
+
+[7m24[0m       this.sharedService.getSaveSlots().subscribe(slots => {
+[7m  [0m [91m                                                  ~~~~~[0m
+
+
+[39m[22m
+
+× Failed to compile.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m398.71 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-24T01:35:30.591Z - Hash: 19626d454485c2cf - Time: 304ms
+[1m[31m
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m2[0m:[93m31[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../../services/shared.service' or its corresponding type declarations.
+
+[7m2[0m import { SharedService } from '../../../services/shared.service';
+[7m [0m [91m                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m25[0m:[93m23[0m - [91merror[0m[90m NG2003: [0mNo suitable injection token for parameter 'sharedService' of class 'GameHeaderFooterComponent'.
+  Consider using the @Inject decorator to specify an injection token.
+
+[7m25[0m   constructor(private sharedService: SharedService) {}
+[7m  [0m [91m                      ~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m25[0m:[93m38[0m
+    [7m25[0m   constructor(private sharedService: SharedService) {}
+    [7m  [0m [96m                                     ~~~~~~~~~~~~~[0m
+    This type does not have a value, so it cannot be used as injection token.
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m28[0m:[93m51[0m - [91merror[0m[90m TS7006: [0mParameter 'slots' implicitly has an 'any' type.
+
+[7m28[0m       this.sharedService.getSaveSlots().subscribe(slots => {
+[7m  [0m [91m                                                  ~~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.module.ts[0m:[93m8[0m:[93m5[0m - [91merror[0m[90m NG6001: [0mThe class 'GameHeaderFooterComponent' is listed in the declarations of the NgModule 'GameHeaderFooterModule', but is not a directive, a component, or a pipe. Either remove it from the NgModule's declarations, or add an appropriate Angular decorator.
+
+[7m8[0m     GameHeaderFooterComponent
+[7m [0m [91m    ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m12[0m:[93m14[0m
+    [7m12[0m export class GameHeaderFooterComponent {
+    [7m  [0m [96m             ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    'GameHeaderFooterComponent' is declared here.
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.module.ts[0m:[93m15[0m:[93m5[0m - [91merror[0m[90m NG6003: [0m'GameHeaderFooterComponent' does not appear to be an NgModule, Component, Directive, or Pipe class.
+
+[7m15[0m     GameHeaderFooterComponent
+[7m  [0m [91m    ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m12[0m:[93m14[0m
+    [7m12[0m export class GameHeaderFooterComponent {
+    [7m  [0m [96m             ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Is it missing an Angular annotation?
+
+
+[39m[22m
+
+× Failed to compile.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m398.91 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-24T01:39:05.527Z - Hash: d5340e0d2d1ccc9e - Time: 176ms
+[1m[31m
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m2[0m:[93m31[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../../services/shared.service' or its corresponding type declarations.
+
+[7m2[0m import { SharedService } from '../../../services/shared.service';
+[7m [0m [91m                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m25[0m:[93m23[0m - [91merror[0m[90m NG2003: [0mNo suitable injection token for parameter 'sharedService' of class 'GameHeaderFooterComponent'.
+  Consider using the @Inject decorator to specify an injection token.
+
+[7m25[0m   constructor(private sharedService: SharedService) {}
+[7m  [0m [91m                      ~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m25[0m:[93m38[0m
+    [7m25[0m   constructor(private sharedService: SharedService) {}
+    [7m  [0m [96m                                     ~~~~~~~~~~~~~[0m
+    This type does not have a value, so it cannot be used as injection token.
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m28[0m:[93m51[0m - [91merror[0m[90m TS7006: [0mParameter 'slots' implicitly has an 'any' type.
+
+[7m28[0m       this.sharedService.getSaveSlots().subscribe(slots => {
+[7m  [0m [91m                                                  ~~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m47[0m:[93m50[0m - [91merror[0m[90m TS7006: [0mParameter 'slot' implicitly has an 'any' type.
+
+[7m47[0m     this.sharedService.loadThisSaveSlot(id).then(slot => {
+[7m  [0m [91m                                                 ~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m49[0m:[93m32[0m - [91merror[0m[90m TS2345: [0mArgument of type 'string' is not assignable to parameter of type 'GameSession'.
+
+[7m49[0m       this.saveSlotChange.emit(this.saveSlot);
+[7m  [0m [91m                               ~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.module.ts[0m:[93m8[0m:[93m5[0m - [91merror[0m[90m NG6001: [0mThe class 'GameHeaderFooterComponent' is listed in the declarations of the NgModule 'GameHeaderFooterModule', but is not a directive, a component, or a pipe. Either remove it from the NgModule's declarations, or add an appropriate Angular decorator.
+
+[7m8[0m     GameHeaderFooterComponent
+[7m [0m [91m    ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m12[0m:[93m14[0m
+    [7m12[0m export class GameHeaderFooterComponent {
+    [7m  [0m [96m             ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    'GameHeaderFooterComponent' is declared here.
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.module.ts[0m:[93m15[0m:[93m5[0m - [91merror[0m[90m NG6003: [0m'GameHeaderFooterComponent' does not appear to be an NgModule, Component, Directive, or Pipe class.
+
+[7m15[0m     GameHeaderFooterComponent
+[7m  [0m [91m    ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m12[0m:[93m14[0m
+    [7m12[0m export class GameHeaderFooterComponent {
+    [7m  [0m [96m             ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Is it missing an Angular annotation?
+
+
+[39m[22m
+
+× Failed to compile.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m398.90 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-24T01:39:35.691Z - Hash: d9fccf70ea4f0463 - Time: 144ms
+[1m[31m
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m2[0m:[93m31[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../../services/shared.service' or its corresponding type declarations.
+
+[7m2[0m import { SharedService } from '../../../services/shared.service';
+[7m [0m [91m                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m25[0m:[93m23[0m - [91merror[0m[90m NG2003: [0mNo suitable injection token for parameter 'sharedService' of class 'GameHeaderFooterComponent'.
+  Consider using the @Inject decorator to specify an injection token.
+
+[7m25[0m   constructor(private sharedService: SharedService) {}
+[7m  [0m [91m                      ~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m25[0m:[93m38[0m
+    [7m25[0m   constructor(private sharedService: SharedService) {}
+    [7m  [0m [96m                                     ~~~~~~~~~~~~~[0m
+    This type does not have a value, so it cannot be used as injection token.
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m28[0m:[93m51[0m - [91merror[0m[90m TS7006: [0mParameter 'slots' implicitly has an 'any' type.
+
+[7m28[0m       this.sharedService.getSaveSlots().subscribe(slots => {
+[7m  [0m [91m                                                  ~~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m47[0m:[93m50[0m - [91merror[0m[90m TS7006: [0mParameter 'slot' implicitly has an 'any' type.
+
+[7m47[0m     this.sharedService.loadThisSaveSlot(id).then(slot => {
+[7m  [0m [91m                                                 ~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.module.ts[0m:[93m8[0m:[93m5[0m - [91merror[0m[90m NG6001: [0mThe class 'GameHeaderFooterComponent' is listed in the declarations of the NgModule 'GameHeaderFooterModule', but is not a directive, a component, or a pipe. Either remove it from the NgModule's declarations, or add an appropriate Angular decorator.
+
+[7m8[0m     GameHeaderFooterComponent
+[7m [0m [91m    ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m12[0m:[93m14[0m
+    [7m12[0m export class GameHeaderFooterComponent {
+    [7m  [0m [96m             ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    'GameHeaderFooterComponent' is declared here.
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.module.ts[0m:[93m15[0m:[93m5[0m - [91merror[0m[90m NG6003: [0m'GameHeaderFooterComponent' does not appear to be an NgModule, Component, Directive, or Pipe class.
+
+[7m15[0m     GameHeaderFooterComponent
+[7m  [0m [91m    ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m12[0m:[93m14[0m
+    [7m12[0m export class GameHeaderFooterComponent {
+    [7m  [0m [96m             ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Is it missing an Angular annotation?
+
+
+[39m[22m
+
+× Failed to compile.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m398.90 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-24T01:44:25.815Z - Hash: 4e4a3daa1e3cf01f - Time: 137ms
+[1m[31m
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m2[0m:[93m31[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../../services/shared.service' or its corresponding type declarations.
+
+[7m2[0m import { SharedService } from '../../../services/shared.service';
+[7m [0m [91m                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m25[0m:[93m23[0m - [91merror[0m[90m NG2003: [0mNo suitable injection token for parameter 'sharedService' of class 'GameHeaderFooterComponent'.
+  Consider using the @Inject decorator to specify an injection token.
+
+[7m25[0m   constructor(private sharedService: SharedService) {}
+[7m  [0m [91m                      ~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m25[0m:[93m38[0m
+    [7m25[0m   constructor(private sharedService: SharedService) {}
+    [7m  [0m [96m                                     ~~~~~~~~~~~~~[0m
+    This type does not have a value, so it cannot be used as injection token.
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m28[0m:[93m51[0m - [91merror[0m[90m TS7006: [0mParameter 'slots' implicitly has an 'any' type.
+
+[7m28[0m       this.sharedService.getSaveSlots().subscribe(slots => {
+[7m  [0m [91m                                                  ~~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m47[0m:[93m50[0m - [91merror[0m[90m TS7006: [0mParameter 'slot' implicitly has an 'any' type.
+
+[7m47[0m     this.sharedService.loadThisSaveSlot(id).then(slot => {
+[7m  [0m [91m                                                 ~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.module.ts[0m:[93m8[0m:[93m5[0m - [91merror[0m[90m NG6001: [0mThe class 'GameHeaderFooterComponent' is listed in the declarations of the NgModule 'GameHeaderFooterModule', but is not a directive, a component, or a pipe. Either remove it from the NgModule's declarations, or add an appropriate Angular decorator.
+
+[7m8[0m     GameHeaderFooterComponent
+[7m [0m [91m    ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m12[0m:[93m14[0m
+    [7m12[0m export class GameHeaderFooterComponent {
+    [7m  [0m [96m             ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    'GameHeaderFooterComponent' is declared here.
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.module.ts[0m:[93m15[0m:[93m5[0m - [91merror[0m[90m NG6003: [0m'GameHeaderFooterComponent' does not appear to be an NgModule, Component, Directive, or Pipe class.
+
+[7m15[0m     GameHeaderFooterComponent
+[7m  [0m [91m    ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m12[0m:[93m14[0m
+    [7m12[0m export class GameHeaderFooterComponent {
+    [7m  [0m [96m             ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Is it missing an Angular annotation?
+
+
+[39m[22m
+
+× Failed to compile.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m398.90 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-24T01:45:17.816Z - Hash: ae06aae78acc4411 - Time: 205ms
+[1m[31m
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m2[0m:[93m31[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../../services/shared.service' or its corresponding type declarations.
+
+[7m2[0m import { SharedService } from '../../../services/shared.service';
+[7m [0m [91m                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m25[0m:[93m23[0m - [91merror[0m[90m NG2003: [0mNo suitable injection token for parameter 'sharedService' of class 'GameHeaderFooterComponent'.
+  Consider using the @Inject decorator to specify an injection token.
+
+[7m25[0m   constructor(private sharedService: SharedService) {}
+[7m  [0m [91m                      ~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m25[0m:[93m38[0m
+    [7m25[0m   constructor(private sharedService: SharedService) {}
+    [7m  [0m [96m                                     ~~~~~~~~~~~~~[0m
+    This type does not have a value, so it cannot be used as injection token.
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m28[0m:[93m51[0m - [91merror[0m[90m TS7006: [0mParameter 'slots' implicitly has an 'any' type.
+
+[7m28[0m       this.sharedService.getSaveSlots().subscribe(slots => {
+[7m  [0m [91m                                                  ~~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m47[0m:[93m50[0m - [91merror[0m[90m TS7006: [0mParameter 'slot' implicitly has an 'any' type.
+
+[7m47[0m     this.sharedService.loadThisSaveSlot(id).then(slot => {
+[7m  [0m [91m                                                 ~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.module.ts[0m:[93m8[0m:[93m5[0m - [91merror[0m[90m NG6001: [0mThe class 'GameHeaderFooterComponent' is listed in the declarations of the NgModule 'GameHeaderFooterModule', but is not a directive, a component, or a pipe. Either remove it from the NgModule's declarations, or add an appropriate Angular decorator.
+
+[7m8[0m     GameHeaderFooterComponent
+[7m [0m [91m    ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m12[0m:[93m14[0m
+    [7m12[0m export class GameHeaderFooterComponent {
+    [7m  [0m [96m             ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    'GameHeaderFooterComponent' is declared here.
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.module.ts[0m:[93m15[0m:[93m5[0m - [91merror[0m[90m NG6003: [0m'GameHeaderFooterComponent' does not appear to be an NgModule, Component, Directive, or Pipe class.
+
+[7m15[0m     GameHeaderFooterComponent
+[7m  [0m [91m    ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m12[0m:[93m14[0m
+    [7m12[0m export class GameHeaderFooterComponent {
+    [7m  [0m [96m             ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Is it missing an Angular annotation?
+
+
+[39m[22m
+
+× Failed to compile.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m398.89 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-24T01:47:04.272Z - Hash: 135a43310099af95 - Time: 147ms
+[1m[31m
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m2[0m:[93m31[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../../services/shared.service' or its corresponding type declarations.
+
+[7m2[0m import { SharedService } from '../../../services/shared.service';
+[7m [0m [91m                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m25[0m:[93m23[0m - [91merror[0m[90m NG2003: [0mNo suitable injection token for parameter 'sharedService' of class 'GameHeaderFooterComponent'.
+  Consider using the @Inject decorator to specify an injection token.
+
+[7m25[0m   constructor(private sharedService: SharedService) {}
+[7m  [0m [91m                      ~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m25[0m:[93m38[0m
+    [7m25[0m   constructor(private sharedService: SharedService) {}
+    [7m  [0m [96m                                     ~~~~~~~~~~~~~[0m
+    This type does not have a value, so it cannot be used as injection token.
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m28[0m:[93m51[0m - [91merror[0m[90m TS7006: [0mParameter 'slots' implicitly has an 'any' type.
+
+[7m28[0m       this.sharedService.getSaveSlots().subscribe(slots => {
+[7m  [0m [91m                                                  ~~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m47[0m:[93m50[0m - [91merror[0m[90m TS7006: [0mParameter 'slot' implicitly has an 'any' type.
+
+[7m47[0m     this.sharedService.loadThisSaveSlot(id).then(slot => {
+[7m  [0m [91m                                                 ~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.module.ts[0m:[93m8[0m:[93m5[0m - [91merror[0m[90m NG6001: [0mThe class 'GameHeaderFooterComponent' is listed in the declarations of the NgModule 'GameHeaderFooterModule', but is not a directive, a component, or a pipe. Either remove it from the NgModule's declarations, or add an appropriate Angular decorator.
+
+[7m8[0m     GameHeaderFooterComponent
+[7m [0m [91m    ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m12[0m:[93m14[0m
+    [7m12[0m export class GameHeaderFooterComponent {
+    [7m  [0m [96m             ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    'GameHeaderFooterComponent' is declared here.
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.module.ts[0m:[93m15[0m:[93m5[0m - [91merror[0m[90m NG6003: [0m'GameHeaderFooterComponent' does not appear to be an NgModule, Component, Directive, or Pipe class.
+
+[7m15[0m     GameHeaderFooterComponent
+[7m  [0m [91m    ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m12[0m:[93m14[0m
+    [7m12[0m export class GameHeaderFooterComponent {
+    [7m  [0m [96m             ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Is it missing an Angular annotation?
+
+
+[39m[22m
+
+× Failed to compile.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m398.91 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-24T01:48:14.522Z - Hash: 0e97c2f69d399508 - Time: 273ms
+[1m[31m
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m2[0m:[93m31[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../../services/shared.service' or its corresponding type declarations.
+
+[7m2[0m import { SharedService } from '../../../services/shared.service';
+[7m [0m [91m                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m25[0m:[93m23[0m - [91merror[0m[90m NG2003: [0mNo suitable injection token for parameter 'sharedService' of class 'GameHeaderFooterComponent'.
+  Consider using the @Inject decorator to specify an injection token.
+
+[7m25[0m   constructor(private sharedService: SharedService) {}
+[7m  [0m [91m                      ~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m25[0m:[93m38[0m
+    [7m25[0m   constructor(private sharedService: SharedService) {}
+    [7m  [0m [96m                                     ~~~~~~~~~~~~~[0m
+    This type does not have a value, so it cannot be used as injection token.
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m28[0m:[93m51[0m - [91merror[0m[90m TS7006: [0mParameter 'slots' implicitly has an 'any' type.
+
+[7m28[0m       this.sharedService.getSaveSlots().subscribe(slots => {
+[7m  [0m [91m                                                  ~~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m47[0m:[93m50[0m - [91merror[0m[90m TS7006: [0mParameter 'slot' implicitly has an 'any' type.
+
+[7m47[0m     this.sharedService.loadThisSaveSlot(id).then(slot => {
+[7m  [0m [91m                                                 ~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.module.ts[0m:[93m8[0m:[93m5[0m - [91merror[0m[90m NG6001: [0mThe class 'GameHeaderFooterComponent' is listed in the declarations of the NgModule 'GameHeaderFooterModule', but is not a directive, a component, or a pipe. Either remove it from the NgModule's declarations, or add an appropriate Angular decorator.
+
+[7m8[0m     GameHeaderFooterComponent
+[7m [0m [91m    ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m12[0m:[93m14[0m
+    [7m12[0m export class GameHeaderFooterComponent {
+    [7m  [0m [96m             ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    'GameHeaderFooterComponent' is declared here.
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.module.ts[0m:[93m15[0m:[93m5[0m - [91merror[0m[90m NG6003: [0m'GameHeaderFooterComponent' does not appear to be an NgModule, Component, Directive, or Pipe class.
+
+[7m15[0m     GameHeaderFooterComponent
+[7m  [0m [91m    ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m12[0m:[93m14[0m
+    [7m12[0m export class GameHeaderFooterComponent {
+    [7m  [0m [96m             ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Is it missing an Angular annotation?
+
+
+[39m[22m
+
+× Failed to compile.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m282.52 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-24T01:52:47.790Z - Hash: e3b87727b5e4bf98 - Time: 207ms
+[1m[31m
+Error: [96msrc/app/app.module.ts[0m:[93m33[0m:[93m5[0m - [91merror[0m[90m NG6002: [0mThis import contains errors, which may affect components that depend on this NgModule.
+
+[7m33[0m     GamePageModule,
+[7m  [0m [91m    ~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m2[0m:[93m31[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../../services/shared.service' or its corresponding type declarations.
+
+[7m2[0m import { SharedService } from '../../../services/shared.service';
+[7m [0m [91m                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m25[0m:[93m23[0m - [91merror[0m[90m NG2003: [0mNo suitable injection token for parameter 'sharedService' of class 'GameHeaderFooterComponent'.
+  Consider using the @Inject decorator to specify an injection token.
+
+[7m25[0m   constructor(private sharedService: SharedService) {}
+[7m  [0m [91m                      ~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m25[0m:[93m38[0m
+    [7m25[0m   constructor(private sharedService: SharedService) {}
+    [7m  [0m [96m                                     ~~~~~~~~~~~~~[0m
+    This type does not have a value, so it cannot be used as injection token.
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m28[0m:[93m51[0m - [91merror[0m[90m TS7006: [0mParameter 'slots' implicitly has an 'any' type.
+
+[7m28[0m       this.sharedService.getSaveSlots().subscribe(slots => {
+[7m  [0m [91m                                                  ~~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m47[0m:[93m50[0m - [91merror[0m[90m TS7006: [0mParameter 'slot' implicitly has an 'any' type.
+
+[7m47[0m     this.sharedService.loadThisSaveSlot(id).then(slot => {
+[7m  [0m [91m                                                 ~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.module.ts[0m:[93m8[0m:[93m5[0m - [91merror[0m[90m NG6001: [0mThe class 'GameHeaderFooterComponent' is listed in the declarations of the NgModule 'GameHeaderFooterModule', but is not a directive, a component, or a pipe. Either remove it from the NgModule's declarations, or add an appropriate Angular decorator.
+
+[7m8[0m     GameHeaderFooterComponent
+[7m [0m [91m    ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m12[0m:[93m14[0m
+    [7m12[0m export class GameHeaderFooterComponent {
+    [7m  [0m [96m             ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    'GameHeaderFooterComponent' is declared here.
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.module.ts[0m:[93m15[0m:[93m5[0m - [91merror[0m[90m NG6003: [0m'GameHeaderFooterComponent' does not appear to be an NgModule, Component, Directive, or Pipe class.
+
+[7m15[0m     GameHeaderFooterComponent
+[7m  [0m [91m    ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m12[0m:[93m14[0m
+    [7m12[0m export class GameHeaderFooterComponent {
+    [7m  [0m [96m             ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Is it missing an Angular annotation?
+
+
+Error: [96msrc/app/game-page/game-page.component.ts[0m:[93m2[0m:[93m31[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../services/shared.service' or its corresponding type declarations.
+
+[7m2[0m import { SharedService } from '../../services/shared.service';
+[7m [0m [91m                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-page.component.ts[0m:[93m57[0m:[93m75[0m - [91merror[0m[90m NG2003: [0mNo suitable injection token for parameter 'sharedService' of class 'GamePageComponent'.
+  Consider using the @Inject decorator to specify an injection token.
+
+[7m57[0m   constructor(private readonly gameStateApi: GameStateApiService, private sharedService: SharedService) {}
+[7m  [0m [91m                                                                          ~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-page.component.ts[0m:[93m57[0m:[93m90[0m
+    [7m57[0m   constructor(private readonly gameStateApi: GameStateApiService, private sharedService: SharedService) {}
+    [7m  [0m [96m                                                                                         ~~~~~~~~~~~~~[0m
+    This type does not have a value, so it cannot be used as injection token.
+
+
+Error: [96msrc/app/game-page/game-page.component.ts[0m:[93m67[0m:[93m22[0m - [91merror[0m[90m TS2304: [0mCannot find name 'GameSession'.
+
+[7m67[0m   loadGame(saveSlot: GameSession | null): void {
+[7m  [0m [91m                     ~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-page.module.ts[0m:[93m12[0m:[93m5[0m - [91merror[0m[90m NG6001: [0mThe class 'GamePageComponent' is listed in the declarations of the NgModule 'GamePageModule', but is not a directive, a component, or a pipe. Either remove it from the NgModule's declarations, or add an appropriate Angular decorator.
+
+[7m12[0m     GamePageComponent
+[7m  [0m [91m    ~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-page.component.ts[0m:[93m30[0m:[93m14[0m
+    [7m30[0m export class GamePageComponent implements OnInit {
+    [7m  [0m [96m             ~~~~~~~~~~~~~~~~~[0m
+    'GamePageComponent' is declared here.
+
+
+Error: [96msrc/app/game-page/game-page.module.ts[0m:[93m18[0m:[93m5[0m - [91merror[0m[90m NG6002: [0mThis import contains errors, which may affect components that depend on this NgModule.
+
+[7m18[0m     GameHeaderFooterModule,
+[7m  [0m [91m    ~~~~~~~~~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-page.module.ts[0m:[93m23[0m:[93m5[0m - [91merror[0m[90m NG6003: [0m'GamePageComponent' does not appear to be an NgModule, Component, Directive, or Pipe class.
+
+[7m23[0m     GamePageComponent
+[7m  [0m [91m    ~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-page.component.ts[0m:[93m30[0m:[93m14[0m
+    [7m30[0m export class GamePageComponent implements OnInit {
+    [7m  [0m [96m             ~~~~~~~~~~~~~~~~~[0m
+    Is it missing an Angular annotation?
+
+
+[39m[22m
+
+× Failed to compile.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m282.52 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-24T01:54:09.242Z - Hash: eb8228395edc5bcd - Time: 183ms
+[1m[31m
+Error: [96msrc/app/app.module.ts[0m:[93m33[0m:[93m5[0m - [91merror[0m[90m NG6002: [0mThis import contains errors, which may affect components that depend on this NgModule.
+
+[7m33[0m     GamePageModule,
+[7m  [0m [91m    ~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m2[0m:[93m31[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../../services/shared.service' or its corresponding type declarations.
+
+[7m2[0m import { SharedService } from '../../../services/shared.service';
+[7m [0m [91m                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m25[0m:[93m23[0m - [91merror[0m[90m NG2003: [0mNo suitable injection token for parameter 'sharedService' of class 'GameHeaderFooterComponent'.
+  Consider using the @Inject decorator to specify an injection token.
+
+[7m25[0m   constructor(private sharedService: SharedService) {}
+[7m  [0m [91m                      ~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m25[0m:[93m38[0m
+    [7m25[0m   constructor(private sharedService: SharedService) {}
+    [7m  [0m [96m                                     ~~~~~~~~~~~~~[0m
+    This type does not have a value, so it cannot be used as injection token.
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m28[0m:[93m51[0m - [91merror[0m[90m TS7006: [0mParameter 'slots' implicitly has an 'any' type.
+
+[7m28[0m       this.sharedService.getSaveSlots().subscribe(slots => {
+[7m  [0m [91m                                                  ~~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m47[0m:[93m50[0m - [91merror[0m[90m TS7006: [0mParameter 'slot' implicitly has an 'any' type.
+
+[7m47[0m     this.sharedService.loadThisSaveSlot(id).then(slot => {
+[7m  [0m [91m                                                 ~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.module.ts[0m:[93m8[0m:[93m5[0m - [91merror[0m[90m NG6001: [0mThe class 'GameHeaderFooterComponent' is listed in the declarations of the NgModule 'GameHeaderFooterModule', but is not a directive, a component, or a pipe. Either remove it from the NgModule's declarations, or add an appropriate Angular decorator.
+
+[7m8[0m     GameHeaderFooterComponent
+[7m [0m [91m    ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m12[0m:[93m14[0m
+    [7m12[0m export class GameHeaderFooterComponent {
+    [7m  [0m [96m             ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    'GameHeaderFooterComponent' is declared here.
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.module.ts[0m:[93m15[0m:[93m5[0m - [91merror[0m[90m NG6003: [0m'GameHeaderFooterComponent' does not appear to be an NgModule, Component, Directive, or Pipe class.
+
+[7m15[0m     GameHeaderFooterComponent
+[7m  [0m [91m    ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m12[0m:[93m14[0m
+    [7m12[0m export class GameHeaderFooterComponent {
+    [7m  [0m [96m             ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Is it missing an Angular annotation?
+
+
+Error: [96msrc/app/game-page/game-page.component.ts[0m:[93m2[0m:[93m31[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../services/shared.service' or its corresponding type declarations.
+
+[7m2[0m import { SharedService } from '../../services/shared.service';
+[7m [0m [91m                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-page.component.ts[0m:[93m57[0m:[93m75[0m - [91merror[0m[90m NG2003: [0mNo suitable injection token for parameter 'sharedService' of class 'GamePageComponent'.
+  Consider using the @Inject decorator to specify an injection token.
+
+[7m57[0m   constructor(private readonly gameStateApi: GameStateApiService, private sharedService: SharedService) {}
+[7m  [0m [91m                                                                          ~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-page.component.ts[0m:[93m57[0m:[93m90[0m
+    [7m57[0m   constructor(private readonly gameStateApi: GameStateApiService, private sharedService: SharedService) {}
+    [7m  [0m [96m                                                                                         ~~~~~~~~~~~~~[0m
+    This type does not have a value, so it cannot be used as injection token.
+
+
+Error: [96msrc/app/game-page/game-page.component.ts[0m:[93m67[0m:[93m22[0m - [91merror[0m[90m TS2304: [0mCannot find name 'GameSession'.
+
+[7m67[0m   loadGame(saveSlot: GameSession | null): void {
+[7m  [0m [91m                     ~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-page.module.ts[0m:[93m12[0m:[93m5[0m - [91merror[0m[90m NG6001: [0mThe class 'GamePageComponent' is listed in the declarations of the NgModule 'GamePageModule', but is not a directive, a component, or a pipe. Either remove it from the NgModule's declarations, or add an appropriate Angular decorator.
+
+[7m12[0m     GamePageComponent
+[7m  [0m [91m    ~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-page.component.ts[0m:[93m30[0m:[93m14[0m
+    [7m30[0m export class GamePageComponent implements OnInit {
+    [7m  [0m [96m             ~~~~~~~~~~~~~~~~~[0m
+    'GamePageComponent' is declared here.
+
+
+Error: [96msrc/app/game-page/game-page.module.ts[0m:[93m18[0m:[93m5[0m - [91merror[0m[90m NG6002: [0mThis import contains errors, which may affect components that depend on this NgModule.
+
+[7m18[0m     GameHeaderFooterModule,
+[7m  [0m [91m    ~~~~~~~~~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-page.module.ts[0m:[93m23[0m:[93m5[0m - [91merror[0m[90m NG6003: [0m'GamePageComponent' does not appear to be an NgModule, Component, Directive, or Pipe class.
+
+[7m23[0m     GamePageComponent
+[7m  [0m [91m    ~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-page.component.ts[0m:[93m30[0m:[93m14[0m
+    [7m30[0m export class GamePageComponent implements OnInit {
+    [7m  [0m [96m             ~~~~~~~~~~~~~~~~~[0m
+    Is it missing an Angular annotation?
+
+
+[39m[22m
+
+× Failed to compile.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m284.84 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-24T01:54:12.375Z - Hash: 7465c76e29a7a74a - Time: 341ms
+[1m[31m
+Error: [96msrc/app/app.module.ts[0m:[93m33[0m:[93m5[0m - [91merror[0m[90m NG6002: [0mThis import contains errors, which may affect components that depend on this NgModule.
+
+[7m33[0m     GamePageModule,
+[7m  [0m [91m    ~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m2[0m:[93m31[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../../services/shared.service' or its corresponding type declarations.
+
+[7m2[0m import { SharedService } from '../../../services/shared.service';
+[7m [0m [91m                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m25[0m:[93m23[0m - [91merror[0m[90m NG2003: [0mNo suitable injection token for parameter 'sharedService' of class 'GameHeaderFooterComponent'.
+  Consider using the @Inject decorator to specify an injection token.
+
+[7m25[0m   constructor(private sharedService: SharedService) {}
+[7m  [0m [91m                      ~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m25[0m:[93m38[0m
+    [7m25[0m   constructor(private sharedService: SharedService) {}
+    [7m  [0m [96m                                     ~~~~~~~~~~~~~[0m
+    This type does not have a value, so it cannot be used as injection token.
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m28[0m:[93m51[0m - [91merror[0m[90m TS7006: [0mParameter 'slots' implicitly has an 'any' type.
+
+[7m28[0m       this.sharedService.getSaveSlots().subscribe(slots => {
+[7m  [0m [91m                                                  ~~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m47[0m:[93m50[0m - [91merror[0m[90m TS7006: [0mParameter 'slot' implicitly has an 'any' type.
+
+[7m47[0m     this.sharedService.loadThisSaveSlot(id).then(slot => {
+[7m  [0m [91m                                                 ~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.module.ts[0m:[93m8[0m:[93m5[0m - [91merror[0m[90m NG6001: [0mThe class 'GameHeaderFooterComponent' is listed in the declarations of the NgModule 'GameHeaderFooterModule', but is not a directive, a component, or a pipe. Either remove it from the NgModule's declarations, or add an appropriate Angular decorator.
+
+[7m8[0m     GameHeaderFooterComponent
+[7m [0m [91m    ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m12[0m:[93m14[0m
+    [7m12[0m export class GameHeaderFooterComponent {
+    [7m  [0m [96m             ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    'GameHeaderFooterComponent' is declared here.
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.module.ts[0m:[93m15[0m:[93m5[0m - [91merror[0m[90m NG6003: [0m'GameHeaderFooterComponent' does not appear to be an NgModule, Component, Directive, or Pipe class.
+
+[7m15[0m     GameHeaderFooterComponent
+[7m  [0m [91m    ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m12[0m:[93m14[0m
+    [7m12[0m export class GameHeaderFooterComponent {
+    [7m  [0m [96m             ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Is it missing an Angular annotation?
+
+
+Error: [96msrc/app/game-page/game-page.component.ts[0m:[93m2[0m:[93m31[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../services/shared.service' or its corresponding type declarations.
+
+[7m2[0m import { SharedService } from '../../services/shared.service';
+[7m [0m [91m                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-page.component.ts[0m:[93m57[0m:[93m75[0m - [91merror[0m[90m NG2003: [0mNo suitable injection token for parameter 'sharedService' of class 'GamePageComponent'.
+  Consider using the @Inject decorator to specify an injection token.
+
+[7m57[0m   constructor(private readonly gameStateApi: GameStateApiService, private sharedService: SharedService) {}
+[7m  [0m [91m                                                                          ~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-page.component.ts[0m:[93m57[0m:[93m90[0m
+    [7m57[0m   constructor(private readonly gameStateApi: GameStateApiService, private sharedService: SharedService) {}
+    [7m  [0m [96m                                                                                         ~~~~~~~~~~~~~[0m
+    This type does not have a value, so it cannot be used as injection token.
+
+
+Error: [96msrc/app/game-page/game-page.component.ts[0m:[93m67[0m:[93m22[0m - [91merror[0m[90m TS2304: [0mCannot find name 'GameSession'.
+
+[7m67[0m   loadGame(saveSlot: GameSession | null): void {
+[7m  [0m [91m                     ~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-page.module.ts[0m:[93m12[0m:[93m5[0m - [91merror[0m[90m NG6001: [0mThe class 'GamePageComponent' is listed in the declarations of the NgModule 'GamePageModule', but is not a directive, a component, or a pipe. Either remove it from the NgModule's declarations, or add an appropriate Angular decorator.
+
+[7m12[0m     GamePageComponent
+[7m  [0m [91m    ~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-page.component.ts[0m:[93m30[0m:[93m14[0m
+    [7m30[0m export class GamePageComponent implements OnInit {
+    [7m  [0m [96m             ~~~~~~~~~~~~~~~~~[0m
+    'GamePageComponent' is declared here.
+
+
+Error: [96msrc/app/game-page/game-page.module.ts[0m:[93m18[0m:[93m5[0m - [91merror[0m[90m NG6002: [0mThis import contains errors, which may affect components that depend on this NgModule.
+
+[7m18[0m     GameHeaderFooterModule,
+[7m  [0m [91m    ~~~~~~~~~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-page.module.ts[0m:[93m23[0m:[93m5[0m - [91merror[0m[90m NG6003: [0m'GamePageComponent' does not appear to be an NgModule, Component, Directive, or Pipe class.
+
+[7m23[0m     GamePageComponent
+[7m  [0m [91m    ~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-page.component.ts[0m:[93m30[0m:[93m14[0m
+    [7m30[0m export class GamePageComponent implements OnInit {
+    [7m  [0m [96m             ~~~~~~~~~~~~~~~~~[0m
+    Is it missing an Angular annotation?
+
+
+[39m[22m
+
+× Failed to compile.
+[32m✔[39m Browser application bundle generation complete.
+
+
+
+5 unchanged chunks
+
+Build at: 2026-11-24T01:58:37.415Z - Hash: 7465c76e29a7a74a - Time: 321ms
+[1m[31m
+Error: [96msrc/app/app.module.ts[0m:[93m33[0m:[93m5[0m - [91merror[0m[90m NG6002: [0mThis import contains errors, which may affect components that depend on this NgModule.
+
+[7m33[0m     GamePageModule,
+[7m  [0m [91m    ~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m2[0m:[93m31[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../../services/shared.service' or its corresponding type declarations.
+
+[7m2[0m import { SharedService } from '../../../services/shared.service';
+[7m [0m [91m                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m25[0m:[93m23[0m - [91merror[0m[90m NG2003: [0mNo suitable injection token for parameter 'sharedService' of class 'GameHeaderFooterComponent'.
+  Consider using the @Inject decorator to specify an injection token.
+
+[7m25[0m   constructor(private sharedService: SharedService) {}
+[7m  [0m [91m                      ~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m25[0m:[93m38[0m
+    [7m25[0m   constructor(private sharedService: SharedService) {}
+    [7m  [0m [96m                                     ~~~~~~~~~~~~~[0m
+    This type does not have a value, so it cannot be used as injection token.
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m28[0m:[93m51[0m - [91merror[0m[90m TS7006: [0mParameter 'slots' implicitly has an 'any' type.
+
+[7m28[0m       this.sharedService.getSaveSlots().subscribe(slots => {
+[7m  [0m [91m                                                  ~~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m47[0m:[93m50[0m - [91merror[0m[90m TS7006: [0mParameter 'slot' implicitly has an 'any' type.
+
+[7m47[0m     this.sharedService.loadThisSaveSlot(id).then(slot => {
+[7m  [0m [91m                                                 ~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.module.ts[0m:[93m8[0m:[93m5[0m - [91merror[0m[90m NG6001: [0mThe class 'GameHeaderFooterComponent' is listed in the declarations of the NgModule 'GameHeaderFooterModule', but is not a directive, a component, or a pipe. Either remove it from the NgModule's declarations, or add an appropriate Angular decorator.
+
+[7m8[0m     GameHeaderFooterComponent
+[7m [0m [91m    ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m12[0m:[93m14[0m
+    [7m12[0m export class GameHeaderFooterComponent {
+    [7m  [0m [96m             ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    'GameHeaderFooterComponent' is declared here.
+
+
+Error: [96msrc/app/game-page/game-header-footer/game-header-footer.module.ts[0m:[93m15[0m:[93m5[0m - [91merror[0m[90m NG6003: [0m'GameHeaderFooterComponent' does not appear to be an NgModule, Component, Directive, or Pipe class.
+
+[7m15[0m     GameHeaderFooterComponent
+[7m  [0m [91m    ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-header-footer/game-header-footer.component.ts[0m:[93m12[0m:[93m14[0m
+    [7m12[0m export class GameHeaderFooterComponent {
+    [7m  [0m [96m             ~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    Is it missing an Angular annotation?
+
+
+Error: [96msrc/app/game-page/game-page.component.ts[0m:[93m2[0m:[93m31[0m - [91merror[0m[90m TS2307: [0mCannot find module '../../services/shared.service' or its corresponding type declarations.
+
+[7m2[0m import { SharedService } from '../../services/shared.service';
+[7m [0m [91m                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-page.component.ts[0m:[93m57[0m:[93m75[0m - [91merror[0m[90m NG2003: [0mNo suitable injection token for parameter 'sharedService' of class 'GamePageComponent'.
+  Consider using the @Inject decorator to specify an injection token.
+
+[7m57[0m   constructor(private readonly gameStateApi: GameStateApiService, private sharedService: SharedService) {}
+[7m  [0m [91m                                                                          ~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-page.component.ts[0m:[93m57[0m:[93m90[0m
+    [7m57[0m   constructor(private readonly gameStateApi: GameStateApiService, private sharedService: SharedService) {}
+    [7m  [0m [96m                                                                                         ~~~~~~~~~~~~~[0m
+    This type does not have a value, so it cannot be used as injection token.
+
+
+Error: [96msrc/app/game-page/game-page.component.ts[0m:[93m67[0m:[93m22[0m - [91merror[0m[90m TS2304: [0mCannot find name 'GameSession'.
+
+[7m67[0m   loadGame(saveSlot: GameSession | null): void {
+[7m  [0m [91m                     ~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-page.module.ts[0m:[93m12[0m:[93m5[0m - [91merror[0m[90m NG6001: [0mThe class 'GamePageComponent' is listed in the declarations of the NgModule 'GamePageModule', but is not a directive, a component, or a pipe. Either remove it from the NgModule's declarations, or add an appropriate Angular decorator.
+
+[7m12[0m     GamePageComponent
+[7m  [0m [91m    ~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-page.component.ts[0m:[93m30[0m:[93m14[0m
+    [7m30[0m export class GamePageComponent implements OnInit {
+    [7m  [0m [96m             ~~~~~~~~~~~~~~~~~[0m
+    'GamePageComponent' is declared here.
+
+
+Error: [96msrc/app/game-page/game-page.module.ts[0m:[93m18[0m:[93m5[0m - [91merror[0m[90m NG6002: [0mThis import contains errors, which may affect components that depend on this NgModule.
+
+[7m18[0m     GameHeaderFooterModule,
+[7m  [0m [91m    ~~~~~~~~~~~~~~~~~~~~~~[0m
+
+
+Error: [96msrc/app/game-page/game-page.module.ts[0m:[93m23[0m:[93m5[0m - [91merror[0m[90m NG6003: [0m'GamePageComponent' does not appear to be an NgModule, Component, Directive, or Pipe class.
+
+[7m23[0m     GamePageComponent
+[7m  [0m [91m    ~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/app/game-page/game-page.component.ts[0m:[93m30[0m:[93m14[0m
+    [7m30[0m export class GamePageComponent implements OnInit {
+    [7m  [0m [96m             ~~~~~~~~~~~~~~~~~[0m
+    Is it missing an Angular annotation?
+
+
+[39m[22m
+
+× Failed to compile.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m420.39 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-24T01:58:37.949Z - Hash: 0e992ffe3bc14f72 - Time: 499ms
+
+√ Compiled successfully.
+[32m✔[39m Browser application bundle generation complete.
+
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m  [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m   [2m | [22m[36m420.41 kB[39m[2m | [22m
+[32mruntime.js[39m         [2m | [22m[2mruntime[22m[2m | [22m  [36m6.26 kB[39m[2m | [22m
+
+3 unchanged chunks
+
+Build at: 2026-11-24T02:01:18.323Z - Hash: 507767b9f4f7ca00 - Time: 427ms
+
+√ Compiled successfully.

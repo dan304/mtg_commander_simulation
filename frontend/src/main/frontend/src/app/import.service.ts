@@ -1,30 +1,52 @@
 import { Injectable } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
+
+export interface ImportStats {
+  importDate: string | null;
+  cardsImported: number;
+  uniqueTypesImported: number;
+}
+
+export interface DatabaseOverview {
+  cardCount: number;
+  playerCount: number;
+  potentialCommandersCount: number;
+  lastImportStats: ImportStats;
+}
 
 @Injectable({
   providedIn: 'root'
 })
 export class ImportService {
-  private baseUrl = 'http://localhost:8081/api/import';
+  private readonly baseUrl = 'http://localhost:8080/api/import';
 
   constructor(private http: HttpClient) { }
 
-  /**
-   * Start the card import process
-   * @param lines Number of lines to import (default 10000)
-   * @param testOnly Whether to run in test mode (default true)
-   */
-  importCards(lines: number = 10000, testOnly: boolean = true): Observable<any> {
-    const url = `${this.baseUrl}/cards?lines=${lines}&testOnly=${testOnly}`;
-    return this.http.post(url, {});
+  importCards(lines: number): Observable<string> {
+    const params = new HttpParams()
+      .set('lines', lines);
+    return this.http.post(`${this.baseUrl}/cards`, null, {
+      params,
+      responseType: 'text'
+    });
   }
 
-  /**
-   * Get the latest import statistics
-   */
-  getImportStatistics(): Observable<any> {
-    const url = `${this.baseUrl}/statistics`;
-    return this.http.get(url);
+  importDeck(file: File): Observable<string> {
+    const formData = new FormData();
+    formData.append('file', file);
+    return this.http.post(`${this.baseUrl}/deck`, formData, {
+      responseType: 'text'
+    });
+  }
+
+  getImportStats(deckImport: boolean): Observable<ImportStats> {
+    return this.http.get<ImportStats>(`${this.baseUrl}/statistics`, {
+      params: new HttpParams().set('deckImport', deckImport.toString())
+    });
+  }
+
+  getDatabaseOverview(): Observable<DatabaseOverview> {
+    return this.http.get<DatabaseOverview>('http://localhost:8080/api/database/overview');
   }
 }
