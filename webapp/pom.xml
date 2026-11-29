@@ -8,7 +8,7 @@
     <parent>
         <groupId>com.mtg.commander</groupId>
         <artifactId>commander-simulator-parent</artifactId>
-        <version>0.0.1-SNAPSHOT</version>
+        <version>0.8.2</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
 
@@ -64,6 +64,12 @@
     </dependencies>
 
     <build>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>true</filtering>
+            </resource>
+        </resources>
         <plugins>
             <plugin>
                 <groupId>org.springframework.boot</groupId>

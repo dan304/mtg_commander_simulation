@@ -1,6 +1,12 @@
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { GameSession, NEW_SAVE_SLOT } from '../../../entities/GameSession';
 import { Phase } from '../../../entities/Phase';
+import { DEFAULT_GAME_RULES, GameRulesDto } from '../../../services/GameStateApiService';
+
+export interface NewSaveConfiguration {
+  title: string;
+  rules: GameRulesDto;
+}
 
 @Component({
     selector: 'app-game-footer',
@@ -17,15 +23,22 @@ export class GameHeaderFooterComponent {
   @Input() isLoading = false;
   @Input() canSave = false;
   @Input() canInteract = false;
+  @Input() gameMode: 'COMMANDER' | 'BRAWL' | 'CUSTOM' = 'COMMANDER';
+  @Input() peaceTimeTurns = 0;
   @Output() phaseChange: EventEmitter<Phase> = new EventEmitter<Phase>();
   @Output() nextTurn: EventEmitter<void> = new EventEmitter<void>();
   @Output() saveSlotChange = new EventEmitter<string>();
   @Output() saveGame = new EventEmitter<void>();
-  @Output() saveNewGame = new EventEmitter<string>();
+  @Output() saveNewGame = new EventEmitter<NewSaveConfiguration>();
   @Output() loadGame = new EventEmitter<void>();
   readonly newSaveSlot = NEW_SAVE_SLOT;
   dialog: 'save' | 'load' | null = null;
   newSaveTitle = '';
+  newGameMode: GameRulesDto['gameMode'] = 'COMMANDER';
+  playerCount = 4;
+  startingLife = 40;
+  manaRule: GameRulesDto['manaRule'] = 'MTG';
+  newPeaceTimeTurns = 0;
   public phases = [
     Phase.UPKEEP,
     Phase.DRAW,
@@ -49,6 +62,11 @@ export class GameHeaderFooterComponent {
   onSave() {
     if (this.saveSlot === NEW_SAVE_SLOT) {
       this.newSaveTitle = '';
+      this.newGameMode = 'COMMANDER';
+      this.playerCount = 4;
+      this.startingLife = 40;
+      this.manaRule = 'MTG';
+      this.newPeaceTimeTurns = 0;
       this.dialog = 'save';
     } else {
       this.saveGame.emit();
@@ -65,7 +83,21 @@ export class GameHeaderFooterComponent {
       return;
     }
     this.dialog = null;
-    this.saveNewGame.emit(title);
+    const playerCount = this.newGameMode === 'BRAWL'
+      ? 2
+      : this.newGameMode === 'COMMANDER'
+        ? 4
+        : this.playerCount;
+    this.saveNewGame.emit({
+      title,
+      rules: {
+        gameMode: this.newGameMode,
+        playerCount,
+        startingLife: this.startingLife,
+        manaRule: this.manaRule,
+        peaceTimeTurns: this.newPeaceTimeTurns
+      }
+    });
   }
 
   confirmLoad() {
@@ -75,6 +107,16 @@ export class GameHeaderFooterComponent {
 
   closeDialog() {
     this.dialog = null;
+  }
+
+  onGameModeChange(): void {
+    if (this.newGameMode === 'COMMANDER') {
+      this.playerCount = 4;
+      this.startingLife = 40;
+    } else if (this.newGameMode === 'BRAWL') {
+      this.playerCount = 2;
+      this.startingLife = 25;
+    }
   }
 
   setPhase(phase: Phase) {

@@ -1,9 +1,18 @@
-import { Component, Input } from '@angular/core';
+import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { Card } from '../../../entities/Card';
 import { Counter } from '../../../entities/Counter';
 import { CounterType } from '../../../entities/CounterType';
 
 type CardManagementDialog = 'counters' | 'attachments';
+
+export interface TokenStackActionEvent {
+  sourceInstanceId: number;
+  quantity: number;
+  action: 'TAP' | 'UNTAP' | 'ADD_COUNTER' | 'REMOVE_COUNTER' | 'DESTROY' | 'EXILE' | 'REMOVE';
+  counterType?: string;
+  counterName?: string;
+  counterAmount?: number;
+}
 
 @Component({
     selector: 'app-card-detail-viewer',
@@ -15,6 +24,8 @@ export class CardDetailViewerComponent {
   @Input() card: Card | null = null;
   @Input() playerName = '';
   @Input() battlefieldCards: Card[] = [];
+  @Output() tokenStackAction = new EventEmitter<TokenStackActionEvent>();
+  stackQuantity = 1;
 
   readonly CounterType = CounterType;
   readonly counterTypes: CounterType[] = [
@@ -147,6 +158,25 @@ export class CardDetailViewerComponent {
     selectedCard.attached.splice(attachedIndex, 1);
     this.attachmentToRemove = selectedCard.attached[0] ?? null;
     this.attachmentMessage = '';
+  }
+
+  actOnTokenStack(action: 'TAP' | 'UNTAP' | 'ADD_COUNTER' | 'REMOVE_COUNTER' | 'DESTROY' | 'EXILE' | 'REMOVE'): void {
+    if (!this.card?.gameInstanceId || !this.card.isToken) {
+      return;
+    }
+    const maximum = this.card.stackCount || 1;
+    if (!Number.isInteger(this.stackQuantity) || this.stackQuantity < 1 || this.stackQuantity > maximum) {
+      this.attachmentMessage = `Choose a quantity from 1 to ${maximum}.`;
+      return;
+    }
+    this.tokenStackAction.emit({
+      sourceInstanceId: this.card.gameInstanceId,
+      quantity: this.stackQuantity,
+      action,
+      counterType: this.selectedCounterType,
+      counterName: this.getCounterName(),
+      counterAmount: this.getValidCounterAmount() ?? 1
+    });
   }
 
   closeDialog(): void {

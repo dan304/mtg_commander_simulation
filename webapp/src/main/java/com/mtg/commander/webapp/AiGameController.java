@@ -8,6 +8,8 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
@@ -17,10 +19,25 @@ import java.util.List;
 public class AiGameController {
     private final AiGameInformationService gameInformation;
     private final PlayerSeatService playerSeats;
-
+    
     public AiGameController(AiGameInformationService gameInformation, PlayerSeatService playerSeats) {
         this.gameInformation = gameInformation;
         this.playerSeats = playerSeats;
+    }
+
+    @GetMapping("/plannedplay")
+    public AiGameDtos.PlannedPlay getPlannedPlayAlias() {
+        return gameInformation.getPlannedPlay();
+    }
+
+    @GetMapping("/game/planned-play")
+    public AiGameDtos.PlannedPlay getPlannedPlay() {
+        return gameInformation.getPlannedPlay();
+    }
+
+    @PutMapping("/game/planned-play")
+    public AiGameDtos.PlannedPlay updatePlannedPlay(@RequestBody AiGameDtos.PlannedPlay plannedPlay) {
+        return gameInformation.updatePlannedPlay(plannedPlay);
     }
 
     @GetMapping("/game/state")

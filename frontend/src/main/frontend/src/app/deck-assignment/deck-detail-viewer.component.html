@@ -27,7 +27,7 @@
           <textarea name="description" [(ngModel)]="description" rows="4" [disabled]="isSaving || readOnly"></textarea>
         </label>
 
-        <h3>Cards ({{cards.length}} entries)</h3>
+        <h3>Cards ({{individualCardCount}} individual | {{totalCardCount}} total)</h3>
         <div class="card-table-scroll">
           <table>
             <thead>

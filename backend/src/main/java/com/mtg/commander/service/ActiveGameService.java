@@ -2,6 +2,8 @@ package com.mtg.commander.service;
 
 import com.mtg.commander.model.GameSession;
 import com.mtg.commander.repository.GameSessionRepository;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -51,5 +53,31 @@ public class ActiveGameService {
         return gameSessions.findByActiveGameTrue()
                 .filter(session -> !session.isDefaultTemplate())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "There is no active game."));
+    }
+
+    @Transactional
+    public GameSession setPlannedPlay(Object plannedPlay) {
+        GameSession session = getActiveGame();
+        try {
+            session.setPlannedPlayJson(new ObjectMapper().writeValueAsString(plannedPlay));
+        } catch (JsonProcessingException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Could not serialize planned play.");
+        }
+        if (plannedPlay instanceof com.mtg.commander.dto.AiGameDtos.PlannedPlay plan) {
+            if (plan.status() == null || !List.of("PENDING", "CONFIRMED", "INVALIDATED").contains(plan.status())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid planned-play status.");
+            }
+            if (plan.turnNumber() < 1 || plan.playerSeatId() < 1 || plan.playerSeatId() > 4) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid planned-play turn or seat.");
+            }
+            if (plan.turnNumber() != session.getTurnNumber()
+                    || plan.playerSeatId() != (session.getCurrentPlayer() == null ? -1 : session.getCurrentPlayer().getPlayerId())
+                    || plan.gameVersion() != session.getVersion()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "The planned play is stale for the active game.");
+            }
+            session.setPlannedPlayStatus(plan.status());
+        }
+        return gameSessions.saveAndFlush(session);
     }
 }

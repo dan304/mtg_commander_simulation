@@ -686,6 +686,51 @@
             </column>
         </addColumn>
     </changeSet>
+    <changeSet id="planned-play-and-token-properties" author="developer">
+        <addColumn tableName="game_sessions">
+            <column name="planned_play_json" type="TEXT"/>
+            <column name="planned_play_status" type="VARCHAR(20)"/>
+        </addColumn>
+        <addColumn tableName="game_card_instances">
+            <column name="is_legendary" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <column name="temporary_token" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <sql>ALTER TABLE game_sessions ADD CONSTRAINT game_sessions_planned_play_status_check
+             CHECK (planned_play_status IS NULL OR planned_play_status IN ('PENDING', 'CONFIRMED', 'INVALIDATED'))</sql>
+    </changeSet>
+    <changeSet id="game-rules-compatibility" author="developer">
+        <addColumn tableName="game_sessions">
+            <column name="game_mode" type="VARCHAR(20)" defaultValue="COMMANDER">
+                <constraints nullable="false"/>
+            </column>
+            <column name="player_count" type="INTEGER" defaultValueNumeric="4">
+                <constraints nullable="false"/>
+            </column>
+            <column name="starting_life" type="INTEGER" defaultValueNumeric="40">
+                <constraints nullable="false"/>
+            </column>
+            <column name="mana_rule" type="VARCHAR(20)" defaultValue="MTG">
+                <constraints nullable="false"/>
+            </column>
+            <column name="peace_time_turns" type="INTEGER" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <sql>ALTER TABLE game_sessions ADD CONSTRAINT game_sessions_game_mode_check
+             CHECK (game_mode IN ('COMMANDER', 'BRAWL', 'CUSTOM'))</sql>
+        <sql>ALTER TABLE game_sessions ADD CONSTRAINT game_sessions_player_count_check
+             CHECK (player_count BETWEEN 2 AND 4)</sql>
+        <sql>ALTER TABLE game_sessions ADD CONSTRAINT game_sessions_starting_life_check
+             CHECK (starting_life BETWEEN 1 AND 999)</sql>
+        <sql>ALTER TABLE game_sessions ADD CONSTRAINT game_sessions_mana_rule_check
+             CHECK (mana_rule IN ('MTG', 'HEARTSTONE'))</sql>
+        <sql>ALTER TABLE game_sessions ADD CONSTRAINT game_sessions_peace_time_check
+             CHECK (peace_time_turns BETWEEN 0 AND 9)</sql>
+    </changeSet>
     <changeSet id="access-requests-leases-audit" author="developer">
         <createTable tableName="access_requests">
             <column name="id" type="BIGINT" autoIncrement="true">

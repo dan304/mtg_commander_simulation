@@ -69,6 +69,27 @@ public class GameSession {
     @Column(name = "active_game", nullable = false)
     private boolean activeGame;
 
+    @Column(name = "planned_play_json", columnDefinition = "text")
+    private String plannedPlayJson;
+
+    @Column(name = "planned_play_status", length = 20)
+    private String plannedPlayStatus;
+
+    @Column(name = "game_mode", nullable = false, length = 20)
+    private String gameMode = "COMMANDER";
+
+    @Column(name = "player_count", nullable = false)
+    private int playerCount = 4;
+
+    @Column(name = "starting_life", nullable = false)
+    private int startingLife = 40;
+
+    @Column(name = "mana_rule", nullable = false, length = 20)
+    private String manaRule = "MTG";
+
+    @Column(name = "peace_time_turns", nullable = false)
+    private int peaceTimeTurns;
+
     @PrePersist
     private void beforeInsert() {
         Instant now = Instant.now();

@@ -69,6 +69,12 @@ public class GameCardInstance {
     @Column(name = "is_token", nullable = false)
     private boolean token;
 
+    @Column(name = "is_legendary", nullable = false)
+    private boolean legendary;
+
+    @Column(name = "temporary_token", nullable = false)
+    private boolean temporaryToken;
+
     @Column(name = "is_commander", nullable = false)
     private boolean commander;
 
@@ -216,6 +222,22 @@ public class GameCardInstance {
 
     public void setToken(boolean token) {
         this.token = token;
+    }
+
+    public boolean isLegendary() {
+        return legendary;
+    }
+
+    public void setLegendary(boolean legendary) {
+        this.legendary = legendary;
+    }
+
+    public boolean isTemporaryToken() {
+        return temporaryToken;
+    }
+
+    public void setTemporaryToken(boolean temporaryToken) {
+        this.temporaryToken = temporaryToken;
     }
 
     public boolean isCommander() {

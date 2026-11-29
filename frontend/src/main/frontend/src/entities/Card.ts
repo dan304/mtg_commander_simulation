@@ -31,6 +31,9 @@ export class Card {
     public legendary: boolean = false;
     public planeswalkerLoyalty: number = 0;
     public isToken: boolean = false;
+    public temporaryToken: boolean = false;
+    public stackCount: number = 1;
+    public stackInstanceIds: number[] = [];
     public isCommander: boolean = false;
     public commanderManaTax: number = 0; // increases by two everytime it is cast from the command zone
     public inCommanderZone: boolean = false; // true if the card is in the command zone

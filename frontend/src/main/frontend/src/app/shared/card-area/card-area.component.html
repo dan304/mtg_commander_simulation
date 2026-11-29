@@ -53,6 +53,11 @@
                 [title]="card.getName()"
                 [attr.aria-label]="'Card name: ' + card.getName()"
                 readonly>
+                @if (card.isToken && card.stackCount > 1) {
+                  <span class="token-stack-count" [attr.aria-label]="card.stackCount + ' tokens stacked'">
+                    ×{{card.stackCount}}
+                  </span>
+                }
                 @if (card.foretold) {
                   <span class="foretold-badge">Foretold</span>
                 }
@@ -209,10 +214,81 @@
             </label>
           </div>
 
+          <fieldset class="token-options">
+            <legend>Create token</legend>
+            <label>
+              <input type="radio" name="token-mode" value="custom" [(ngModel)]="tokenMode">
+              Custom token
+            </label>
+            <label>
+              <input type="radio" name="token-mode" value="copy" [(ngModel)]="tokenMode">
+              Copy battlefield card
+            </label>
+            @if (tokenMode === 'copy') {
+              <label>
+                Battlefield card
+                <select [(ngModel)]="tokenCopySource">
+                  <option [ngValue]="null">Select a card</option>
+                  @for (card of battlefieldCards; track card.gameInstanceId ?? card) {
+                    <option [ngValue]="card">{{card.getName()}}</option>
+                  }
+                </select>
+              </label>
+            } @else {
+              <label>
+                Name
+                <input type="text" [(ngModel)]="tokenName" maxlength="255">
+              </label>
+              <div class="token-number-fields">
+                <label>Power <input type="number" min="0" max="9" [(ngModel)]="tokenPower"></label>
+                <label>Toughness <input type="number" min="0" max="9" [(ngModel)]="tokenToughness"></label>
+              </div>
+            }
+            <label>
+              Quantity
+              <input type="number" min="1" max="99" [(ngModel)]="tokenQuantity">
+            </label>
+            <label>
+              <input type="checkbox" [(ngModel)]="tokenLegendary">
+              Legendary
+            </label>
+            <label>
+              <input type="checkbox" [(ngModel)]="tokenTemporary">
+              Temporary until end of turn
+            </label>
+            @if (tokenMode === 'custom') {
+              <label>
+                Colors
+                <select multiple [(ngModel)]="tokenColours">
+                  @for (colour of tokenColourOptions; track colour) {
+                    <option [value]="colour">{{colour}}</option>
+                  }
+                </select>
+              </label>
+              <label>
+                Keywords
+                <select multiple [(ngModel)]="tokenKeywords">
+                  @for (keyword of tokenKeywordOptions; track keyword) {
+                    <option [value]="keyword">{{keyword}}</option>
+                  }
+                </select>
+              </label>
+              <label>
+                Types
+                <select multiple [(ngModel)]="tokenTypes">
+                  @for (type of tokenTypeOptions; track type) {
+                    <option [value]="type">{{type}}</option>
+                  }
+                </select>
+              </label>
+            }
+          </fieldset>
+
           @if (playError) {
             <p class="play-dialog-error" role="alert">{{playError}}</p>
           }
           <footer class="play-dialog-actions">
+            <button type="button" class="play-add-button" (click)="createToken()">Create token</button>
             <button type="button" class="play-add-button" [disabled]="!canAddSelectedCard" (click)="addSelectedPlayCard()">
               Add
             </button>

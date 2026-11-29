@@ -7,6 +7,8 @@ import com.mtg.commander.dto.PlayerGameStateDto;
 import com.mtg.commander.service.GameStateService;
 import com.mtg.commander.service.GameSnapshotService;
 import com.mtg.commander.service.PlayerGameStateService;
+import com.mtg.commander.dto.BattlefieldFeatureDtos;
+import com.mtg.commander.service.BattlefieldFeatureService;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -25,12 +27,14 @@ public class GameController {
     private final GameStateService gameStateService;
     private final GameSnapshotService gameSnapshotService;
     private final PlayerGameStateService playerGameStates;
+    private final BattlefieldFeatureService battlefieldFeatures;
 
     public GameController(GameStateService gameStateService, GameSnapshotService gameSnapshotService,
-            PlayerGameStateService playerGameStates) {
+            PlayerGameStateService playerGameStates, BattlefieldFeatureService battlefieldFeatures) {
         this.gameStateService = gameStateService;
         this.gameSnapshotService = gameSnapshotService;
         this.playerGameStates = playerGameStates;
+        this.battlefieldFeatures = battlefieldFeatures;
     }
 
     @GetMapping("/slots")
@@ -66,5 +70,18 @@ public class GameController {
     @GetMapping("/{slot}/player-states")
     public List<PlayerGameStateDto> getPlayerStates(@PathVariable String slot) {
         return playerGameStates.findBySlot(slot);
+    }
+
+    @PostMapping("/{slot}/tokens")
+    public GameStateDto createTokens(@PathVariable String slot,
+            @RequestBody BattlefieldFeatureDtos.CreateTokenRequest request) {
+        battlefieldFeatures.createTokens(slot, request);
+        return gameStateService.load(slot);
+    }
+
+    @PostMapping("/{slot}/battlefield/stacks/action")
+    public BattlefieldFeatureDtos.StackActionResult actOnStack(@PathVariable String slot,
+            @RequestBody BattlefieldFeatureDtos.StackActionRequest request) {
+        return battlefieldFeatures.actOnStack(slot, request);
     }
 }

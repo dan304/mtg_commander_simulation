@@ -9,7 +9,14 @@ public record GameStateDto(
         String currentPhase,
         Integer currentPlayerId,
         long version,
-        List<PlayerStateDto> players) {
+        List<PlayerStateDto> players,
+        GameRulesDto rules) {
+
+    public GameStateDto(String slotKey, int turnNumber, String currentPhase, Integer currentPlayerId,
+            long version, List<PlayerStateDto> players) {
+        this(slotKey, turnNumber, currentPhase, currentPlayerId, version, players,
+                GameRulesDto.commanderDefaults());
+    }
 
     public record PlayerStateDto(
             int playerId,
@@ -45,6 +52,8 @@ public record GameStateDto(
             boolean tapped,
             boolean summoningSick,
             boolean isToken,
+            boolean legendary,
+            boolean temporaryToken,
             boolean isCommander,
             int commanderManaTax,
             int planeswalkerLoyalty,

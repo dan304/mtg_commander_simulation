@@ -33,6 +33,14 @@ export class DeckDetailViewerComponent implements OnChanges {
     return !!this.usage && (this.usage.assignedPlayers.length > 0 || this.usage.sessionTitles.length > 0);
   }
 
+  get individualCardCount(): number {
+    return this.cards.length;
+  }
+
+  get totalCardCount(): number {
+    return this.cards.reduce((total, card) => total + card.amount, 0);
+  }
+
   constructor(private readonly deckApi: PreparedDeckApiService) {}
 
   ngOnChanges(changes: SimpleChanges): void {

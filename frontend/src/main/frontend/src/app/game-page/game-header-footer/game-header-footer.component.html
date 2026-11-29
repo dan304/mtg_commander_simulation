@@ -8,6 +8,9 @@
 
   <div class="turn-info">
     Turn: {{turnNumber}}
+    @if (peaceTimeTurns > 0 && turnNumber <= peaceTimeTurns) {
+      <span class="peace-time-status">Peace time: {{peaceTimeTurns - turnNumber + 1}} turn(s)</span>
+    }
   </div>
 
   <div class="footer-controls">
@@ -34,6 +37,40 @@
       <label>
         Name of the new save
         <input name="title" type="text" maxlength="255" autofocus [(ngModel)]="newSaveTitle">
+      </label>
+      <label>
+        Game mode
+        <select name="gameMode" [(ngModel)]="newGameMode" (ngModelChange)="onGameModeChange()">
+          <option value="COMMANDER">Commander</option>
+          <option value="BRAWL">Brawl</option>
+          <option value="CUSTOM">Custom</option>
+        </select>
+      </label>
+      @if (newGameMode === 'CUSTOM') {
+        <label>
+          Players
+          <select name="playerCount" [(ngModel)]="playerCount">
+            <option [ngValue]="2">2</option>
+            <option [ngValue]="3">3</option>
+            <option [ngValue]="4">4</option>
+          </select>
+        </label>
+      } @else {
+      }
+      <label>
+        Starting life
+        <input name="startingLife" type="number" min="1" max="999" [(ngModel)]="startingLife">
+      </label>
+      <label>
+        Mana rule
+        <select name="manaRule" [(ngModel)]="manaRule">
+          <option value="MTG">Magic: The Gathering</option>
+          <option value="HEARTSTONE">Hearthstone-style mana crystals</option>
+        </select>
+      </label>
+      <label>
+        Peace time (turns)
+        <input name="peaceTimeTurns" type="number" min="0" max="9" [(ngModel)]="newPeaceTimeTurns">
       </label>
       <div class="dialog-buttons">
         <button type="submit" [disabled]="!newSaveTitle.trim()">Ok</button>

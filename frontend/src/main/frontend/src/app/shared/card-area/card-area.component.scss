@@ -110,18 +110,19 @@
 .play-card-box {
   box-sizing: border-box;
   display: flex;
-  flex: 0 0 150px;
+  flex: 0 0 64px;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  width: 150px;
-  height: 210px;
+  align-self: flex-end;
+  gap: 2px;
+  width: 64px;
+  height: 64px;
   padding: 8px;
-  border: 2px dashed var(--theme-border);
-  border-radius: 6px;
-  background: var(--theme-surface-muted);
-  color: var(--theme-text-strong);
+  border: 2px solid #27ae60;
+  border-radius: 50%;
+  background: #27ae60;
+  color: white;
   cursor: pointer;
 }
 
@@ -132,15 +133,13 @@
 }
 
 .play-plus-symbol {
-  font-size: 5rem;
+  font-size: 2.2rem;
   font-weight: 300;
   line-height: 1;
-  opacity: 0.4;
 }
 
 .play-card-label {
-  font-size: 0.85rem;
-  font-weight: 600;
+  display: none;
 }
 
 .card-box {

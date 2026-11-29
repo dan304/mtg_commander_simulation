@@ -7,13 +7,16 @@ import { Counter } from '../../entities/Counter';
 import { CounterType } from '../../entities/CounterType';
 import { Phase } from '../../entities/Phase';
 import { shuffleDeck } from '../../services/DeckShuffler';
-import { GameStateApiService, GameStateDto, LoadedGameState } from '../../services/GameStateApiService';
+import { DEFAULT_GAME_RULES, GameRulesDto, GameStateApiService, GameStateDto, LoadedGameState } from '../../services/GameStateApiService';
 import { GameSession, NEW_SAVE_SLOT } from '../../entities/GameSession';
 import type {
   CardAreaKey,
   CardDragStartedEvent,
-  CardDropTargetEvent
+  CardDropTargetEvent,
+  CreateTokenEvent
 } from '../shared/card-area/card-area.component';
+import type { TokenStackActionEvent } from '../shared/card-detail-viewer/card-detail-viewer.component';
+import type { NewSaveConfiguration } from './game-header-footer/game-header-footer.component';
 
 type PlayerInteraction = 'draw' | 'poison' | 'commander-damage' | 'life' | 'hand' | 'scry' | 'surveil';
 type TopCardDestination = 'top' | 'bottom' | 'graveyard';
@@ -60,6 +63,10 @@ export class GamePageComponent implements OnInit {
   interactionPreviewCards: Card[] = [];
   interactionCardDestinations: TopCardDestination[] = [];
   expandedPlayerId: number | null = null;
+  plannedPlayText = '';
+  plannedPlayFeedback = '';
+  plannedPlayStatus = 'PENDING';
+  gameRules: GameRulesDto = { ...DEFAULT_GAME_RULES };
 
   constructor(private readonly gameStateApi: GameStateApiService, private sharedService: SharedService) {}
 
@@ -137,16 +144,21 @@ export class GamePageComponent implements OnInit {
 
   get canSaveGame(): boolean {
     if (this.saveSlot === NEW_SAVE_SLOT) {
-      return this.players.length === 4;
+      return this.players.length >= 2;
     }
     const slot = this.saveSlots.find(item => item.slotKey === this.saveSlot);
-    return this.players.length === 4 && this.loadedSlot === this.saveSlot && !!slot && !slot.defaultTemplate;
+    return this.players.length === this.gameRules.playerCount
+      && this.loadedSlot === this.saveSlot
+      && !!slot
+      && !slot.defaultTemplate;
   }
 
-  saveNewGame(title: string): void {
+  saveNewGame(configuration: NewSaveConfiguration): void {
+    const title = configuration.title;
     if (!this.canSaveGame || this.saveSlot !== NEW_SAVE_SLOT || this.isSavingGame || this.isLoadingGame) {
       return;
     }
+    this.gameRules = { ...configuration.rules };
     this.isSavingGame = true;
     this.gameStateError = '';
     this.gameStateStatus = '';
@@ -156,7 +168,17 @@ export class GamePageComponent implements OnInit {
       currentPhase: this.currentPhase,
       currentPlayer: this.currentPlayer,
       version: this.gameStateVersion,
-      players: this.players
+      players: this.players.slice(0, this.gameRules.playerCount).map(player => {
+        player.lifePoints = this.gameRules.startingLife;
+        if (this.gameRules.manaRule === 'HEARTSTONE') {
+          player.deck = player.deck.filter(card =>
+            !card.getTypes().some(type => type.toLocaleLowerCase() === 'land'));
+          player.hand = player.hand.filter(card =>
+            !card.getTypes().some(type => type.toLocaleLowerCase() === 'land'));
+        }
+        return player;
+      }),
+      rules: this.gameRules
     };
     this.gameStateApi.createSave(title, state).subscribe({
       next: saved => {
@@ -208,7 +230,8 @@ export class GamePageComponent implements OnInit {
       currentPhase: this.currentPhase,
       currentPlayer: this.currentPlayer,
       version: this.gameStateVersion,
-      players: this.players
+      players: this.players,
+      rules: this.gameRules
     };
     this.gameStateApi.save(this.saveSlot, state).subscribe({
       next: saved => {
@@ -223,8 +246,35 @@ export class GamePageComponent implements OnInit {
     });
   }
 
+  postPlannedPlay(status: 'PENDING' | 'CONFIRMED' | 'INVALIDATED' = 'PENDING'): void {
+    const play = {
+      turnNumber: this.turnNumber,
+      phase: this.currentPhase,
+      playerSeatId: this.currentPlayer,
+      gameVersion: this.gameStateVersion,
+      status,
+      newToBattlefield: [],
+      newToLandsZone: [],
+      playExplanationText: this.plannedPlayText
+    };
+    this.gameStateApi.updatePlannedPlay(play).subscribe({
+      next: () => {
+        this.plannedPlayStatus = status;
+        this.gameStateStatus = status === 'INVALIDATED'
+          ? 'Planned play marked invalid.'
+          : status === 'CONFIRMED'
+            ? 'Planned play confirmed.'
+            : 'Planned play posted.';
+      },
+      error: error => {
+        this.gameStateError = this.getRequestError(error, 'Could not update planned play.');
+      }
+    });
+  }
+
   private applyGameState(state: LoadedGameState): void {
     this.players = state.players;
+    this.gameRules = state.rules ?? { ...DEFAULT_GAME_RULES };
     this.turnNumber = state.turnNumber;
     this.currentPhase = state.currentPhase;
     this.currentPlayer = state.currentPlayer;
@@ -232,6 +282,19 @@ export class GamePageComponent implements OnInit {
     this.selectedCard = null;
     this.selectedPlayerName = '';
     this.refreshBattlefieldCards();
+    this.gameStateApi.getPlannedPlay().subscribe({
+      next: (play: unknown) => {
+        if (play && typeof play === 'object') {
+          const planned = play as { status?: string; playExplanationText?: string };
+          this.plannedPlayStatus = planned.status ?? 'PENDING';
+          this.plannedPlayText = planned.playExplanationText ?? '';
+        }
+      },
+      error: () => {
+        this.plannedPlayText = '';
+        this.plannedPlayStatus = 'PENDING';
+      }
+    });
   }
 
   private markActiveSlot(slotKey: string | null): void {
@@ -258,6 +321,38 @@ export class GamePageComponent implements OnInit {
     if (area === 'battlefield') {
       this.refreshBattlefieldCards();
     }
+  }
+
+  onCreateToken(event: CreateTokenEvent): void {
+    if (!this.saveSlot || this.saveSlot === NEW_SAVE_SLOT) {
+      this.gameStateError = 'Load or save a game before creating tokens.';
+      return;
+    }
+    this.gameStateApi.createTokens(this.saveSlot, event).subscribe({
+      next: state => {
+        this.applyGameState(this.gameStateApi.hydrate(state));
+        this.gameStateStatus = `Created ${event.quantity} token${event.quantity === 1 ? '' : 's'}.`;
+      },
+      error: error => {
+        this.gameStateError = this.getRequestError(error, 'Could not create the token.');
+      }
+    });
+  }
+
+  onTokenStackAction(event: TokenStackActionEvent): void {
+    if (!this.saveSlot || this.saveSlot === NEW_SAVE_SLOT) {
+      this.gameStateError = 'Load or save a game before changing a token stack.';
+      return;
+    }
+    this.gameStateApi.actOnStack(this.saveSlot, event).subscribe({
+      next: () => {
+        this.loadGame();
+        this.gameStateStatus = `${event.quantity} token${event.quantity === 1 ? '' : 's'}: ${event.action.toLowerCase()}.`;
+      },
+      error: error => {
+        this.gameStateError = this.getRequestError(error, 'Could not update the token stack.');
+      }
+    });
   }
 
   dropCardOnArea(target: CardDropTargetEvent): void {
@@ -612,7 +707,7 @@ export class GamePageComponent implements OnInit {
   }
 
   nextTurn() {
-    if (this.players.length !== 4) {
+    if (this.players.length !== this.gameRules.playerCount) {
       return;
     }
     this.turnNumber++;
@@ -620,6 +715,17 @@ export class GamePageComponent implements OnInit {
       card.summoningSick = false;
     });
     this.currentPlayer = (this.currentPlayer % this.players.length) + 1;
+    if (this.gameRules.manaRule === 'HEARTSTONE') {
+      const crystal = new Card(
+        'ManaCrystal',
+        'Tap for 1 mana of any colour.',
+        '',
+        ['Land']
+      );
+      crystal.isToken = false;
+      crystal.tapped = false;
+      this.players.find(player => player.playerId === this.currentPlayer)?.lands.push(crystal);
+    }
     this.currentPhase = Phase.UPKEEP;
     this.saveLatest();
   }
@@ -631,7 +737,8 @@ export class GamePageComponent implements OnInit {
       currentPhase: this.currentPhase,
       currentPlayer: this.currentPlayer,
       version: this.gameStateVersion,
-      players: this.players
+      players: this.players,
+      rules: this.gameRules
     }).subscribe({
       next: () => this.gameStateStatus = 'Latest game state saved.',
       error: error => this.gameStateError = this.getRequestError(error, 'Could not save the latest game state.')

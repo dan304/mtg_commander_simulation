@@ -2,6 +2,7 @@ package com.mtg.commander.service;
 
 import com.mtg.commander.dto.GameStateDto;
 import com.mtg.commander.dto.GameSessionDto;
+import com.mtg.commander.dto.GameRulesDto;
 import com.mtg.commander.dto.GameStateDto.CardInstanceDto;
 import com.mtg.commander.dto.GameStateDto.CardTypeDto;
 import com.mtg.commander.dto.GameStateDto.CounterDto;
@@ -115,14 +116,23 @@ public class GameStateService {
         }
         entityManager.lock(session, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
 
+        GameRulesDto rules;
+        try {
+            rules = GameRulesDto.normalized(state.rules());
+        } catch (IllegalArgumentException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage());
+        }
+        applyRules(session, rules);
+
         List<PlayerStateDto> playerStates = state.players();
-        if (playerStates == null || playerStates.size() != 4) {
+        if (playerStates == null || playerStates.size() != rules.playerCount()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "A saved Commander game must contain exactly four players.");
+                    "A " + rules.gameMode() + " game must contain exactly "
+                            + rules.playerCount() + " active players.");
         }
         Map<Integer, PlayerStateDto> statesBySeat = new HashMap<>();
         for (PlayerStateDto playerState : playerStates) {
-            if (playerState.playerId() < 1 || playerState.playerId() > 4
+            if (playerState.playerId() < 1 || playerState.playerId() > rules.playerCount()
                     || statesBySeat.put(playerState.playerId(), playerState) != null) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                         "Player seats must be unique values from 1 through 4.");
@@ -136,6 +146,30 @@ public class GameStateService {
         if (playersBySeat.size() != 4) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "The save slot does not contain the expected four players.");
+        }
+        if (rules.peaceTimeTurns() > 0 && state.turnNumber() <= rules.peaceTimeTurns()) {
+            for (PlayerStateDto submitted : playerStates) {
+                PlayerGameState existing = playersBySeat.get(submitted.playerId());
+                if (existing != null && submitted.lifePoints() < existing.getLifePoints()) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,
+                            "Life loss is blocked by peace time.");
+                }
+                if (existing != null) {
+                    Set<Long> submittedBattlefieldIds = submitted.battlefield() == null
+                            ? Set.of()
+                            : submitted.battlefield().stream()
+                                    .map(CardInstanceDto::gameInstanceId)
+                                    .filter(java.util.Objects::nonNull)
+                                    .collect(java.util.stream.Collectors.toSet());
+                    for (GameCardInstance battlefieldCard : existing.getBattlefield()) {
+                        if (battlefieldCard.getId() != null
+                                && !submittedBattlefieldIds.contains(battlefieldCard.getId())) {
+                            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                                    "Removal and destructive effects are blocked by peace time.");
+                        }
+                    }
+                }
+            }
         }
 
         Map<Long, GameCardInstance> existingInstances = collectInstances(session.getPlayers());
@@ -152,6 +186,18 @@ public class GameStateService {
         for (int seat = 1; seat <= 4; seat++) {
             PlayerGameState player = playersBySeat.get(seat);
             PlayerStateDto playerState = statesBySeat.get(seat);
+            if (playerState == null) {
+                player.setCommander(null);
+                player.getCommanderDamageByPlayerId().clear();
+                player.getDeck().clear();
+                player.getHand().clear();
+                player.getGraveyard().clear();
+                player.getBattlefield().clear();
+                player.getExiled().clear();
+                player.getLands().clear();
+                player.getCommandZone().clear();
+                continue;
+            }
             if (playerState.name() == null || playerState.name().isBlank()) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Player names must not be blank.");
             }
@@ -180,9 +226,20 @@ public class GameStateService {
         for (int seat = 1; seat <= 4; seat++) {
             PlayerGameState player = playersBySeat.get(seat);
             PlayerStateDto playerState = statesBySeat.get(seat);
-            addZone(player.getDeck(), player, playerState.deck(), existingInstances,
+            if (playerState == null) {
+                continue;
+            }
+            List<CardInstanceDto> deckForGame = rules.manaRule().equals("HEARTSTONE")
+                    ? (playerState.deck() == null ? List.of()
+                            : playerState.deck().stream().filter(card -> !isLandCard(card)).toList())
+                    : playerState.deck();
+            addZone(player.getDeck(), player, deckForGame, existingInstances,
                     usedExistingIds, dtoInstances);
-            addZone(player.getHand(), player, playerState.hand(), existingInstances,
+            List<CardInstanceDto> handForGame = rules.manaRule().equals("HEARTSTONE")
+                    ? (playerState.hand() == null ? List.of()
+                            : playerState.hand().stream().filter(card -> !isLandCard(card)).toList())
+                    : playerState.hand();
+            addZone(player.getHand(), player, handForGame, existingInstances,
                     usedExistingIds, dtoInstances);
             addZone(player.getGraveyard(), player, playerState.graveyard(), existingInstances,
                     usedExistingIds, dtoInstances);
@@ -239,6 +296,42 @@ public class GameStateService {
             }
         }
 
+        Set<GameCardInstance> battlefieldInstances = new HashSet<>();
+        for (PlayerGameState player : session.getPlayers()) {
+            battlefieldInstances.addAll(player.getBattlefield());
+        }
+        Map<GameCardInstance, Integer> attachmentOwners = new HashMap<>();
+        for (GameCardInstance card : battlefieldInstances) {
+            card.getAttachedCards().removeIf(attached -> !battlefieldInstances.contains(attached));
+            for (GameCardInstance attached : card.getAttachedCards()) {
+                attachmentOwners.merge(attached, 1, Integer::sum);
+            }
+        }
+        if (attachmentOwners.values().stream().anyMatch(count -> count > 1)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "An Equipment or Aura cannot be attached to more than one creature.");
+        }
+
+        for (PlayerGameState player : session.getPlayers()) {
+            List<GameCardInstance> leavingBattlefield = new ArrayList<>(player.getGraveyard());
+            leavingBattlefield.addAll(player.getExiled());
+            for (GameCardInstance creature : leavingBattlefield) {
+                for (GameCardInstance attached : new HashSet<>(creature.getAttachedCards())) {
+                    if (attached.getTypeLine() != null
+                            && attached.getTypeLine().toLowerCase(Locale.ROOT).contains("aura")
+                            && !player.getGraveyard().contains(attached)) {
+                        player.getBattlefield().remove(attached);
+                        player.getExiled().remove(attached);
+                        player.getLands().remove(attached);
+                        attached.setInExile(false);
+                        attached.setInGraveyard(true);
+                        player.getGraveyard().add(attached);
+                    }
+                }
+                creature.getAttachedCards().clear();
+            }
+        }
+
         entityManager.flush();
         Set<Long> retainedIds = collectInstances(session.getPlayers()).keySet();
         Set<Long> removedIds = new HashSet<>(originalIds);
@@ -271,7 +364,21 @@ public class GameStateService {
                     "The save name must contain 1 to 255 characters.");
         }
         GameSession target = playerService.createSaveSlot(title.trim());
-        overwriteSlot(target, state);
+        GameRulesDto rules;
+        try {
+            rules = GameRulesDto.normalized(state.rules());
+        } catch (IllegalArgumentException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage());
+        }
+        List<PlayerStateDto> configuredPlayers = state.players() == null ? null : state.players().stream()
+                .map(player -> new PlayerStateDto(player.playerId(), player.name(), rules.startingLife(),
+                        player.poisonCounters(), player.humanPlayer(), player.commanderDamageByPlayerId(),
+                        player.commander(), player.deck(), player.hand(), player.graveyard(), player.battlefield(),
+                        player.exiled(), player.lands(), player.commandZone()))
+                .toList();
+        GameStateDto configured = new GameStateDto(state.slotKey(), state.turnNumber(), state.currentPhase(),
+                state.currentPlayerId(), state.version(), configuredPlayers, rules);
+        overwriteSlot(target, configured);
         activeGameService.activate(target);
         return toDto(target);
     }
@@ -298,7 +405,8 @@ public class GameStateService {
                     adopt(player.commandZone(), targetIds, converted)));
         }
         return save(target.getSlotKey(), new GameStateDto(target.getSlotKey(),
-                state.turnNumber(), state.currentPhase(), state.currentPlayerId(), target.getVersion(), players));
+                state.turnNumber(), state.currentPhase(), state.currentPlayerId(), target.getVersion(), players,
+                state.rules()));
     }
 
     private static List<CardInstanceDto> adopt(List<CardInstanceDto> cards, Set<Long> latestIds,
@@ -321,7 +429,8 @@ public class GameStateService {
         }
         CardInstanceDto result = new CardInstanceDto(null, dto.id(), dto.sfyllId(), dto.scryfallId(), dto.name(),
                 dto.text(), dto.manaAsString(), dto.manaCost(), dto.typeLine(), dto.type(), dto.colour(),
-                dto.power(), dto.toughness(), dto.tapped(), dto.summoningSick(), dto.isToken(), dto.isCommander(),
+                dto.power(), dto.toughness(), dto.tapped(), dto.summoningSick(), dto.isToken(),
+                dto.legendary(), dto.temporaryToken(), dto.isCommander(),
                 dto.commanderManaTax(), dto.planeswalkerLoyalty(), dto.powerIncreaseFromText(),
                 dto.toughnessIncreaseFromText(), dto.inExile(), dto.inGraveyard(), dto.canBePlayedFromExile(),
                 dto.canBePlayedFromGraveyard(), dto.inExilePlayable(), dto.faceDown(), dto.foretold(), dto.counters(),
@@ -426,6 +535,8 @@ public class GameStateService {
         instance.setTapped(dto.tapped());
         instance.setSummoningSick(dto.summoningSick());
         instance.setToken(dto.isToken());
+        instance.setLegendary(dto.legendary());
+        instance.setTemporaryToken(dto.temporaryToken());
         instance.setCommander(dto.isCommander());
         instance.setCommanderManaTax(dto.commanderManaTax());
         instance.setPlaneswalkerLoyalty(dto.planeswalkerLoyalty());
@@ -547,7 +658,14 @@ public class GameStateService {
 
     private static GameStateDto toDto(GameSession session) {
         List<PlayerStateDto> players = new ArrayList<>();
+        int playerCount = session.getPlayerCount();
+        if (playerCount < 1) {
+            playerCount = 4;
+        }
         for (PlayerGameState player : session.getPlayers()) {
+            if (player.getPlayerId() > playerCount) {
+                continue;
+            }
             players.add(new PlayerStateDto(
                     player.getPlayerId(),
                     player.getDisplayName(),
@@ -568,11 +686,52 @@ public class GameStateService {
                 ? null
                 : session.getCurrentPlayer().getPlayerId();
         return new GameStateDto(session.getSlotKey(), session.getTurnNumber(),
-                session.getCurrentPhase(), currentPlayerId, session.getVersion(), players);
+                session.getCurrentPhase(), currentPlayerId, session.getVersion(), players,
+                rulesFor(session));
     }
 
     private static List<CardInstanceDto> toCardList(List<GameCardInstance> cards) {
         return cards.stream().map(card -> toCardDto(card, true)).toList();
+    }
+
+    private static boolean isLandCard(CardInstanceDto card) {
+        if (card == null) {
+            return false;
+        }
+        if (card.typeLine() != null && card.typeLine().toLowerCase(Locale.ROOT).contains("land")) {
+            return true;
+        }
+        return card.type() != null && card.type().stream()
+                .anyMatch(type -> "Land".equalsIgnoreCase(type.name()));
+    }
+
+    private static void applyRules(GameSession session, GameRulesDto rules) {
+        session.setGameMode(rules.gameMode());
+        session.setPlayerCount(rules.playerCount());
+        session.setStartingLife(rules.startingLife());
+        session.setManaRule(rules.manaRule());
+        session.setPeaceTimeTurns(rules.peaceTimeTurns());
+    }
+
+    private static GameRulesDto rulesFor(GameSession session) {
+        String mode = session.getGameMode();
+        if (mode == null || mode.isBlank()) {
+            mode = "COMMANDER";
+        }
+        int playerCount = session.getPlayerCount();
+        if (playerCount < 2) {
+            playerCount = mode.equals("BRAWL") ? 2 : 4;
+        }
+        int startingLife = session.getStartingLife();
+        if (startingLife < 1) {
+            startingLife = mode.equals("BRAWL") ? 25 : 40;
+        }
+        String manaRule = session.getManaRule();
+        if (manaRule == null || manaRule.isBlank()) {
+            manaRule = "MTG";
+        }
+        return new GameRulesDto(mode, playerCount, startingLife, manaRule,
+                Math.max(0, session.getPeaceTimeTurns()));
     }
 
     private static CardInstanceDto toCardDto(GameCardInstance instance, boolean includeAttachments) {
@@ -615,6 +774,8 @@ public class GameStateService {
                 instance.isTapped(),
                 instance.isSummoningSick(),
                 instance.isToken(),
+                instance.isLegendary(),
+                instance.isTemporaryToken(),
                 instance.isCommander(),
                 instance.getCommanderManaTax(),
                 instance.getPlaneswalkerLoyalty(),

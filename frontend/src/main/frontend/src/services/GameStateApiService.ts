@@ -36,6 +36,8 @@ interface CardDto {
   tapped: boolean;
   summoningSick: boolean;
   isToken: boolean;
+  legendary: boolean;
+  temporaryToken: boolean;
   isCommander: boolean;
   commanderManaTax: number;
   planeswalkerLoyalty: number;
@@ -76,7 +78,24 @@ export interface GameStateDto {
   currentPlayerId: number | null;
   version: number;
   players: PlayerDto[];
+  rules?: GameRulesDto;
 }
+
+export interface GameRulesDto {
+  gameMode: 'COMMANDER' | 'BRAWL' | 'CUSTOM';
+  playerCount: number;
+  startingLife: number;
+  manaRule: 'MTG' | 'HEARTSTONE';
+  peaceTimeTurns: number;
+}
+
+export const DEFAULT_GAME_RULES: GameRulesDto = {
+  gameMode: 'COMMANDER',
+  playerCount: 4,
+  startingLife: 40,
+  manaRule: 'MTG',
+  peaceTimeTurns: 0
+};
 
 export interface LoadedGameState {
   slotKey: string;
@@ -85,11 +104,13 @@ export interface LoadedGameState {
   currentPlayer: number;
   version: number;
   players: Player[];
+  rules: GameRulesDto;
 }
 
 @Injectable({ providedIn: 'root' })
 export class GameStateApiService {
   private readonly apiUrl = 'http://localhost:8080/api/game';
+  private readonly aiApiUrl = 'http://localhost:8080/api/ai/v1';
 
   constructor(private readonly http: HttpClient) {}
 
@@ -109,6 +130,22 @@ export class GameStateApiService {
     return this.http.post<GameStateDto>(`${this.apiUrl}/saves`, { title, state: this.toStateDto('new', state) });
   }
 
+  getPlannedPlay(): Observable<unknown> {
+    return this.http.get(`${this.aiApiUrl}/game/planned-play`);
+  }
+
+  updatePlannedPlay(play: unknown): Observable<unknown> {
+    return this.http.put(`${this.aiApiUrl}/game/planned-play`, play);
+  }
+
+  createTokens(slot: string, request: unknown): Observable<GameStateDto> {
+    return this.http.post<GameStateDto>(`${this.apiUrl}/${encodeURIComponent(slot)}/tokens`, request);
+  }
+
+  actOnStack(slot: string, request: unknown): Observable<unknown> {
+    return this.http.post(`${this.apiUrl}/${encodeURIComponent(slot)}/battlefield/stacks/action`, request);
+  }
+
   private toStateDto(slot: string, state: LoadedGameState): GameStateDto {
     return {
       slotKey: slot,
@@ -116,6 +153,7 @@ export class GameStateApiService {
       currentPhase: state.currentPhase,
       currentPlayerId: state.currentPlayer,
       version: state.version,
+      rules: state.rules ?? DEFAULT_GAME_RULES,
       players: state.players.map(player => ({
         playerId: player.playerId,
         name: player.name,
@@ -166,6 +204,8 @@ export class GameStateApiService {
       card.tapped = cardDto.tapped;
       card.summoningSick = cardDto.summoningSick ?? false;
       card.isToken = cardDto.isToken;
+      card.legendary = cardDto.legendary ?? false;
+      card.temporaryToken = cardDto.temporaryToken ?? false;
       card.isCommander = cardDto.isCommander;
       card.commanderManaTax = cardDto.commanderManaTax;
       card.planeswalkerLoyalty = cardDto.planeswalkerLoyalty;
@@ -224,7 +264,8 @@ export class GameStateApiService {
       currentPhase: this.phase(dto.currentPhase),
       currentPlayer: dto.currentPlayerId ?? 1,
       version: dto.version,
-      players
+      players,
+      rules: dto.rules ?? DEFAULT_GAME_RULES
     };
   }
 
@@ -246,6 +287,8 @@ export class GameStateApiService {
       tapped: card.tapped,
       summoningSick: card.summoningSick,
       isToken: card.isToken,
+      legendary: card.legendary,
+      temporaryToken: card.temporaryToken,
       isCommander: card.isCommander,
       commanderManaTax: card.commanderManaTax,
       planeswalkerLoyalty: card.planeswalkerLoyalty,

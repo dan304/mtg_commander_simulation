@@ -92,4 +92,31 @@ public final class AiGameDtos {
             boolean faceDown,
             boolean foretold) {
     }
+
+    public record PlannedPlay(
+            int turnNumber,
+            String phase,
+            int playerSeatId,
+            long gameVersion,
+            String status,
+            List<PlannedCard> newToBattlefield,
+            List<PlannedCard> newToLandsZone,
+            String playExplanationText) {
+    }
+
+    public record PlannedCard(
+            String name,
+            String text,
+            String manaCost,
+            String typeLine,
+            List<String> colours,
+            PlannedTarget target) {
+    }
+
+    public record PlannedTarget(
+            String name,
+            Integer playerOwner,
+            Long cardInstanceId,
+            String manaCost) {
+    }
 }

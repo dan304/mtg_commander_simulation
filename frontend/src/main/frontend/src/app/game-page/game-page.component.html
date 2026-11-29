@@ -8,7 +8,9 @@
     [isSaving]="isSavingGame"
     [isLoading]="isLoadingGame"
     [canSave]="canSaveGame"
-    [canInteract]="players.length === 4"
+    [canInteract]="players.length === gameRules.playerCount"
+    [gameMode]="gameRules.gameMode"
+    [peaceTimeTurns]="gameRules.peaceTimeTurns"
     (saveSlotChange)="saveSlot = $event"
     (saveGame)="saveGame()"
     (saveNewGame)="saveNewGame($event)"
@@ -26,7 +28,8 @@
 
   <main class="main-content">
     <!-- Player Grid -->
-    <div class="player-grid" [class.expanded]="expandedPlayerId !== null">
+    <div class="player-grid" [class.expanded]="expandedPlayerId !== null"
+         [class.brawl-grid]="gameRules.gameMode === 'BRAWL'">
       <div
         *ngFor="let player of players"
         class="player-area"
@@ -103,6 +106,7 @@
             [playerHand]="player.hand"
             [playerDeck]="player.deck"
             [selectedCard]="selectedCard"
+            [battlefieldCards]="battlefieldCards"
             (cardSelected)="selectCard($event, player.name)"
             (cardDragStarted)="startCardDrag($event)"
             (cardDragEnded)="endCardDrag()"
@@ -118,11 +122,13 @@
             [playerDeck]="player.deck"
             [selectedCard]="selectedCard"
             [expanded]="true"
+            [battlefieldCards]="battlefieldCards"
             (cardSelected)="selectCard($event, player.name)"
             (cardDragStarted)="startCardDrag($event)"
             (cardDragEnded)="endCardDrag()"
             (cardDropped)="dropCardOnArea($event)"
-            (cardPlayed)="onCardPlayed($event)">
+            (cardPlayed)="onCardPlayed($event)"
+            (tokenCreateRequested)="onCreateToken($event)">
           </app-card-area>
           <app-card-area
             areaTitle="Graveyard"
@@ -196,17 +202,22 @@
       <app-card-detail-viewer
         [card]="selectedCard"
         [playerName]="selectedPlayerName"
-        [battlefieldCards]="battlefieldCards">
+        [battlefieldCards]="battlefieldCards"
+        (tokenStackAction)="onTokenStackAction($event)">
       </app-card-detail-viewer>
 
       <div class="commentary-section">
         <div class="commentary-title">Planned Play &amp; Commentary:</div>
-        <textarea class="commentary-area" placeholder="Enter your planned moves and commentary here..."></textarea>
+        <textarea class="commentary-area" [(ngModel)]="plannedPlayText" placeholder="Enter your planned moves and commentary here..."></textarea>
 
         <div class="commentary-title">Player Feedback:</div>
-        <textarea class="feedback-area" placeholder="Provide feedback to AI players..."></textarea>
+        <textarea class="feedback-area" [(ngModel)]="plannedPlayFeedback" placeholder="Provide feedback to AI players..."></textarea>
 
-        <button class="post-button">Post</button>
+        <div class="planned-play-actions">
+          <button class="post-button" type="button" (click)="postPlannedPlay('PENDING')">Post</button>
+          <button class="post-button" type="button" (click)="postPlannedPlay('CONFIRMED')">Confirm / Executed</button>
+          <button class="post-button" type="button" (click)="postPlannedPlay('INVALIDATED')">Mark Invalid</button>
+        </div>
       </div>
     </div>
   </main>

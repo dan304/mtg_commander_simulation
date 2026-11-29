@@ -79,7 +79,8 @@ public class PlayerGameStateService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Player state is not in its game.");
         }
         GameStateDto saved = gameStates.save(request.slotKey(), new GameStateDto(game.slotKey(),
-                game.turnNumber(), game.currentPhase(), game.currentPlayerId(), request.version(), updatedPlayers));
+                game.turnNumber(), game.currentPhase(), game.currentPlayerId(), request.version(), updatedPlayers,
+                game.rules()));
         state.setPreparedDeck(deck);
         return toDto(state, saved);
     }

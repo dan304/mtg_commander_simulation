@@ -8,6 +8,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.util.Comparator;
 import java.util.HashMap;
@@ -31,6 +33,28 @@ public class AiGameInformationService {
                 : game.getCurrentPlayer().getPlayerId();
         return new AiGameDtos.GameState(game.getSlotKey(), game.getTurnNumber(), game.getCurrentPhase(),
                 currentPlayerId, game.getVersion());
+    }
+
+    @Transactional(readOnly = true)
+    public AiGameDtos.PlannedPlay getPlannedPlay() {
+        String json = activeGameService.getActiveGame().getPlannedPlayJson();
+        if (json == null || json.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "There is no planned play.");
+        }
+        try {
+            return new ObjectMapper().readValue(json, AiGameDtos.PlannedPlay.class);
+        } catch (JsonProcessingException exception) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The planned play is not readable.");
+        }
+    }
+
+    @Transactional
+    public AiGameDtos.PlannedPlay updatePlannedPlay(AiGameDtos.PlannedPlay plannedPlay) {
+        if (plannedPlay == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Planned play is required.");
+        }
+        activeGameService.setPlannedPlay(plannedPlay);
+        return getPlannedPlay();
     }
 
     @Transactional(readOnly = true)
