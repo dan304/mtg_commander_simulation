@@ -1,5 +1,7 @@
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { Card } from '../../../entities/Card';
+import { tokenStack } from '../../../entities/TokenStacks';
+import type { PlayCardSubmission } from '../card-play-dialog/card-play-dialog.component';
 
 export type CardAreaKey = 'hand' | 'battlefield' | 'graveyard' | 'exiled' | 'lands';
 
@@ -74,9 +76,21 @@ export class CardAreaComponent {
   tokenTypes: string[] = ['Creature'];
   tokenTemporary = false;
   tokenQuantity = 1;
+  showTokenSection = false;
+  tokenTypeSearch = '';
   readonly tokenColourOptions = ['White', 'Blue', 'Black', 'Red', 'Green', 'Colourless'];
   readonly tokenKeywordOptions = ['Flying', 'Deathtouch', 'Trample', 'Lifelink', 'Vigilance', 'Haste', 'Indestructible'];
   readonly tokenTypeOptions = ['Creature', 'Soldier', 'Knight', 'Squirrel', 'Spirit', 'Hero', 'Bird', 'Angel'];
+
+  get filteredTokenTypes(): string[] {
+    const search = this.tokenTypeSearch.trim().toLocaleLowerCase();
+    if (!search) {
+      return this.tokenTypeOptions;
+    }
+    return this.tokenTypeOptions.filter(type =>
+      type.toLocaleLowerCase().includes(search)
+    );
+  }
 
   get playSourceCards(): Card[] {
     return this.playFromDeck ? this.playerDeck : this.playerHand;
@@ -98,37 +112,20 @@ export class CardAreaComponent {
     if (this.areaKey !== 'battlefield') {
       return matches;
     }
-    const stacks = new Map<string, Card>();
+    const result: Card[] = [];
+    const grouped = new Set<Card>();
     for (const card of matches) {
-      if (!card.isToken || card.attached.length > 0) {
-        stacks.set(`single:${card.gameInstanceId ?? card.getName()}`, card);
+      if (grouped.has(card)) {
         continue;
       }
-      const key = [
-        card.getName(),
-        card.getPower(),
-        card.getToughness(),
-        card.getTypes().join('|'),
-        card.colour.join('|'),
-        card.tapped ? 'tapped' : 'untapped',
-        card.counters.map(c => `${c.getType()}:${c.getName()}:${c.getAmount()}`).sort().join('|')
-      ].join('§');
-      const existing = stacks.get(key);
-      if (existing) {
-        existing.stackCount += 1;
-        if (existing.gameInstanceId != null) {
-          existing.stackInstanceIds.push(existing.gameInstanceId);
-        }
-        if (card.gameInstanceId != null) {
-          existing.stackInstanceIds.push(card.gameInstanceId);
-        }
-      } else {
-        card.stackCount = 1;
-        card.stackInstanceIds = card.gameInstanceId == null ? [] : [card.gameInstanceId];
-        stacks.set(key, card);
-      }
+      const members = card.isToken ? tokenStack(this.cards, card, this.battlefieldCards) : [card];
+      members.forEach(member => {
+        grouped.add(member);
+        member.stackCount = members.length;
+      });
+      result.push(card);
     }
-    return [...stacks.values()];
+    return result;
   }
 
   updateSearch(event: Event): void {
@@ -175,23 +172,78 @@ export class CardAreaComponent {
   }
 
   openPlayDialog(): void {
-    this.playCardName = '';
     this.playFromDeck = false;
-    this.playAsToken = false;
-    this.playTapped = false;
-    this.playError = '';
-    this.tokenMode = 'custom';
-    this.tokenCopySource = null;
-    this.tokenLegendary = false;
-    this.tokenName = '';
-    this.tokenPower = '1';
-    this.tokenToughness = '1';
-    this.tokenColours = [];
-    this.tokenKeywords = [];
-    this.tokenTypes = ['Creature'];
-    this.tokenTemporary = false;
-    this.tokenQuantity = 1;
     this.showPlayDialog = true;
+  }
+
+  onDialogSubmitted(submission: PlayCardSubmission): void {
+    if (submission.token) {
+      this.createTokenCards(submission.token);
+      this.cardPlayed.emit(this.areaKey);
+      this.closePlayDialog();
+      return;
+    }
+
+    const card = submission.card;
+    if (!card) {
+      return;
+    }
+    const sourceCards = this.playFromDeck ? this.playerDeck : this.playerHand;
+    const cardIndex = sourceCards.indexOf(card);
+    if (cardIndex === -1) {
+      return;
+    }
+    sourceCards.splice(cardIndex, 1);
+    this.cards.push(card);
+    this.cardPlayed.emit(this.areaKey);
+    this.closePlayDialog();
+  }
+
+  onDialogSourceChanged(fromDeck: boolean): void {
+    this.playFromDeck = fromDeck;
+  }
+
+  private createTokenCards(token: {
+    copySource: Card | null;
+    copySourceInstanceId: number | null;
+    legendary: boolean;
+    name: string;
+    power: string;
+    toughness: string;
+    colours: string[];
+    keywords: string[];
+    types: string[];
+    temporary: boolean;
+    quantity: number;
+  }): void {
+    const source = token.copySource;
+
+    for (let i = 0; i < token.quantity; i++) {
+      let tokenCard: Card;
+      if (source) {
+        tokenCard = new Card(source.getName(), source.getText(), source.getManaCost(),
+          source.getTypes(), source.getPower(), source.getToughness());
+        tokenCard.colour = [...source.colour];
+        tokenCard.legendary = token.legendary;
+      } else {
+        tokenCard = new Card(token.name, token.keywords.join(', '), '',
+          token.types.length > 0 ? token.types : ['Creature'],
+          Number(token.power), Number(token.toughness));
+        tokenCard.colour = [...token.colours];
+        tokenCard.legendary = token.legendary;
+      }
+      tokenCard.isToken = true;
+      tokenCard.temporaryToken = token.temporary;
+      tokenCard.tapped = false;
+      if (this.areaKey === 'battlefield') {
+        tokenCard.applySummoningSickness();
+      }
+      this.cards.push(tokenCard);
+    }
+  }
+
+  toggleTokenSection(): void {
+    this.showTokenSection = !this.showTokenSection;
   }
 
   onPlaySourceChanged(): void {
@@ -264,6 +316,7 @@ export class CardAreaComponent {
       temporary: this.tokenTemporary,
       quantity: this.tokenQuantity
     });
+    this.showTokenSection = false;
   }
 
   private findSelectedPlayCard(): Card | null {

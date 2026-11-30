@@ -1,15 +1,56 @@
 import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { GameStateApiService, GameStateDto } from './GameStateApiService';
+import { DEFAULT_GAME_RULES, GameStateApiService, GameStateDto } from './GameStateApiService';
+import { Card } from '../entities/Card';
+import { Counter } from '../entities/Counter';
+import { CounterType } from '../entities/CounterType';
+import { Player } from '../entities/Player';
+import { Phase } from '../entities/Phase';
 
 describe('GameStateApiService', () => {
+  it('saves individual token instances and hydrates their state separately', () => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), GameStateApiService]
+    });
+    const service = TestBed.inject(GameStateApiService);
+    const http = TestBed.inject(HttpTestingController);
+    const player = new Player('Player', 1);
+    player.battlefield = Array.from({ length: 5 }, (_, index) => {
+      const card = new Card('Spirit', 'Flying', '', ['Creature', 'Spirit'], 1, 1);
+      card.isToken = true;
+      card.temporaryToken = true;
+      card.colour = ['Blue'];
+      card.tapped = index < 3;
+      if (index < 3) card.addCounter(new Counter(CounterType.PLUS_ONE_PLUS_ONE, 2, '+1/+1'));
+      return card;
+    });
+    service.save('game', {
+      slotKey: 'game', turnNumber: 1, currentPhase: Phase.UPKEEP, currentPlayer: 1,
+      version: 1, players: [player], rules: DEFAULT_GAME_RULES
+    }).subscribe();
+    const request = http.expectOne('http://localhost:8080/api/game/game');
+    const saved: GameStateDto = request.request.body;
+    const instances = saved.players[0].battlefield;
+    expect(instances.length).toBe(5);
+    expect(instances.filter(card => card.tapped && card.counters[0]?.amount === 2).length).toBe(3);
+    expect(instances.every(card => card.temporaryToken && card.text === 'Flying' && card.colour[0] === 'Blue')).toBeTrue();
+    instances.forEach((card, index) => card.gameInstanceId = index + 1);
+    request.flush(saved);
+    const loaded = service.hydrate(saved).players[0].battlefield;
+    expect(new Set(loaded).size).toBe(5);
+    expect(loaded.filter(card => card.tapped && card.counters[0]?.getAmount() === 2).length).toBe(3);
+    http.verify();
+  });
+
   it('hydrates every starting zone and keeps the commander instance shared', () => {
     TestBed.configureTestingModule({ providers: [provideHttpClient(), GameStateApiService] });
     const service = TestBed.inject(GameStateApiService);
     const card = (id: number) => ({
       gameInstanceId: id, id: null, sfyllId: null, scryfallId: null, name: `Card ${id}`, text: '',
       manaAsString: '', manaCost: '', typeLine: 'Creature', type: [], colour: [], power: null, toughness: null,
-      tapped: false, summoningSick: false, isToken: false, isCommander: false, commanderManaTax: 0, planeswalkerLoyalty: 0,
+      tapped: false, summoningSick: false, isToken: false, legendary: false, temporaryToken: false,
+      isCommander: false, commanderManaTax: 0, planeswalkerLoyalty: 0,
       powerIncreaseFromText: 0, toughnessIncreaseFromText: 0, inExile: false, inGraveyard: false,
       faceDown: false, foretold: false,
       canBePlayedFromExile: false, canBePlayedFromGraveyard: false, inExilePlayable: false,

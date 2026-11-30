@@ -167,34 +167,20 @@ public class BattlefieldFeatureService {
     }
 
     private List<GameCardInstance> findMatchingStack(GameSession session, GameCardInstance source) {
-        List<GameCardInstance> result = new ArrayList<>();
         for (PlayerGameState player : session.getPlayers()) {
-            for (GameCardInstance card : player.getBattlefield()) {
-                if (card.isToken() && sameStack(source, card)) {
-                    result.add(card);
-                }
+            List<GameCardInstance> battlefield = player.getBattlefield();
+            if (battlefield.contains(source)) {
+                List<GameCardInstance> allBattlefields = session.getPlayers().stream()
+                        .flatMap(seat -> seat.getBattlefield().stream()).toList();
+                List<GameCardInstance> result = new ArrayList<>();
+                result.add(source);
+                battlefield.stream().filter(card -> card != source && card.isToken()
+                        && AiGameInformationService.sameTokenStack(source, card, allBattlefields))
+                        .forEach(result::add);
+                return result;
             }
         }
-        return result;
-    }
-
-    private boolean sameStack(GameCardInstance left, GameCardInstance right) {
-        return left.isTapped() == right.isTapped()
-                && Objects.equals(left.getName(), right.getName())
-                && Objects.equals(left.getPower(), right.getPower())
-                && Objects.equals(left.getToughness(), right.getToughness())
-                && Objects.equals(left.getTypeLine(), right.getTypeLine())
-                && left.getColours().equals(right.getColours())
-                && left.getAttachedCards().isEmpty()
-                && right.getAttachedCards().isEmpty()
-                && counterSignature(left).equals(counterSignature(right));
-    }
-
-    private String counterSignature(GameCardInstance card) {
-        return card.getCounters().stream()
-                .map(counter -> counter.getType() + ":" + counter.getName() + ":" + counter.getAmount())
-                .sorted()
-                .reduce("", (all, value) -> all + "|" + value);
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The source token is not on this battlefield.");
     }
 
     private GameSession requireSession(String slot) {

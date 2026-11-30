@@ -55,6 +55,11 @@ public class AiGameController {
         return gameInformation.getBattlefield();
     }
 
+    @GetMapping("/game/battlefield/token-stacks")
+    public List<AiGameDtos.PlayerTokenStacks> getBattlefieldTokenStacks() {
+        return gameInformation.getBattlefieldTokenStacks();
+    }
+
     @GetMapping("/game/graveyards")
     public List<AiGameDtos.PlayerZone> getGraveyards() {
         return gameInformation.getGraveyards();

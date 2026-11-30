@@ -2,6 +2,7 @@ import { Component, HostListener, OnInit } from '@angular/core';
 import { SharedService } from '../shared.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Card } from '../../entities/Card';
+import { tokenStack } from '../../entities/TokenStacks';
 import { Player } from '../../entities/Player';
 import { Counter } from '../../entities/Counter';
 import { CounterType } from '../../entities/CounterType';
@@ -12,8 +13,7 @@ import { GameSession, NEW_SAVE_SLOT } from '../../entities/GameSession';
 import type {
   CardAreaKey,
   CardDragStartedEvent,
-  CardDropTargetEvent,
-  CreateTokenEvent
+  CardDropTargetEvent
 } from '../shared/card-area/card-area.component';
 import type { TokenStackActionEvent } from '../shared/card-detail-viewer/card-detail-viewer.component';
 import type { NewSaveConfiguration } from './game-header-footer/game-header-footer.component';
@@ -323,36 +323,47 @@ export class GamePageComponent implements OnInit {
     }
   }
 
-  onCreateToken(event: CreateTokenEvent): void {
-    if (!this.saveSlot || this.saveSlot === NEW_SAVE_SLOT) {
-      this.gameStateError = 'Load or save a game before creating tokens.';
-      return;
-    }
-    this.gameStateApi.createTokens(this.saveSlot, event).subscribe({
-      next: state => {
-        this.applyGameState(this.gameStateApi.hydrate(state));
-        this.gameStateStatus = `Created ${event.quantity} token${event.quantity === 1 ? '' : 's'}.`;
-      },
-      error: error => {
-        this.gameStateError = this.getRequestError(error, 'Could not create the token.');
-      }
-    });
+  get selectedBattlefield(): Card[] {
+    return this.players.find(player => this.selectedCard && player.battlefield.includes(this.selectedCard))
+      ?.battlefield ?? [];
   }
 
   onTokenStackAction(event: TokenStackActionEvent): void {
-    if (!this.saveSlot || this.saveSlot === NEW_SAVE_SLOT) {
-      this.gameStateError = 'Load or save a game before changing a token stack.';
+    const areas: CardAreaKey[] = ['battlefield', 'lands', 'hand', 'graveyard', 'exiled'];
+    const player = this.players.find(candidate =>
+      areas.some(area => this.getPlayerArea(candidate, area).includes(event.source)));
+    const area = player && areas.find(key => this.getPlayerArea(player, key).includes(event.source));
+    const cards = player && area ? this.getPlayerArea(player, area) : [];
+    const members = area === 'battlefield'
+      ? tokenStack(cards, event.source, this.battlefieldCards)
+      : event.source.isToken && cards.includes(event.source) ? [event.source] : [];
+    if (!Number.isInteger(event.quantity) || event.quantity < 1 || event.quantity > members.length) {
+      this.gameStateError = 'The token stack has changed. Select it again.';
       return;
     }
-    this.gameStateApi.actOnStack(this.saveSlot, event).subscribe({
-      next: () => {
-        this.loadGame();
-        this.gameStateStatus = `${event.quantity} token${event.quantity === 1 ? '' : 's'}: ${event.action.toLowerCase()}.`;
-      },
-      error: error => {
-        this.gameStateError = this.getRequestError(error, 'Could not update the token stack.');
+    const chosen = [event.source, ...members.filter(card => card !== event.source)].slice(0, event.quantity);
+    if (event.action === 'ADD_COUNTER' || event.action === 'REMOVE_COUNTER') {
+      if (!event.counterType || !event.counterName || !event.counterAmount || event.counterAmount < 1) {
+        this.gameStateError = 'A valid counter and amount are required.';
+        return;
       }
-    });
+      for (const card of chosen) {
+        if (event.action === 'ADD_COUNTER') {
+          card.addCounter(new Counter(event.counterType, event.counterAmount, event.counterName));
+        } else {
+          const counter = card.counters.find(c => c.getType() === event.counterType && c.getName() === event.counterName);
+          if (counter) {
+            counter.setAmount(counter.getAmount() - event.counterAmount);
+            if (counter.getAmount() <= 0) card.counters.splice(card.counters.indexOf(counter), 1);
+          }
+        }
+      }
+    } else if (event.action === 'TAP' || event.action === 'UNTAP') {
+      chosen.forEach(card => card.tapped = event.action === 'TAP');
+    } else if (event.action === 'REMOVE' || event.action === 'DESTROY' || event.action === 'EXILE') {
+      this.removeTokens(cards, chosen);
+    }
+    this.gameStateError = '';
   }
 
   dropCardOnArea(target: CardDropTargetEvent): void {
@@ -384,6 +395,9 @@ export class GamePageComponent implements OnInit {
     }
     const sourcePlayer = this.players.find(player => player.playerId === move.playerId);
     const targetPlayer = this.players.find(player => player.playerId === move.targetPlayerId);
+    if (move.card.isToken && (move.targetArea === 'hand' || move.targetArea === 'graveyard' || move.targetArea === 'exiled')) {
+      return `Remove ${move.card.getName()} from ${sourcePlayer?.name ?? `Player ${move.playerId}`}? Tokens cannot remain in that zone.`;
+    }
     return `Are you sure you want to move ${move.card.getName()} from ` +
       `${sourcePlayer?.name ?? `Player ${move.playerId}`} to ` +
       `${targetPlayer?.name ?? `Player ${move.targetPlayerId}`}?`;
@@ -420,6 +434,14 @@ export class GamePageComponent implements OnInit {
       return false;
     }
 
+    if (move.card.isToken && (move.targetArea === 'hand' || move.targetArea === 'graveyard' || move.targetArea === 'exiled')) {
+      const members = move.area === 'battlefield'
+        ? tokenStack(sourceCards, move.card, this.battlefieldCards)
+        : [move.card];
+      this.removeTokens(sourceCards, members);
+      return true;
+    }
+
     const [card] = sourceCards.splice(cardIndex, 1);
     if (!card) {
       this.cardMoveError = 'The card could not be moved.';
@@ -441,6 +463,22 @@ export class GamePageComponent implements OnInit {
       this.refreshBattlefieldCards();
     }
     return true;
+  }
+
+  private removeTokens(sourceCards: Card[], tokens: Card[]): void {
+    for (const token of tokens) {
+      sourceCards.splice(sourceCards.indexOf(token), 1);
+    }
+    for (const player of this.players) {
+      for (const card of player.battlefield) {
+        card.attached = card.attached.filter(attached => !tokens.includes(attached));
+      }
+    }
+    if (this.selectedCard && tokens.includes(this.selectedCard)) {
+      this.selectedCard = null;
+      this.selectedPlayerName = '';
+    }
+    this.refreshBattlefieldCards();
   }
 
   private getPlayerArea(player: Player, area: CardAreaKey): Card[] {

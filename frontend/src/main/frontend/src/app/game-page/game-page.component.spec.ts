@@ -1,5 +1,8 @@
-import { of, throwError } from 'rxjs';
+import { EMPTY, of, throwError } from 'rxjs';
 import { Player } from '../../entities/Player';
+import { Card } from '../../entities/Card';
+import { CounterType } from '../../entities/CounterType';
+import { CardDetailViewerComponent } from '../shared/card-detail-viewer/card-detail-viewer.component';
 import { Phase } from '../../entities/Phase';
 import { GameStateApiService, GameStateDto, LoadedGameState } from '../../services/GameStateApiService';
 import { SharedService } from '../shared.service';
@@ -15,7 +18,8 @@ describe('GamePageComponent game loading', () => {
   let component: GamePageComponent;
 
   beforeEach(() => {
-    api = jasmine.createSpyObj('GameStateApiService', ['load', 'hydrate', 'save']);
+    api = jasmine.createSpyObj('GameStateApiService', ['load', 'hydrate', 'save', 'getPlannedPlay']);
+    api.getPlannedPlay.and.returnValue(of(null));
     shared = jasmine.createSpyObj('SharedService', ['getSaveSlots']);
     shared.getSaveSlots.and.returnValue(of(slots));
     api.load.and.callFake(slot => of({ slotKey: slot } as GameStateDto));
@@ -59,5 +63,128 @@ describe('GamePageComponent game loading', () => {
     expect(component.gameStateError).toBe('Load failed');
     expect(component.loadedSlot).toBe('template-x');
     expect(component.canSaveGame).toBeFalse();
+  });
+
+  it('splits, taps and removes unsaved token instances without reloading the game', () => {
+    const player = new Player('Player', 1);
+    const tokens = Array.from({ length: 5 }, () => {
+      const card = new Card('Knight', '', '', ['Creature', 'Knight'], 2, 2);
+      card.isToken = true;
+      return card;
+    });
+    player.battlefield = tokens.slice();
+    component.players = [player];
+    component.selectCard(tokens[0], player.name);
+    const detail = new CardDetailViewerComponent();
+    detail.card = tokens[0];
+    detail.selectedBattlefield = player.battlefield;
+    detail.tokenStackAction.subscribe(event => component.onTokenStackAction(event));
+    detail.counterStackQuantity = 3;
+    detail.counterAmount = 2;
+    detail.addCounter();
+    expect(tokens.map(card => card.counters[0]?.getAmount() ?? 0)).toEqual([2, 2, 2, 0, 0]);
+    expect(detail.stackCount).toBe(3);
+    detail.stackQuantity = 2;
+    detail.actOnTokenStack('TAP');
+    expect(tokens.map(card => card.tapped)).toEqual([true, true, false, false, false]);
+    expect(detail.stackCount).toBe(2);
+    detail.stackQuantity = 1;
+    detail.actOnTokenStack('REMOVE');
+    expect(player.battlefield.length).toBe(4);
+    expect(player.battlefield.includes(tokens[0])).toBeFalse();
+    expect(api.load).not.toHaveBeenCalled();
+    expect(tokens[1].counters[0].getType()).toBe(CounterType.PLUS_ONE_PLUS_ONE);
+  });
+
+  it('removes the entire dragged stack into each non-battlefield zone and keeps other cards', () => {
+    for (const target of ['hand', 'graveyard', 'exiled'] as const) {
+      const player = new Player('Player', 1);
+      const other = new Player('Other', 2);
+      const token = () => {
+        const card = new Card('Spirit', 'Flying', '', ['Creature', 'Spirit'], 1, 1);
+        card.isToken = true;
+        return card;
+      };
+      const stack = [token(), token(), token()];
+      const different = token();
+      different.temporaryToken = true;
+      const opponentToken = token();
+      player.battlefield = [...stack, different];
+      other.battlefield = [opponentToken];
+      component.players = [player, other];
+      component.onCardPlayed('battlefield');
+      component.selectCard(stack[0], player.name);
+      component.startCardDrag({ card: stack[0], playerId: 1, area: 'battlefield' });
+      component.dropCardOnArea({ playerId: 1, area: target });
+      expect(player.battlefield).toEqual([different]);
+      expect(player[target].length).toBe(0);
+      expect(other.battlefield).toEqual([opponentToken]);
+      expect(component.selectedCard).toBeNull();
+      expect(component.battlefieldCards).toEqual([different, opponentToken]);
+    }
+  });
+
+  it('removes an attached single token without clearing an unrelated selection, and saves the removal', () => {
+    const players = [1, 2, 3, 4].map(id => new Player(`Player ${id}`, id));
+    const token = new Card('Token', '', '', ['Creature']);
+    token.isToken = true;
+    const host = new Card('Host', '', '', ['Creature']);
+    host.attached.push(token);
+    players[0].battlefield = [token, host];
+    component.players = players;
+    component.onCardPlayed('battlefield');
+    component.selectCard(host, players[0].name);
+    component.startCardDrag({ card: token, playerId: 1, area: 'battlefield' });
+    component.dropCardOnArea({ playerId: 1, area: 'graveyard' });
+    expect(players[0].battlefield).toEqual([host]);
+    expect(host.attached).toEqual([]);
+    expect(component.selectedCard).toBe(host);
+    component.saveSlots = slots;
+    component.saveSlot = 'old';
+    component.loadedSlot = 'old';
+    api.save.and.returnValue(EMPTY);
+    component.saveGame();
+    const savedState = api.save.calls.mostRecent().args[1];
+    expect(savedState.players[0].battlefield.includes(token)).toBeFalse();
+    expect(savedState.players[0].graveyard.includes(token)).toBeFalse();
+  });
+
+  it('confirms cross-player drops before removing tokens, but moves ordinary cards normally', () => {
+    const player = new Player('Player', 1), other = new Player('Other', 2);
+    const token = new Card('Token', '', '', ['Creature']);
+    token.isToken = true;
+    const ordinary = new Card('Ordinary', '', '', ['Creature']);
+    player.battlefield = [token, ordinary];
+    component.players = [player, other];
+    component.onCardPlayed('battlefield');
+    component.startCardDrag({ card: token, playerId: 1, area: 'battlefield' });
+    component.dropCardOnArea({ playerId: 2, area: 'hand' });
+    expect(player.battlefield.includes(token)).toBeTrue();
+    expect(component.cardMoveConfirmationText).toContain('Remove');
+    component.confirmCardMove();
+    expect(player.battlefield.includes(token)).toBeFalse();
+    expect(other.hand.length).toBe(0);
+    component.startCardDrag({ card: ordinary, playerId: 1, area: 'battlefield' });
+    component.dropCardOnArea({ playerId: 1, area: 'graveyard' });
+    expect(player.graveyard).toEqual([ordinary]);
+  });
+
+  it('destroys or exiles only the selected quantity of a token stack', () => {
+    for (const action of ['DESTROY', 'EXILE'] as const) {
+      const player = new Player('Player', 1);
+      const tokens = Array.from({ length: 3 }, () => {
+        const card = new Card('Token', '', '', ['Creature']);
+        card.isToken = true;
+        return card;
+      });
+      player.battlefield = tokens.slice();
+      component.players = [player];
+      component.onCardPlayed('battlefield');
+      component.selectCard(tokens[0], player.name);
+      component.onTokenStackAction({ source: tokens[0], quantity: 2, action });
+      expect(player.battlefield).toEqual([tokens[2]]);
+      expect(player.graveyard.length).toBe(0);
+      expect(player.exiled.length).toBe(0);
+    }
   });
 });

@@ -33,25 +33,12 @@
     </section>
     <label class="tapped-control">
       <input type="checkbox" [(ngModel)]="selectedCard.tapped">
+      <span>Tapped</span>
     </label>
     <label class="tapped-control">
       <input type="checkbox" [(ngModel)]="selectedCard.summoningSick">
       <span>Summoning sick</span>
     </label>
-    @if (selectedCard.isToken) {
-      <label class="tapped-control">
-        <span>Stack quantity (1-{{selectedCard.stackCount}})</span>
-        <input type="number" min="1" [max]="selectedCard.stackCount" [(ngModel)]="stackQuantity">
-      </label>
-      <div class="action-buttons">
-        <button type="button" class="action-button" (click)="actOnTokenStack('TAP')">Tap</button>
-        <button type="button" class="action-button" (click)="actOnTokenStack('UNTAP')">Untap</button>
-        <button type="button" class="action-button" (click)="actOnTokenStack('ADD_COUNTER')">Add counter</button>
-        <button type="button" class="action-button" (click)="actOnTokenStack('DESTROY')">Destroy</button>
-        <button type="button" class="action-button" (click)="actOnTokenStack('EXILE')">Exile</button>
-        <button type="button" class="action-button" (click)="actOnTokenStack('REMOVE')">Remove</button>
-      </div>
-    }
     <a
       [href]="getScryfallUrl(selectedCard)"
       target="_blank"
@@ -115,14 +102,32 @@
       </div>
     </div>
     <div class="actions-section">
-      <div class="actions-title">Actions:</div>
+      <div class="actions-title">
+        Actions
+        @if (selectedCard.isToken && stackCount > 1) {
+          <label> for: <input class="stack-quantity" type="number" min="1" [max]="stackCount"
+            [(ngModel)]="stackQuantity" aria-label="Number of tokens for actions"></label>
+        } @else { : }
+      </div>
       <div class="action-buttons">
-        <button class="action-button">Destroy</button>
-        <button class="action-button">Bounce to Hand</button>
-        <button class="action-button">Exile</button>
+        <button type="button" class="action-button"
+          (click)="selectedCard.isToken && actOnTokenStack('DESTROY')">Destroy</button>
+        @if (selectedCard.isToken) {
+          <button type="button" class="action-button" (click)="actOnTokenStack('REMOVE')">Remove</button>
+        } @else {
+          <button class="action-button">Bounce to Hand</button>
+        }
+        <button type="button" class="action-button"
+          (click)="selectedCard.isToken && actOnTokenStack('EXILE')">Exile</button>
         <button class="action-button">Move Control To</button>
         <button class="action-button">Create Token</button>
+        @if (selectedCard.isToken && stackCount > 0) {
+          <button type="button" class="action-button" (click)="actOnTokenStack(selectedCard.tapped ? 'UNTAP' : 'TAP')">
+            {{selectedCard.tapped ? 'Untap' : 'Tap'}}
+          </button>
+        }
       </div>
+      @if (actionMessage) { <p class="counter-message" role="alert">{{actionMessage}}</p> }
     </div>
   </div>
 } @else {
@@ -173,6 +178,13 @@
             Amount
             <input [(ngModel)]="counterAmount" type="number" min="1" step="1" aria-label="Counter amount">
           </label>
+          @if (selectedCard.isToken && stackCount > 1) {
+            <label>
+              for:
+              <input [(ngModel)]="counterStackQuantity" type="number" min="1" [max]="stackCount"
+                step="1" aria-label="Number of tokens for counters">
+            </label>
+          }
           <div class="counter-actions">
             <button type="button" class="counter-action" (click)="addCounter()">Add</button>
             <button type="button" class="counter-action" (click)="removeCounter()">Remove</button>

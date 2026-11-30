@@ -51,6 +51,15 @@ describe('GameHeaderFooterComponent', () => {
     component.onSave();
     component.newSaveTitle = ' My Save ';
     component.confirmNewSave();
-    expect(created).toHaveBeenCalledOnceWith('My Save');
+    expect(created).toHaveBeenCalledOnceWith({
+      title: 'My Save',
+      rules: {
+        gameMode: 'COMMANDER',
+        playerCount: 4,
+        startingLife: 40,
+        manaRule: 'MTG',
+        peaceTimeTurns: 0
+      }
+    });
   });
 });

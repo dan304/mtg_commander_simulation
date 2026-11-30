@@ -34,6 +34,12 @@ public final class AiGameDtos {
     public record PlayerZone(int playerId, List<Card> cards) {
     }
 
+    public record PlayerTokenStacks(int playerId, List<TokenStack> stacks) {
+    }
+
+    public record TokenStack(Card card, boolean temporary, boolean legendary, int quantity) {
+    }
+
     public record Card(
             String name,
             boolean faceDown,

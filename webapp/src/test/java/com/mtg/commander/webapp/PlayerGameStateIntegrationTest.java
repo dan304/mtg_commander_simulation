@@ -175,6 +175,50 @@ class PlayerGameStateIntegrationTest {
     }
 
     @Test
+    @Transactional
+    void savesAndLoadsSplitTokenStacksAsIndividualCards() throws Exception {
+        ObjectNode game = (ObjectNode) request(post("/api/game/default/snapshots/token-stack-test"), 200);
+        ArrayNode battlefield = (ArrayNode) game.path("players").get(0).path("battlefield");
+        for (int i = 0; i < 5; i++) {
+            ObjectNode token = battlefield.addObject();
+            token.put("name", "Blue Spirit");
+            token.put("text", "Flying");
+            token.put("typeLine", "Creature Spirit");
+            token.put("power", "1");
+            token.put("toughness", "1");
+            token.put("isToken", true);
+            token.put("temporaryToken", true);
+            token.put("tapped", i < 3);
+            token.putArray("colour").add("Blue");
+            ArrayNode counters = token.putArray("counters");
+            if (i < 3) {
+                counters.addObject().put("type", "+1/+1").put("name", "+1/+1").put("amount", 2);
+            }
+        }
+        request(put("/api/game/token-stack-test").contentType(MediaType.APPLICATION_JSON)
+                .content(mapper.writeValueAsBytes(game)), 200);
+        JsonNode reloaded = request(get("/api/game/token-stack-test"), 200);
+        List<JsonNode> tokens = new java.util.ArrayList<>();
+        reloaded.path("players").get(0).path("battlefield").forEach(card -> {
+            if ("Blue Spirit".equals(card.path("name").asText())) tokens.add(card);
+        });
+        assertThat(tokens).hasSize(5);
+        assertThat(tokens.stream().map(card -> card.path("gameInstanceId").asLong()).distinct()).hasSize(5);
+        assertThat(tokens.stream().filter(card -> card.path("tapped").asBoolean()
+                && card.path("counters").get(0).path("amount").asInt() == 2)).hasSize(3);
+        assertThat(tokens).allSatisfy(token -> {
+            assertThat(token.path("temporaryToken").asBoolean()).isTrue();
+            assertThat(token.path("text").asText()).isEqualTo("Flying");
+            assertThat(token.path("colour").get(0).asText()).isEqualTo("Blue");
+        });
+        JsonNode stacks = request(get("/api/ai/v1/game/battlefield/token-stacks"), 200)
+                .get(0).path("stacks");
+        assertThat(stacks).hasSize(2);
+        assertThat(stacks.get(0).path("quantity").asInt()).isEqualTo(3);
+        assertThat(stacks.get(1).path("quantity").asInt()).isEqualTo(2);
+    }
+
+    @Test
     void importsMultipartDeckAndRejectsIncompleteDecks() throws Exception {
         cards.saveAndFlush(new Card("Legacy deck card"));
         cards.saveAndFlush(new Card("Another catalog card"));

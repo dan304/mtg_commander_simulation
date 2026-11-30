@@ -12,9 +12,11 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.util.Comparator;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.function.Function;
 
 @Service
@@ -67,6 +69,66 @@ public class AiGameInformationService {
     @Transactional(readOnly = true)
     public List<AiGameDtos.PlayerZone> getBattlefield() {
         return zones(PlayerGameState::getBattlefield);
+    }
+
+    @Transactional(readOnly = true)
+    public List<AiGameDtos.PlayerTokenStacks> getBattlefieldTokenStacks() {
+        List<PlayerGameState> players = activeGameService.getActiveGame().getPlayers();
+        List<GameCardInstance> battlefield = players.stream().flatMap(player -> player.getBattlefield().stream()).toList();
+        return players.stream()
+                .map(player -> new AiGameDtos.PlayerTokenStacks(player.getPlayerId(),
+                        tokenStacks(player.getBattlefield(), battlefield)))
+                .toList();
+    }
+
+    private List<AiGameDtos.TokenStack> tokenStacks(List<GameCardInstance> cards, List<GameCardInstance> battlefield) {
+        List<GameCardInstance> remaining = new ArrayList<>(cards.stream()
+                .filter(card -> card.isToken() && !card.isFaceDown()).toList());
+        List<AiGameDtos.TokenStack> stacks = new ArrayList<>();
+        while (!remaining.isEmpty()) {
+            GameCardInstance source = remaining.remove(0);
+            List<GameCardInstance> matches = remaining.stream()
+                    .filter(card -> sameTokenStack(source, card, battlefield)).toList();
+            remaining.removeAll(matches);
+            stacks.add(new AiGameDtos.TokenStack(publicCard(source), source.isTemporaryToken(),
+                    source.isLegendary(), 1 + matches.size()));
+        }
+        return stacks;
+    }
+
+    static boolean sameTokenStack(GameCardInstance left, GameCardInstance right,
+                                   List<GameCardInstance> battlefield) {
+        if (!left.getAttachedCards().isEmpty() || !right.getAttachedCards().isEmpty()
+                || battlefield.stream().anyMatch(card -> card.getAttachedCards().contains(left)
+                        || card.getAttachedCards().contains(right))) {
+            return false;
+        }
+        return left.isTemporaryToken() == right.isTemporaryToken()
+                && left.isLegendary() == right.isLegendary()
+                && left.isFaceDown() == right.isFaceDown()
+                && left.isForetold() == right.isForetold()
+                && left.isTapped() == right.isTapped()
+                && left.isSummoningSick() == right.isSummoningSick()
+                && left.getPlaneswalkerLoyalty() == right.getPlaneswalkerLoyalty()
+                && left.getPowerIncreaseFromText() == right.getPowerIncreaseFromText()
+                && left.getToughnessIncreaseFromText() == right.getToughnessIncreaseFromText()
+                && Objects.equals(left.getName(), right.getName())
+                && Objects.equals(left.getText(), right.getText())
+                && Objects.equals(left.getManaCost(), right.getManaCost())
+                && Objects.equals(left.getTypeLine(), right.getTypeLine())
+                && Objects.equals(left.getPower(), right.getPower())
+                && Objects.equals(left.getToughness(), right.getToughness())
+                && left.getColours().stream().sorted().toList().equals(right.getColours().stream().sorted().toList())
+                && counterSignature(left).equals(counterSignature(right));
+    }
+
+    private static List<AiGameDtos.Counter> counterSignature(GameCardInstance card) {
+        return card.getCounters().stream()
+                .map(counter -> new AiGameDtos.Counter(counter.getType(), counter.getAmount(), counter.getName()))
+                .sorted(Comparator.comparing(AiGameDtos.Counter::type, Comparator.nullsFirst(Comparator.naturalOrder()))
+                        .thenComparing(AiGameDtos.Counter::name, Comparator.nullsFirst(Comparator.naturalOrder()))
+                        .thenComparingInt(AiGameDtos.Counter::amount))
+                .toList();
     }
 
     @Transactional(readOnly = true)

@@ -127,8 +127,7 @@
             (cardDragStarted)="startCardDrag($event)"
             (cardDragEnded)="endCardDrag()"
             (cardDropped)="dropCardOnArea($event)"
-            (cardPlayed)="onCardPlayed($event)"
-            (tokenCreateRequested)="onCreateToken($event)">
+            (cardPlayed)="onCardPlayed($event)">
           </app-card-area>
           <app-card-area
             areaTitle="Graveyard"
@@ -203,6 +202,7 @@
         [card]="selectedCard"
         [playerName]="selectedPlayerName"
         [battlefieldCards]="battlefieldCards"
+        [selectedBattlefield]="selectedBattlefield"
         (tokenStackAction)="onTokenStackAction($event)">
       </app-card-detail-viewer>
 

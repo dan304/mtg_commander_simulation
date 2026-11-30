@@ -2,6 +2,7 @@ import { NgModule } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { CardAreaComponent } from './card-area.component';
+import { CardPlayDialogModule } from '../card-play-dialog/card-play-dialog.module';
 
 @NgModule({
   declarations: [
@@ -9,7 +10,8 @@ import { CardAreaComponent } from './card-area.component';
   ],
   imports: [
     CommonModule,
-    FormsModule
+    FormsModule,
+    CardPlayDialogModule
   ],
   exports: [
     CardAreaComponent

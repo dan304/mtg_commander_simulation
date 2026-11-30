@@ -2,6 +2,7 @@ package com.mtg.commander.service;
 
 import com.mtg.commander.dto.AiGameDtos;
 import com.mtg.commander.model.GameCardInstance;
+import com.mtg.commander.model.GameCardCounter;
 import com.mtg.commander.model.GameSession;
 import com.mtg.commander.model.PlayerGameState;
 import org.junit.jupiter.api.Test;
@@ -13,6 +14,44 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class AiGameInformationServiceTest {
+    @Test
+    void battlefieldTokenStacksPreservePublicCharacteristicsAndPlayerBoundaries() {
+        GameSession game = gameWithPlayer();
+        PlayerGameState player = game.getPlayers().get(0);
+        for (int i = 0; i < 3; i++) {
+            GameCardInstance token = card("Knight", "Vigilance");
+            token.setToken(true);
+            token.setTypeLine("Creature Knight");
+            token.setColours(List.of("White"));
+            token.setPower("2");
+            token.setToughness("2");
+            token.getCounters().add(new GameCardCounter(token, "PLUS_ONE_PLUS_ONE", "+1/+1", 2));
+            player.getBattlefield().add(token);
+        }
+        GameCardInstance temporary = card("Knight", "Vigilance");
+        temporary.setToken(true);
+        temporary.setTemporaryToken(true);
+        temporary.setTapped(true);
+        player.getBattlefield().add(temporary);
+        GameCardInstance hidden = card("Secret", "Secret");
+        hidden.setToken(true);
+        hidden.setFaceDown(true);
+        player.getBattlefield().add(hidden);
+        PlayerGameState opponent = new PlayerGameState();
+        opponent.setPlayerId(2);
+        game.getPlayers().add(opponent);
+
+        List<AiGameDtos.PlayerTokenStacks> result = serviceFor(game).getBattlefieldTokenStacks();
+        assertThat(result.get(0).stacks()).hasSize(2);
+        AiGameDtos.TokenStack knights = result.get(0).stacks().get(0);
+        assertThat(knights.quantity()).isEqualTo(3);
+        assertThat(knights.card().colours()).containsExactly("White");
+        assertThat(knights.card().counters().get(0).amount()).isEqualTo(2);
+        assertThat(result.get(0).stacks().get(1).temporary()).isTrue();
+        assertThat(result.get(0).stacks().get(1).card().tapped()).isTrue();
+        assertThat(result.get(1).stacks()).isEmpty();
+    }
+
     @Test
     void publicExileHidesFaceDownCardIdentity() {
         GameSession activeGame = gameWithPlayer();

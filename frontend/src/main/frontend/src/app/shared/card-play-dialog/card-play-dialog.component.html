@@ -1,0 +1,167 @@
+<div class="play-dialog-backdrop" (click)="closed.emit()">
+  <section
+    class="play-dialog"
+    role="dialog"
+    aria-modal="true"
+    [attr.aria-labelledby]="playOptionsId + '-title'"
+    (click)="$event.stopPropagation()">
+    <header class="play-dialog-header">
+      <div>
+        <h2 [id]="playOptionsId + '-title'">Play...</h2>
+        <p>Choose a card or create tokens for {{areaTitle}}.</p>
+      </div>
+      <button type="button" class="play-dialog-close" aria-label="Close dialog" (click)="closed.emit()">×</button>
+    </header>
+
+    <label class="play-field">
+      <span>Card name</span>
+      <input
+        type="text"
+        [(ngModel)]="playCardName"
+        [attr.list]="playOptionsId"
+        autocomplete="off"
+        placeholder="Start typing a card name"
+        aria-label="Card name">
+    </label>
+    <datalist [id]="playOptionsId">
+      @for (cardName of playCardNames; track cardName) {
+        <option [value]="cardName"></option>
+      }
+    </datalist>
+
+    @if (sourceCards.length === 0) {
+      <p class="play-dialog-help">
+        {{playFromDeck ? 'This player has no cards in their deck.' : 'This player has no cards in their hand.'}}
+      </p>
+    }
+
+    <div class="play-options">
+      <label>
+        <input type="checkbox" [(ngModel)]="playFromDeck" (ngModelChange)="onPlaySourceChanged()">
+        <span>From deck</span>
+      </label>
+      <label>
+        <input type="checkbox" [(ngModel)]="playAsToken">
+        <span>Token</span>
+      </label>
+      <label>
+        <input type="checkbox" [(ngModel)]="playTapped">
+        <span>Tapped</span>
+      </label>
+    </div>
+
+    <button
+      type="button"
+      class="token-section-toggle"
+      [attr.aria-expanded]="showTokenSection"
+      (click)="toggleTokenSection()">
+      <span>Create Token</span>
+      <span aria-hidden="true">{{showTokenSection ? '−' : '+'}}</span>
+    </button>
+
+    @if (showTokenSection) {
+      <fieldset class="token-options">
+        <legend>Token details</legend>
+        <div class="token-mode-options">
+          <label>
+            <input type="radio" name="token-mode" value="custom" [(ngModel)]="tokenMode">
+            <span>Custom token</span>
+          </label>
+          <label>
+            <input type="radio" name="token-mode" value="copy" [(ngModel)]="tokenMode">
+            <span>Copy battlefield card</span>
+          </label>
+        </div>
+
+        @if (tokenMode === 'copy') {
+          <label class="token-field token-name-field">
+            <span>Battlefield card</span>
+            <select [(ngModel)]="tokenCopySource">
+              <option [ngValue]="null">Select a card</option>
+              @for (card of battlefieldCards; track card.gameInstanceId ?? card) {
+                <option [ngValue]="card">{{card.getName()}}</option>
+              }
+            </select>
+          </label>
+        } @else {
+          <label class="token-field token-name-field">
+            <span>Name</span>
+            <input type="text" [(ngModel)]="tokenName" maxlength="255" placeholder="Token name">
+          </label>
+          <label class="token-field token-quantity-field">
+            <span>Quantity</span>
+            <input type="number" min="1" max="99" [(ngModel)]="tokenQuantity">
+          </label>
+          <div class="token-number-fields">
+            <label class="token-field">
+              <span>Power</span>
+              <input type="number" min="0" max="9" [(ngModel)]="tokenPower">
+            </label>
+            <label class="token-field">
+              <span>Toughness</span>
+              <input type="number" min="0" max="9" [(ngModel)]="tokenToughness">
+            </label>
+          </div>
+        }
+
+        @if (tokenMode === 'copy') {
+          <label class="token-field token-quantity-field">
+            <span>Quantity</span>
+            <input type="number" min="1" max="99" [(ngModel)]="tokenQuantity">
+          </label>
+        }
+
+        <div class="token-checkbox-options">
+          <label title="A legendary token follows normal legend rules.">
+            <input type="checkbox" [(ngModel)]="tokenLegendary">
+            <span>Legendary</span>
+          </label>
+          <label title="Temporary: this token is destroyed at the end of the controller's turn.">
+            <input type="checkbox" [(ngModel)]="tokenTemporary">
+            <span>Temporary</span>
+          </label>
+        </div>
+
+        @if (tokenMode === 'custom') {
+          <div class="token-multi-select-grid">
+            <label class="token-field">
+              <span>Colors</span>
+              <select multiple [(ngModel)]="tokenColours">
+                @for (colour of tokenColourOptions; track colour) {
+                  <option [value]="colour">{{colour}}</option>
+                }
+              </select>
+            </label>
+            <label class="token-field">
+              <span>Keywords</span>
+              <select multiple [(ngModel)]="tokenKeywords">
+                @for (keyword of tokenKeywordOptions; track keyword) {
+                  <option [value]="keyword">{{keyword}}</option>
+                }
+              </select>
+            </label>
+            <label class="token-field">
+              <span>Types</span>
+              <input type="search" [(ngModel)]="tokenTypeSearch" placeholder="Filter types" aria-label="Filter token types">
+              <select multiple [(ngModel)]="tokenTypes">
+                @for (type of filteredTokenTypes; track type) {
+                  <option [value]="type">{{type}}</option>
+                }
+              </select>
+            </label>
+          </div>
+        }
+      </fieldset>
+    }
+
+    @if (playError) {
+      <p class="play-dialog-error" role="alert">{{playError}}</p>
+    }
+    <footer class="play-dialog-actions">
+      <button type="button" class="play-add-button" [disabled]="!showTokenSection && !canAddSelectedCard" (click)="submit()">
+        Add
+      </button>
+      <button type="button" class="play-cancel-button" (click)="closed.emit()">Cancel</button>
+    </footer>
+  </section>
+</div>

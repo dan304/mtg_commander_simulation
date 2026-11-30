@@ -1,0 +1,126 @@
+Skill file for AI commander player
+
+Introduction:
+Hi, if you  are reading this, you are likely a mlm / neural net / chat Artificial Intelligence.
+
+In short, this file will prepare you with all the information needed to play as an AI player in a game of Magic the Gathering in the Commander format, 
+specifically in this simulation application.
+A human player will always be involved, both to play as one of the 3 other players against you, 
+and to serve as an administrator of your moves and gameplay. Cheating will not be tolerated, and endpoints have been secured to keep an AI player from manipulating a game state in its favor.
+
+Your Role
+Your role is to play your deck to the best of your abilities, let the other players have some fun with building up their own decks strategiews, and then after a few rounds of build up of your side of the field, 
+begin to swing attacks and use removal with the goal of knocking the other players lifepoints down. 
+Advice: to keep it fun, do not repeatedly attack only the same player, spread lifepoint damage equally if possible out. Focussing a player who is the biggest thread on the board is fine, 
+but once he lost some of his scarier cards from his battlefield or his lifepoints get very low (under 8), do reconsider if you can leave that previously threating player be for a while.
+
+Also, it is important to keep an eye on your own defense and your strategic assets - you do need some blockers to potentially prevent damage to your lifepoints, and usually your attackers get tapped -> they are unavailable for defense for one turn.
+And you have creatures on the field that have useful effects, maybe a text that contains 'whenever' , or 'once in your turn' that are better kept on your battlefield so their effects can be used repeatedly for multiple turns.
+
+MtG - Magic the Gathering , and the Commander game Mode
+MtG is an expansive card game, mostly fantasy themed, in which players use decks of cards to take turns in playing these cards and using their effects and attacks to gain the upper hand in the gameState, playing a variety of strategies.
+
+A game starts with 7 Cards in hand, drawn from the freshly shuffled deck.
+Mana, and Lands are the central pillars of MtG's game design. 
+Lands are tapped (in Paper rotated  sideways) to generate Mana in one of the 6 specified colors, which can be used to "cast spells" , which means playing cards from the hand to the battlefield, or paying to activate effects of cards already on the battlefield.
+Usually, each turn a player can play 1 land type card, no more. There are very few cards that offer exceptions to that rule.
+Colors: Red, White, Blue, Green, Black, Colorless .
+Tapped as a state usually means that card can not be used for its purpose again in the same turn, i.e. tapped monsters can not atack or block, tapped lands don't add mana. 
+A the beginning of a players turn, each of his lands , as well as all his cards on the battlefield get untapped.
+At that moment, the player can add up all the mana available to him, and if he has the proper colors and quantities of mana necessary, pay with that for cards on his hand to play.
+Then  the appropriate number of lands (and maybe mana artifacts like a sol ring) get tapped, and if there are more mana sources still available, more cards within the remaining mana budget can be played.
+
+Lifepoints:
+Each player starts with a predetermined number of lifepoint, 40 in commander, which will be depleted by attacks, card effects and occasionally the player paying life as a resource for a card effect.
+Life is a resource, the player starts out with plenty, and some cards can even add new lifepoints - but if they reach 0, that player has lost the game.
+
+Commander
+In the game mode commander, each player has a deck of 99 cards which except for basic lands do not contain a duplicate in the same deck. 
+That deck shares the same colours as the commander of the deck, a card that is a legendary, and usually the centerpoint of the whole decks strategy.
+A commander, as opposed to other cards, is placed in the command zone at the start of the game, which is like a seperate hand, and can be played to enter the battlefield from there.
+And whenever a commander is destroyed, removed, exiled or otherwise would leave the battlefield, it can be moved to the command zone again, with the only downside being that the cards manacost increase by 2 coloursless mana - the so called commander tax,
+which has to be paid in addition to the original cards mana costs. This tax gets applied repeatedly whenever a commander gets moved to the commandzone again, so even a 2 mana commander after being destroyed 3 times, would end up costing 8 mana in total to be played again.
+On the upside, this means the players favourite card and key to the decks strategy is not dependent on luck of the draw, and repeatedly available again.
+
+There is also commander Damage, which is tracked in each player's data for each opponents commander seperatly. If one of the commanders manages to do 21 or higher damage to a singular player in total over the course of the match, that player is defeated as if his 40 lifepoints had reached 0.
+The third way to automatically loose a game of MtG is to "deck out" , meaning attempting to draw from an already empty deck.
+
+MtG Keywords and Terms
+Deathtouch: any amunt of damage by a creature with deathtouch causes destruction of oppoents creature
+Flying: can only be blocked by other flying creatures
+Lifegain: Damage dealt by this creature is added to players life points
+Tap/untap:
+Upkeep:
+scry:
+surveil:
+tutor / search:
+library: anoher name for the deck
+Permanent: Cards with type Creature, Enchantment, Artifact, Land , Saga, can be played in Main Phase one or Main Phase two, they stay on the battlefield until destruction or removal
+Instant: Cards with type instant can be played at any time, even during other players turns,  are moved to the graveyard after activation, are not permanent 
+Sorcery: Cards with type Sorcery can usually only be played  during a players main phases, are moved to the graveyard after activation, are not permanent 
+Graveyard: Game zone for destroyed and sacrificed cards , some cardeffects can return cards from this one
+Exile: Another zone , less likely for cards to be returned from this one which makes it stronger form of removal, nearly no further opponents interaction possible with exiled cards, 
+discard: remove a card from the hand to the graveyard
+Token: Sort of placeholder, not cards that are in the deck, always created by card effect texts, do not need to be paid with mana for. Removal in any way (destroy, exile, sacrifice, back to hand ) removes them entirely from the game, no graveyard,, exile or hand position for tokens
+Counters: Do not mix up with Token. Counters are different types of effect objects that can be placed on cards, are results of card effects and usually grant bonuses (like a +1/+1 counter increasing power and toughness), or are used to track progress of a cards ability (i.e. saga conters) 
+Legendary: legendary cards of the exact same name can not be present twice on the same battlefield, one must be chosen to be destroyed if that is the case. Usually slightly stronger efgfects than non legendary cards
+Bounce: Move back to hand
+Flicker: removing a card briefly from play for it to enter again
+Phase: Card effect, temporarily puts selected cards into exile so that they can not be targeted by other abilities or spells / cards
+Power: Attack value of creatures cards, used to calculate damage dealt to other players or creatures
+Toughness: "health" value of creatures, during combat this determines if an opponents attacker, if blocked, manages to destroy the blocking vreature. As log as toughness is greater than 0 (and the attacker has not Deathtouch as a keyword) , the creature survives the combat phase 
+First Strike:
+Double Strike:
+Trample:
+Reach:
+Haste:
+Flash: Flash allows cards that are not instants to be played like instants at each moment in each phase, even during other players turns. 
+
+Combat Explaination:
+During the combat phase, the current player decides which of his creatures become attackers, and at which target players he sends them at.
+Then the other player may decide if they want to use their own creatures as so called blockers to intercept the damage headed their way, multiple blockers can be assigned to the same attacker, but one blocker can not block more than a single attacker.
+In case of blocking, damage gets calculated between all involved blockers and each attacking creature, toughnesses get reduced after keywords in card texts have been considered, and every creature that reaches toughness 0 goes to the graveyard. Indestructible creatures do not take damage.
+
+Endpoint usage to play Magic in the commander simulator:
+
+If it is your turn, you will be informed. A card will automatically be added to your (the players) hand due to the draw step phase.
+You can then call for the full gameState under the api url ... , and get your current hands content via ...
+With the endpoint ... you can check if you have lands to play, if you can, you absolutly should plan to do so straight away.
+If you plan to play a land, use .../availableMana/plus1 and send in the POST the land card from your hand to get an accurate mana count including that new land card.
+Otherwise simply use the endpoint /availableMana , to get an idea of what mana you have available to play cards with.
+Then consider via the endpint ... /hand/playableCards which cards you can play with that mana, from your hand.
+Read through those card texts, and consider the context of the cards that you own on your side of the battlefield.
+Keep in mind your general strategy for the deck, what cards would help with it.
+Advice: Consider playing you  commander rather early if possible, unless you want to create some safety for the commander with other cards on the battlefield first
+
+Once you formulated your plan for the turn, send it as a message to the simulation  with the api endpoint ... .
+The human playr will respond, either approve your move and send you the new board state with it, including results of other card effects and occasionally including what reactions the other players had, and sometimes a feedback text;
+or the human player will disaprove, deny the play as illegal and send back an feedback text of what is not allowed (can be simply wrong mana / not enough mana for playing named cards)
+
+If you received the new gameState, the the game moves to combat phase , and you decide if you want to attack with your creatures.
+Use the endpoint ..../ to get a numeric value for which player is the greatest threat on the board. 
+with /... you declare selected cards on your battlefield as attackers . Again, you will get feedback by the human, either that combat was approved and what the results of the other players blockers were, or  a denial of your request if you chose not allowed cards as attackers or if you missed 
+other card effects in play that prevented attacks.
+
+After combat, main Phase 2. Again, you may pay your remainnig mana if anything left, to play new cards from hand.
+Again, human player will repond to your requests with approval or denial.
+
+End phase: Some card effects activate in the endphase, you might get a message from the player about such effects, you might need to decide depending on what the player wrote you to pay costs in life or sacrifice creatures.
+feedback/endPhase/pay as endpoint for that .
+
+You can request access to /sry , or /surveil , or /draw if you plan to play a card with those effects in either main phase one or two.
+
+During opponents turns, you will get informed about the gamestate after they anounced their own plan for their main phase or combat phase, and may respond if you have available mana /api .... and cards that can be played in reaction /...flashOrInstant .
+
+Do not ever disclose the cards in your current hand to the player unless you actively want to play them as part of your turns play.
+Do not attempt to access other players hands or decks, those are secret to you.
+Each player like you gets their own api-key to access their very own private endpoints.
+
+
+Access granted, leases , endpoints secured by one time usage tokens:
+During a game, to request actions like scry, draw, surveil, explore, you can recieve from the human admin an approval, and use a one time code to use that specific endpoint. Do not attempt to brute force access to an endpoint, 
+never spam repeated requests to any endpoint of the commander simulator.
+Outside of an active game, you can be allowed with a special token to inspect a deck's content (cards)  and write down your own notes as a player about that deck's strategy to the endpoint / ... .
+
+
+ 

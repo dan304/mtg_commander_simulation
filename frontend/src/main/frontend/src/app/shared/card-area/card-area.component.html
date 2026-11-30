@@ -57,6 +57,7 @@
                   <span class="token-stack-count" [attr.aria-label]="card.stackCount + ' tokens stacked'">
                     ×{{card.stackCount}}
                   </span>
+                  <i class="token-stack-icon fa-solid fa-layer-group" aria-hidden="true" title="Token stack"></i>
                 }
                 @if (card.foretold) {
                   <span class="foretold-badge">Foretold</span>
@@ -111,7 +112,11 @@
                   [class.tapped]="card.tapped"
                   [title]="card.tapped ? 'tapped' : 'untapped'"
                   [attr.aria-label]="card.tapped ? 'tapped' : 'untapped'"
-                  role="img">
+                  role="button"
+                  tabindex="0"
+                  (click)="card.tapped = !card.tapped; $event.stopPropagation()"
+                  (keydown.enter)="card.tapped = !card.tapped; $event.preventDefault(); $event.stopPropagation()"
+                  (keydown.space)="card.tapped = !card.tapped; $event.preventDefault(); $event.stopPropagation()">
                 </i>
                 @if (card.summoningSick) {
                   <i
@@ -160,140 +165,15 @@
 </section>
 
     @if (showPlayDialog) {
-      <div class="play-dialog-backdrop" (click)="closePlayDialog()">
-        <section
-          class="play-dialog"
-          role="dialog"
-          aria-modal="true"
-          [attr.aria-labelledby]="playOptionsId + '-title'"
-          (click)="$event.stopPropagation()">
-          <header class="play-dialog-header">
-            <div>
-              <h2 [id]="playOptionsId + '-title'">Play...</h2>
-              <p>Choose a card for {{areaTitle}}.</p>
-            </div>
-            <button type="button" class="play-dialog-close" aria-label="Close dialog" (click)="closePlayDialog()">×</button>
-          </header>
-
-          <label class="play-field">
-            <span>Card name</span>
-            <input
-              type="text"
-              [(ngModel)]="playCardName"
-              [attr.list]="playOptionsId"
-              autocomplete="off"
-              placeholder="Start typing a card name"
-              aria-label="Card name">
-          </label>
-          <datalist [id]="playOptionsId">
-            @for (cardName of playCardNames; track cardName) {
-              <option [value]="cardName"></option>
-            }
-          </datalist>
-          @if (playSourceCards.length === 0) {
-            <p class="play-dialog-help">
-              {{playFromDeck ? 'This player has no cards in their deck.' : 'This player has no cards in their hand.'}}
-            </p>
-          }
-
-          <div class="play-options">
-            <label>
-              <input
-                type="checkbox"
-                [(ngModel)]="playFromDeck"
-                (ngModelChange)="onPlaySourceChanged()">
-              <span>From deck</span>
-            </label>
-            <label>
-              <input type="checkbox" [(ngModel)]="playAsToken">
-              <span>Token</span>
-            </label>
-            <label>
-              <input type="checkbox" [(ngModel)]="playTapped">
-              <span>Tapped</span>
-            </label>
-          </div>
-
-          <fieldset class="token-options">
-            <legend>Create token</legend>
-            <label>
-              <input type="radio" name="token-mode" value="custom" [(ngModel)]="tokenMode">
-              Custom token
-            </label>
-            <label>
-              <input type="radio" name="token-mode" value="copy" [(ngModel)]="tokenMode">
-              Copy battlefield card
-            </label>
-            @if (tokenMode === 'copy') {
-              <label>
-                Battlefield card
-                <select [(ngModel)]="tokenCopySource">
-                  <option [ngValue]="null">Select a card</option>
-                  @for (card of battlefieldCards; track card.gameInstanceId ?? card) {
-                    <option [ngValue]="card">{{card.getName()}}</option>
-                  }
-                </select>
-              </label>
-            } @else {
-              <label>
-                Name
-                <input type="text" [(ngModel)]="tokenName" maxlength="255">
-              </label>
-              <div class="token-number-fields">
-                <label>Power <input type="number" min="0" max="9" [(ngModel)]="tokenPower"></label>
-                <label>Toughness <input type="number" min="0" max="9" [(ngModel)]="tokenToughness"></label>
-              </div>
-            }
-            <label>
-              Quantity
-              <input type="number" min="1" max="99" [(ngModel)]="tokenQuantity">
-            </label>
-            <label>
-              <input type="checkbox" [(ngModel)]="tokenLegendary">
-              Legendary
-            </label>
-            <label>
-              <input type="checkbox" [(ngModel)]="tokenTemporary">
-              Temporary until end of turn
-            </label>
-            @if (tokenMode === 'custom') {
-              <label>
-                Colors
-                <select multiple [(ngModel)]="tokenColours">
-                  @for (colour of tokenColourOptions; track colour) {
-                    <option [value]="colour">{{colour}}</option>
-                  }
-                </select>
-              </label>
-              <label>
-                Keywords
-                <select multiple [(ngModel)]="tokenKeywords">
-                  @for (keyword of tokenKeywordOptions; track keyword) {
-                    <option [value]="keyword">{{keyword}}</option>
-                  }
-                </select>
-              </label>
-              <label>
-                Types
-                <select multiple [(ngModel)]="tokenTypes">
-                  @for (type of tokenTypeOptions; track type) {
-                    <option [value]="type">{{type}}</option>
-                  }
-                </select>
-              </label>
-            }
-          </fieldset>
-
-          @if (playError) {
-            <p class="play-dialog-error" role="alert">{{playError}}</p>
-          }
-          <footer class="play-dialog-actions">
-            <button type="button" class="play-add-button" (click)="createToken()">Create token</button>
-            <button type="button" class="play-add-button" [disabled]="!canAddSelectedCard" (click)="addSelectedPlayCard()">
-              Add
-            </button>
-            <button type="button" class="play-cancel-button" (click)="closePlayDialog()">Cancel</button>
-          </footer>
-        </section>
-      </div>
+      <app-card-play-dialog
+        [areaTitle]="areaTitle"
+        [areaKey]="areaKey"
+        [playerId]="playerId"
+        [sourceCards]="playFromDeck ? playerDeck : playerHand"
+        [battlefieldCards]="battlefieldCards"
+        [playOptionsId]="playOptionsId"
+        (sourceChanged)="onDialogSourceChanged($event)"
+        (closed)="closePlayDialog()"
+        (submitted)="onDialogSubmitted($event)">
+      </app-card-play-dialog>
     }

@@ -1,15 +1,16 @@
-import { Component, EventEmitter, Input, Output } from '@angular/core';
+import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges } from '@angular/core';
 import { Card } from '../../../entities/Card';
 import { Counter } from '../../../entities/Counter';
 import { CounterType } from '../../../entities/CounterType';
+import { tokenStack } from '../../../entities/TokenStacks';
 
 type CardManagementDialog = 'counters' | 'attachments';
 
 export interface TokenStackActionEvent {
-  sourceInstanceId: number;
+  source: Card;
   quantity: number;
   action: 'TAP' | 'UNTAP' | 'ADD_COUNTER' | 'REMOVE_COUNTER' | 'DESTROY' | 'EXILE' | 'REMOVE';
-  counterType?: string;
+  counterType?: CounterType;
   counterName?: string;
   counterAmount?: number;
 }
@@ -20,12 +21,28 @@ export interface TokenStackActionEvent {
     styleUrls: ['./card-detail-viewer.component.scss'],
     standalone: false
 })
-export class CardDetailViewerComponent {
+export class CardDetailViewerComponent implements OnChanges {
   @Input() card: Card | null = null;
   @Input() playerName = '';
   @Input() battlefieldCards: Card[] = [];
+  @Input() selectedBattlefield: Card[] = [];
   @Output() tokenStackAction = new EventEmitter<TokenStackActionEvent>();
   stackQuantity = 1;
+  counterStackQuantity = 1;
+  actionMessage = '';
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['card']) {
+      this.stackQuantity = 1;
+      this.counterStackQuantity = 1;
+      this.actionMessage = '';
+      this.activeDialog = null;
+    }
+  }
+
+  get stackCount(): number {
+    return this.card ? tokenStack(this.selectedBattlefield, this.card, this.battlefieldCards).length : 0;
+  }
 
   readonly CounterType = CounterType;
   readonly counterTypes: CounterType[] = [
@@ -78,8 +95,13 @@ export class CardDetailViewerComponent {
       return;
     }
 
-    this.card.addCounter(new Counter(this.selectedCounterType, amount, name));
+    if (this.card.isToken && this.stackCount > 0) {
+      if (!this.emitCounterAction('ADD_COUNTER', amount, name)) return;
+    } else {
+      this.card.addCounter(new Counter(this.selectedCounterType, amount, name));
+    }
     this.counterMessage = '';
+    this.counterStackQuantity = 1;
   }
 
   openCounterDialog(): void {
@@ -109,6 +131,11 @@ export class CardDetailViewerComponent {
       return;
     }
 
+    if (this.card.isToken && this.stackCount > 0) {
+      if (!this.emitCounterAction('REMOVE_COUNTER', amount, name)) return;
+      this.counterMessage = '';
+      return;
+    }
     const counter = this.card.counters[counterIndex];
     if (amount >= counter.getAmount()) {
       this.card.counters.splice(counterIndex, 1);
@@ -160,23 +187,33 @@ export class CardDetailViewerComponent {
     this.attachmentMessage = '';
   }
 
-  actOnTokenStack(action: 'TAP' | 'UNTAP' | 'ADD_COUNTER' | 'REMOVE_COUNTER' | 'DESTROY' | 'EXILE' | 'REMOVE'): void {
-    if (!this.card?.gameInstanceId || !this.card.isToken) {
+  actOnTokenStack(action: 'TAP' | 'UNTAP' | 'DESTROY' | 'EXILE' | 'REMOVE'): void {
+    if (!this.card?.isToken || (this.stackCount === 0 && (action === 'TAP' || action === 'UNTAP'))) {
       return;
     }
-    const maximum = this.card.stackCount || 1;
-    if (!Number.isInteger(this.stackQuantity) || this.stackQuantity < 1 || this.stackQuantity > maximum) {
-      this.attachmentMessage = `Choose a quantity from 1 to ${maximum}.`;
+    const maximum = Math.max(this.stackCount, 1);
+    const quantity = maximum > 1 ? this.stackQuantity : 1;
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > maximum) {
+      this.actionMessage = `Choose a quantity from 1 to ${maximum}.`;
       return;
+    }
+    this.actionMessage = '';
+    this.tokenStackAction.emit({ source: this.card, quantity, action });
+    this.stackQuantity = 1;
+  }
+
+  private emitCounterAction(action: 'ADD_COUNTER' | 'REMOVE_COUNTER', amount: number, name: string): boolean {
+    const quantity = this.stackCount > 1 ? this.counterStackQuantity : 1;
+    if (!this.card || !Number.isInteger(quantity) || quantity < 1 || quantity > this.stackCount) {
+      this.counterMessage = `Choose a quantity from 1 to ${this.stackCount}.`;
+      return false;
     }
     this.tokenStackAction.emit({
-      sourceInstanceId: this.card.gameInstanceId,
-      quantity: this.stackQuantity,
-      action,
-      counterType: this.selectedCounterType,
-      counterName: this.getCounterName(),
-      counterAmount: this.getValidCounterAmount() ?? 1
+      source: this.card, quantity, action, counterType: this.selectedCounterType,
+      counterName: name, counterAmount: amount
     });
+    this.counterStackQuantity = 1;
+    return true;
   }
 
   closeDialog(): void {

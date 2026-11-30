@@ -271,7 +271,7 @@ PHASE 3 - Memory, persistent visibility, and decision helpers
 PHASE 4 - End-to-end security and product documentation
 
 [ ] T21 - Add an API authorization/visibility test matrix.
-    Cover every route for unauthenticated, AI seat 1, AI seat 2 and human admin;
+    Cover every route for unauthenticated, AI seat 1, AI seat 2 , AI seat 3, and human admin;
     public reads, own-private reads, cross-seat hidden reads, pending/approved/
     denied/expired/revoked/consumed leases, active-game changes, and malformed
     operation payloads. Include concurrency tests for consume and resolution.

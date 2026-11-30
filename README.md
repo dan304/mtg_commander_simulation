@@ -170,6 +170,10 @@ active. Public routes require no API key; they expose only public information an
 - GET `/api/ai/v1/game/state` - Active slot, turn, phase, current player and version
 - GET `/api/ai/v1/game/players` - Public player totals and counts, including hand/library sizes
 - GET `/api/ai/v1/game/battlefield` - Battlefield cards by player
+- GET `/api/ai/v1/game/battlefield/token-stacks` - Face-up tokens grouped by player and matching
+  characteristics, with a representative `card`, `quantity`, `temporary`, and `legendary`.
+  The original battlefield endpoint still returns individual cards. Changes made in the UI are
+  reflected in this API after saving the game.
 - GET `/api/ai/v1/game/graveyards` - Graveyard cards by player
 - GET `/api/ai/v1/game/command-zones` - Command-zone cards by player
 - GET `/api/ai/v1/game/exile` - Exiled cards by player; face-down cards are represented by a generic
