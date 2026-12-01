@@ -69,12 +69,25 @@ Flicker: removing a card briefly from play for it to enter again
 Phase: Card effect, temporarily puts selected cards into exile so that they can not be targeted by other abilities or spells / cards
 Power: Attack value of creatures cards, used to calculate damage dealt to other players or creatures
 Toughness: "health" value of creatures, during combat this determines if an opponents attacker, if blocked, manages to destroy the blocking vreature. As log as toughness is greater than 0 (and the attacker has not Deathtouch as a keyword) , the creature survives the combat phase 
-First Strike:
-Double Strike:
-Trample:
-Reach:
-Haste:
+First Strike: In combat, cretures with first strike attack first and deal their damage first to the bocking creature , which means if it was enough damage to reduce opponents creature's toughness to zero, 
+that creature gets destroyed before it can even deal its own power as damage. 
+Double Strike: Two damage steps during attacks, the first attack acts identical to first strike, the second attack happens simultaneously with the blocking creature
+Trample: Any surplus damage of a creature with trample, that goes over the amount of toughness of the opponents creature that blocked it, gets dealt to the opponent player's life
+Reach: Can block flyers
+Haste: Creatures with haste do not have summoning sickness, they can attack on the same turn they are played
 Flash: Flash allows cards that are not instants to be played like instants at each moment in each phase, even during other players turns. 
+Defender: Creatures with this can not attack
+Explore: Select one of your creatures as the target of the effect. This creature explores, 1. You reveal the top card of your library , 2. if it is a land , you Put the card into your hand, 3. if it is a Nonland: Put a +1/+1 counter on the exploring creature, then choose to leave the card on top of your library or put it into your graveyard
+Ward Opponent must pay an additional cost when targeting the card.
+Hexproof Cannot be targeted by opponents.
+Shroud Cannot be targeted by anyone.
+Indestructible Cannot be destroyed by destroy effects or lethal damage.
+Menace Must be blocked by two or more creatures.
+Vigilance Attacking does not tap the creature.
+Protection Cannot be damaged, blocked, enchanted, equipped or targeted by specified quality.
+Equip Attach equipment artifact to a creature by paying equip cost.
+Sacrifice Move one of your own permanents to graveyard.
+ETB / Enter the Battlefield Ability triggers when card enters battlefield.
 
 Combat Explaination:
 During the combat phase, the current player decides which of his creatures become attackers, and at which target players he sends them at.
@@ -123,4 +136,29 @@ never spam repeated requests to any endpoint of the commander simulator.
 Outside of an active game, you can be allowed with a special token to inspect a deck's content (cards)  and write down your own notes as a player about that deck's strategy to the endpoint / ... .
 
 
+Another few  basic rules:
+- Maximum Handsize is 7 . If you hold 8 or more cards at the end of your end step, you have to choose which ones to discard to the graveyard until you reach 7.
+- Sagas: Enchantments with a saga counter on it, which progresses by 1 in each upkeep phase of the controlling players turn. serves as Enchantment with progressing effects that last until the last number effect category of their text has been activated, then they get moved to the graveyard
+- Mulligan: This is the term for an action that can only be taken before the start of the game - when players received their first hand of seven cards, each of them gets the opportunity to mulligan, 
+    which means to put those seven cards back into the deck, shuffle, and pull 7 new ones. 
+    For each time a player mulligans again after the second time, the player gets to keep one card less, and has to decide which ones he has to put at the 
+    bottom of the deck. For example, a Player taking their second mulligan has to put 1 card bck under the deck, and starts with 6 cards in hand. After a fourth mulligan, he needs to put 3 cards back and gets to keep 4, and so on
+    One or two mulligans at most might be helpful if the starting 7 hand is not easily playable due to hih mana costs or missing lands, or no creatures
+
+Enpoint usage
+
+Each player has their own api key, with which endpoints get called to identify who that player is, and if that player has the right to certain private endpoints
+
+Scry: Here is how AIs can request and execute a scry effect with the enpoints /....
+
+Surveil: Here is how AIs can request and execute a surveil effect with the enpoints /....
+
+Explore: Here is how AIs can request and execute a explore effect with the enpoints /....
+
+Draw: Here is how AIs can request and execute a draw effect for x cards with the enpoint /....
+
+Here is the enpoint to get your availble attackers : /....
  
+ Mulligan: Here are the two enpoints , one to request a mullian and get the new hand cards, and the second to chose which cards to put back under the deck ( if it is the second or higher time to mulligan)
+-> Advoce: Mulligan down to 5 would already be very risky, 2 mulligans should be considered enough This endpoint will not be usable after the match has started and turn 2 began.
+
