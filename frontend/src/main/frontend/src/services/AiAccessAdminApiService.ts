@@ -9,9 +9,24 @@ import { GrantDefinition } from '../entities/GrantDefinition';
 import { AccessRequestFilter } from '../enums/AccessRequestFilter';
 import { AdminApiService } from './AdminApiService';
 
+export interface MulliganStatus {
+  seat: number;
+  status: string;
+  mulliganCount: number;
+  cardsToBottom: number;
+}
+
 @Injectable({ providedIn: 'root' })
 export class AiAccessAdminApiService {
   constructor(private readonly admin: AdminApiService) {}
+
+  listMulligans(): Observable<MulliganStatus[]> {
+    return this.admin.get<MulliganStatus[]>('/ai/mulligans');
+  }
+
+  decideMulligan(seat: number, approve: boolean): Observable<MulliganStatus> {
+    return this.admin.post<MulliganStatus>(`/ai/mulligans/${seat}/decision`, { approve });
+  }
 
   listRequests(status: AccessRequestFilter): Observable<AccessRequestView[]> {
     return this.admin.get<AccessRequestView[]>(

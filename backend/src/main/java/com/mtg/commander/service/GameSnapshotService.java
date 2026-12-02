@@ -55,6 +55,7 @@ public class GameSnapshotService {
         target.setSlotKey(targetSlot);
         target.setTurnNumber(source.getTurnNumber());
         target.setCurrentPhase(source.getCurrentPhase());
+        target.setMulliganClosed(source.isMulliganClosed() || source.getTurnNumber() >= 2);
 
         Map<Long, PlayerGameState> states = new HashMap<>();
         for (PlayerGameState oldState : source.getPlayers()) {
@@ -66,6 +67,8 @@ public class GameSnapshotService {
             state.setHumanPlayer(oldState.isHumanPlayer());
             state.setLifePoints(oldState.getLifePoints());
             state.setPoisonCounters(oldState.getPoisonCounters());
+            state.setMulliganCount(oldState.getMulliganCount());
+            state.setMulliganKept(oldState.isMulliganKept());
             state.setPreparedDeck(oldState.getPreparedDeck());
             state.getCommanderDamageByPlayerId().putAll(oldState.getCommanderDamageByPlayerId());
             target.getPlayers().add(state);

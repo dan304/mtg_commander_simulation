@@ -8,6 +8,13 @@ A Java Spring Boot application with Angular frontend for simulating Magic: The G
 - `frontend/` - Angular frontend application
 - `webapp/` - Executable Spring Boot application, controllers, security, and runtime configuration
 
+## Updating the Version
+
+Set `VERSION` in `scripts/set-version.sh` and run `bash scripts/set-version.sh`, or pass a
+version directly: `bash scripts/set-version.sh 0.8.4`. The script requires Node.js and updates
+the Maven project and module versions, frontend package and lockfile, and frontend fallback version.
+It sets the specified version; it does not increment it automatically.
+
 ## Features
 
 - Track 4 players' life points, hands, graveyards, and battlefields
@@ -182,9 +189,18 @@ active. Public routes require no API key; they expose only public information an
 - GET `/api/ai/v1/me/hand` - The API-key owner's hand
 - GET `/api/ai/v1/me/foretold-cards` - The API-key owner's foretold exiled cards
 
-The two `/me` routes require the owner's `X-Api-Key` header and return HTTP 401 for a missing or invalid key.
-They do not accept a player/seat parameter. These endpoints are read-only; access leases for other players'
-hidden information and administrative lease controls are not implemented yet.
+Private `/me` routes require the owner's `X-Api-Key` header and do not accept a seat as identity.
+Human-approved access requests and leases are administered on the Endpoints Overview page.
+
+**AI mulligans:** With an active saved game, an AI posts to `/api/ai/v1/me/mulligan` to request approval.
+The human reviews the seat and count, without card names, on Endpoints Overview. The AI checks
+`GET /api/ai/v1/me/mulligan` and posts again after approval to draw seven cards. If it keeps a hand after
+the second or later mulligan, it posts `{"cardIds":[...]}` to `/api/ai/v1/me/mulligan/bottom` with
+exactly the reported number of cards. The first mulligan is free. Counts belong to the seat and saved game.
+Both actions close when game turn 2 begins (after the first player's turn), and an unfinished bottom
+selection blocks that transition. The first turn transition saves the active slot before autosaving Latest.
+After an AI changes cards, reload the active game before saving; stale saves are rejected. The full AI
+request and response formats are in [AI_player_role.skill](docs/AI_player_role.skill).
 
 The player-state DTO contains its own `id`, the persistent `playerId` (`Long`), `slotKey`,
 game `version`, optional `preparedDeckId`, and a `player` object in the existing frontend shape.

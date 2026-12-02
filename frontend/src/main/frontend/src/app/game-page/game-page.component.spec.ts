@@ -18,7 +18,7 @@ describe('GamePageComponent game loading', () => {
   let component: GamePageComponent;
 
   beforeEach(() => {
-    api = jasmine.createSpyObj('GameStateApiService', ['load', 'hydrate', 'save', 'getPlannedPlay']);
+    api = jasmine.createSpyObj('GameStateApiService', ['load', 'hydrate', 'save', 'saveLatest', 'getPlannedPlay']);
     api.getPlannedPlay.and.returnValue(of(null));
     shared = jasmine.createSpyObj('SharedService', ['getSaveSlots']);
     shared.getSaveSlots.and.returnValue(of(slots));
@@ -63,6 +63,45 @@ describe('GamePageComponent game loading', () => {
     expect(component.gameStateError).toBe('Load failed');
     expect(component.loadedSlot).toBe('template-x');
     expect(component.canSaveGame).toBeFalse();
+  });
+
+  it('does not advance an active game if saving the turn conflicts with an AI change', () => {
+    component.ngOnInit();
+    component.players = [1, 2, 3, 4].map(id => new Player(`Player ${id}`, id));
+    const creature = new Card('Creature', '', '', ['Creature']);
+    creature.summoningSick = true;
+    component.players[0].battlefield = [creature];
+    component.loadedSlot = 'old';
+    component.saveSlots = slots.map(slot => ({ ...slot, activeGame: slot.slotKey === 'old' }));
+    api.save.and.returnValue(throwError(() => new Error('Reload the changed game')));
+
+    component.nextTurn();
+
+    expect(api.save.calls.mostRecent().args[1].turnNumber).toBe(2);
+    expect(component.turnNumber).toBe(1);
+    expect(component.currentPlayer).toBe(1);
+    expect(creature.summoningSick).toBeTrue();
+    expect(component.gameStateError).toContain('Reload');
+  });
+
+  it('saves the active game at the first turn transition before saving Latest', () => {
+    component.ngOnInit();
+    component.players = [1, 2, 3, 4].map(id => new Player(`Player ${id}`, id));
+    component.loadedSlot = 'old';
+    component.saveSlots = slots.map(slot => ({ ...slot, activeGame: slot.slotKey === 'old' }));
+    const saved = { slotKey: 'old' } as GameStateDto;
+    api.save.and.returnValue(of(saved));
+    api.hydrate.and.returnValue({
+      slotKey: 'old', turnNumber: 2, currentPhase: Phase.UPKEEP, currentPlayer: 2,
+      version: 2, players: component.players
+    } as LoadedGameState);
+    api.saveLatest.and.returnValue(of(saved));
+
+    component.nextTurn();
+
+    expect(api.save.calls.mostRecent().args[1].turnNumber).toBe(2);
+    expect(component.turnNumber).toBe(2);
+    expect(api.saveLatest.calls.mostRecent().args[0].version).toBe(2);
   });
 
   it('splits, taps and removes unsaved token instances without reloading the game', () => {

@@ -745,11 +745,17 @@ export class GamePageComponent implements OnInit {
   }
 
   nextTurn() {
-    if (this.players.length !== this.gameRules.playerCount) {
+    if (this.players.length !== this.gameRules.playerCount || this.isSavingGame) {
       return;
     }
+    const previousTurn = this.turnNumber;
+    const previousPlayer = this.currentPlayer;
+    const previousPhase = this.currentPhase;
+    const battlefield = this.players.find(player => player.playerId === this.currentPlayer)?.battlefield ?? [];
+    const sickness = battlefield.map(card => card.summoningSick);
+    let addedCrystal: Card | null = null;
     this.turnNumber++;
-    this.players.find(player => player.playerId === this.currentPlayer)?.battlefield.forEach(card => {
+    battlefield.forEach(card => {
       card.summoningSick = false;
     });
     this.currentPlayer = (this.currentPlayer % this.players.length) + 1;
@@ -763,9 +769,48 @@ export class GamePageComponent implements OnInit {
       crystal.isToken = false;
       crystal.tapped = false;
       this.players.find(player => player.playerId === this.currentPlayer)?.lands.push(crystal);
+      addedCrystal = crystal;
     }
     this.currentPhase = Phase.UPKEEP;
-    this.saveLatest();
+    const activeSlot = previousTurn === 1
+      ? this.saveSlots.find(slot => slot.slotKey === this.loadedSlot && slot.activeGame && !slot.defaultTemplate)
+      : undefined;
+    if (!activeSlot) {
+      this.saveLatest();
+      return;
+    }
+    this.isSavingGame = true;
+    this.gameStateApi.save(this.loadedSlot, {
+      slotKey: this.loadedSlot,
+      turnNumber: this.turnNumber,
+      currentPhase: this.currentPhase,
+      currentPlayer: this.currentPlayer,
+      version: this.gameStateVersion,
+      players: this.players,
+      rules: this.gameRules
+    }).subscribe({
+      next: saved => {
+        this.applyGameState(this.gameStateApi.hydrate(saved));
+        this.isSavingGame = false;
+        if (this.loadedSlot !== 'last_saved') {
+          this.saveLatest();
+        }
+      },
+      error: error => {
+        this.turnNumber = previousTurn;
+        this.currentPlayer = previousPlayer;
+        this.currentPhase = previousPhase;
+        battlefield.forEach((card, index) => card.summoningSick = sickness[index]);
+        if (addedCrystal) {
+          const owner = this.players.find(player => player.lands.includes(addedCrystal!));
+          if (owner) {
+            owner.lands = owner.lands.filter(card => card !== addedCrystal);
+          }
+        }
+        this.isSavingGame = false;
+        this.gameStateError = this.getRequestError(error, 'Could not end the turn. Reload the game if it changed.');
+      }
+    });
   }
 
   private saveLatest(): void {

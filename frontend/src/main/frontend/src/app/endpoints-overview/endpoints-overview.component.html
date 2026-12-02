@@ -25,6 +25,21 @@
       <p class="error" role="alert">{{error}}</p>
     }
 
+    <h3>Mulligans</h3>
+    <p>Card identities are private. Refresh to see new requests.</p>
+    @for (mulligan of mulligans; track mulligan.seat) {
+      <article class="request-card">
+        <p>Seat {{mulligan.seat}}: {{mulligan.status}}; mulligans taken: {{mulligan.mulliganCount}};
+          cards to put on bottom when keeping: {{mulligan.cardsToBottom}}</p>
+        @if (mulligan.status === 'PENDING') {
+          <div class="actions">
+            <button type="button" class="approve" (click)="decideMulligan(mulligan.seat, true)">Approve</button>
+            <button type="button" class="deny" (click)="decideMulligan(mulligan.seat, false)">Deny</button>
+          </div>
+        }
+      </article>
+    }
+
     <h3>Pending requests ({{pendingRequests.length}})</h3>
     @if (pendingRequests.length === 0) {
       <p class="empty">No pending requests.</p>

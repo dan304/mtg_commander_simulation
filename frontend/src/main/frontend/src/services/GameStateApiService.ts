@@ -123,11 +123,11 @@ export class GameStateApiService {
   }
 
   saveLatest(state: LoadedGameState): Observable<GameStateDto> {
-    return this.http.put<GameStateDto>(`${this.apiUrl}/latest`, this.toStateDto('latest', state));
+    return this.http.put<GameStateDto>(`${this.apiUrl}/latest`, this.toStateDto(state.slotKey, state));
   }
 
   createSave(title: string, state: LoadedGameState): Observable<GameStateDto> {
-    return this.http.post<GameStateDto>(`${this.apiUrl}/saves`, { title, state: this.toStateDto('new', state) });
+    return this.http.post<GameStateDto>(`${this.apiUrl}/saves`, { title, state: this.toStateDto(state.slotKey, state) });
   }
 
   getPlannedPlay(): Observable<unknown> {

@@ -12,7 +12,7 @@ import { AccessRequestFilter } from '../../enums/AccessRequestFilter';
 import { AccessScope } from '../../enums/AccessScope';
 import { AccessZone } from '../../enums/AccessZone';
 import { EndpointMethod } from '../../enums/EndpointMethod';
-import { AiAccessAdminApiService } from '../../services/AiAccessAdminApiService';
+import { AiAccessAdminApiService, MulliganStatus } from '../../services/AiAccessAdminApiService';
 
 @Component({
   selector: 'app-endpoints-overview',
@@ -46,6 +46,9 @@ export class EndpointsOverviewComponent implements OnInit {
       summary: 'Needs the seat\'s X-Api-Key; only the key owner\'s own information is returned.',
       endpoints: [
         { method: EndpointMethod.GET, path: '/api/ai/v1/me/hand', description: 'Own hand' },
+        { method: EndpointMethod.GET, path: '/api/ai/v1/me/mulligan', description: 'Mulligan approval status and count' },
+        { method: EndpointMethod.POST, path: '/api/ai/v1/me/mulligan', description: 'Request approval, then draw a new hand after approval' },
+        { method: EndpointMethod.POST, path: '/api/ai/v1/me/mulligan/bottom', description: 'Put selected cards on the bottom after keeping a mulligan' },
         { method: EndpointMethod.GET, path: '/api/ai/v1/me/foretold-cards', description: 'Own foretold cards with identity' },
         { method: EndpointMethod.POST, path: '/api/ai/v1/access-requests', description: 'Ask the human for a lease' },
         { method: EndpointMethod.GET, path: '/api/ai/v1/access-requests/{id}', description: 'Status of an own request' },
@@ -75,6 +78,7 @@ export class EndpointsOverviewComponent implements OnInit {
   ];
 
   pendingRequests: AccessRequestView[] = [];
+  mulligans: MulliganStatus[] = [];
   historyRequests: AccessRequestView[] = [];
   leases: AccessLeaseView[] = [];
   audit: AccessAuditView[] = [];
@@ -96,6 +100,7 @@ export class EndpointsOverviewComponent implements OnInit {
 
   reload(): void {
     this.error = '';
+    this.api.listMulligans().subscribe({ next: statuses => this.mulligans = statuses, error: error => this.fail(error) });
     this.api.listRequests(this.pendingRequestFilter).subscribe({
       next: requests => {
         this.pendingRequests = requests;
@@ -117,6 +122,10 @@ export class EndpointsOverviewComponent implements OnInit {
     this.api.listRequests(this.allRequestFilter).subscribe({ next: requests => this.historyRequests = requests, error: error => this.fail(error) });
     this.refreshLeases();
     this.refreshAudit();
+  }
+
+  decideMulligan(seat: number, approve: boolean): void {
+    this.api.decideMulligan(seat, approve).subscribe({ next: () => this.reload(), error: error => this.fail(error) });
   }
 
   refreshLeases(): void {

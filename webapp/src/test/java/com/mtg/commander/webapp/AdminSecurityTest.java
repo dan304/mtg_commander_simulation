@@ -2,6 +2,7 @@ package com.mtg.commander.webapp;
 
 import com.mtg.commander.service.PlayerSeatService;
 import com.mtg.commander.service.AiGameInformationService;
+import com.mtg.commander.service.AiMulliganService;
 import jakarta.servlet.Filter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,12 +20,17 @@ import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 
 import jakarta.servlet.http.Cookie;
 
+import java.util.List;
+import java.util.Optional;
+
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
 @SpringJUnitWebConfig(AdminSecurityTest.TestConfig.class)
 @org.springframework.test.context.TestPropertySource(properties = {"app.admin.password=secret",
@@ -33,7 +39,8 @@ class AdminSecurityTest {
     @Configuration
     @EnableWebMvc
     @Import({SecurityConfig.class, ClockConfig.class, AdminAuthController.class,
-            PlayerSeatController.class, AiGameController.class})
+            PlayerSeatController.class, AiGameController.class, AdminMulliganController.class,
+            AiMulliganController.class})
     static class TestConfig {
         @Bean
         PlayerSeatService playerSeatService() {
@@ -46,6 +53,11 @@ class AdminSecurityTest {
         }
 
         @Bean
+        AiMulliganService aiMulliganService() {
+            return mock(AiMulliganService.class);
+        }
+
+        @Bean
         static org.springframework.context.support.PropertySourcesPlaceholderConfigurer placeholders() {
             return new org.springframework.context.support.PropertySourcesPlaceholderConfigurer();
         }
@@ -53,6 +65,10 @@ class AdminSecurityTest {
 
     @Autowired
     private WebApplicationContext context;
+    @Autowired
+    private AiMulliganService mulligans;
+    @Autowired
+    private PlayerSeatService seats;
 
     private MockMvc mvc;
 
@@ -69,6 +85,8 @@ class AdminSecurityTest {
         mvc.perform(get("/api/admin/seats").header("X-Api-Key", "seat-key")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/admin/seats").header("Origin", "http://localhost:4201"))
                 .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/admin/ai/mulligans").header("X-Api-Key", "seat-key"))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -81,6 +99,8 @@ class AdminSecurityTest {
         mvc.perform(get("/api/admin/seats").session(human)).andExpect(status().isOk());
         mvc.perform(put("/api/admin/seats/1/human").session(human).contentType(APPLICATION_JSON)
                 .content("{\"human\":false}")).andExpect(status().isForbidden());
+        mvc.perform(post("/api/admin/ai/mulligans/1/decision").session(human).contentType(APPLICATION_JSON)
+                .content("{\"approve\":true}")).andExpect(status().isForbidden());
         mvc.perform(put("/api/admin/seats/1/human").session(human).contentType(APPLICATION_JSON)
                 .content("{\"human\":false}").cookie(xsrf).header("X-XSRF-TOKEN", xsrf.getValue()))
                 .andExpect(status().isOk());
@@ -99,10 +119,39 @@ class AdminSecurityTest {
         MockHttpSession human = (MockHttpSession) login.getRequest().getSession();
 
         mvc.perform(get("/api/ai/v1/me/hand").session(human)).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/ai/v1/me/mulligan").session(human)).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/ai/v1/me/mulligan/bottom").session(human).contentType(APPLICATION_JSON)
+                .content("{\"cardIds\":[1]}")).andExpect(status().isUnauthorized());
     }
 
     @Test
     void publicGameReadsNeedNoCredentials() throws Exception {
         mvc.perform(get("/api/ai/v1/game/state")).andExpect(status().isOk());
+    }
+
+    @Test
+    void mulliganQueueShowsOnlyMetadataAndAiIdentityComesFromTheKey() throws Exception {
+        when(seats.findSeatByApiKey("seat-key")).thenReturn(Optional.of(2));
+        var pending = new AiMulliganService.Status(2, "PENDING", 1, 0);
+        var approved = new AiMulliganService.Status(2, "APPROVED", 1, 0);
+        when(mulligans.list()).thenReturn(List.of(pending));
+        when(mulligans.decide(2, true)).thenReturn(approved);
+        when(mulligans.requestOrDraw(2)).thenReturn(new AiMulliganService.Result(pending, List.of(), 3));
+        MvcResult login = mvc.perform(post("/api/admin/login").contentType(APPLICATION_JSON)
+                .content("{\"password\":\"secret\"}")).andExpect(status().isOk()).andReturn();
+        MockHttpSession human = (MockHttpSession) login.getRequest().getSession();
+        Cookie xsrf = login.getResponse().getCookie("XSRF-TOKEN");
+
+        mvc.perform(get("/api/admin/ai/mulligans").session(human))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].seat").value(2))
+                .andExpect(jsonPath("$[0].status").value("PENDING"))
+                .andExpect(jsonPath("$[0].cards").doesNotExist());
+        mvc.perform(post("/api/admin/ai/mulligans/2/decision").session(human)
+                        .cookie(xsrf).header("X-XSRF-TOKEN", xsrf.getValue()).contentType(APPLICATION_JSON)
+                        .content("{\"approve\":true}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("APPROVED"));
+        mvc.perform(post("/api/ai/v1/me/mulligan").header("X-Api-Key", "seat-key"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.request.seat").value(2))
+                .andExpect(jsonPath("$.cards").isEmpty());
     }
 }

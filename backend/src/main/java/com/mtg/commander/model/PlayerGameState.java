@@ -57,6 +57,15 @@ public class PlayerGameState {
     @Column(name = "poison_counters", nullable = false)
     private int poisonCounters;
 
+    @Column(name = "mulligan_count", nullable = false)
+    private int mulliganCount;
+
+    @Column(name = "mulligan_status", nullable = false, length = 20)
+    private String mulliganStatus = "NONE";
+
+    @Column(name = "mulligan_kept", nullable = false)
+    private boolean mulliganKept;
+
     @OneToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "commander_instance_id")
     private GameCardInstance commander;
@@ -128,6 +137,12 @@ public class PlayerGameState {
     public void setLifePoints(int lifePoints) { this.lifePoints = lifePoints; }
     public int getPoisonCounters() { return poisonCounters; }
     public void setPoisonCounters(int poisonCounters) { this.poisonCounters = poisonCounters; }
+    public int getMulliganCount() { return mulliganCount; }
+    public void setMulliganCount(int mulliganCount) { this.mulliganCount = mulliganCount; }
+    public String getMulliganStatus() { return mulliganStatus; }
+    public void setMulliganStatus(String mulliganStatus) { this.mulliganStatus = mulliganStatus; }
+    public boolean isMulliganKept() { return mulliganKept; }
+    public void setMulliganKept(boolean mulliganKept) { this.mulliganKept = mulliganKept; }
     public GameCardInstance getCommander() { return commander; }
     public void setCommander(GameCardInstance commander) { this.commander = commander; }
     public PreparedDeck getPreparedDeck() { return preparedDeck; }

@@ -114,6 +114,12 @@ public class GameStateService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "This save slot changed since it was loaded. Reload it before saving.");
         }
+        if (session.isActiveGame() && session.getTurnNumber() < 2 && state.turnNumber() >= 2
+                && session.getPlayers().stream().anyMatch(player ->
+                    player.getMulliganCount() > 1 && !player.isMulliganKept())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "A player must finish selecting mulligan bottom cards before turn 2.");
+        }
         entityManager.lock(session, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
 
         GameRulesDto rules;
@@ -178,6 +184,9 @@ public class GameStateService {
         Set<Long> usedExistingIds = new HashSet<>();
 
         session.setTurnNumber(Math.max(1, state.turnNumber()));
+        if (state.turnNumber() >= 2) {
+            session.setMulliganClosed(true);
+        }
         session.setCurrentPhase(state.currentPhase() == null || state.currentPhase().isBlank()
                 ? "UPKEEP"
                 : state.currentPhase());
@@ -352,8 +361,11 @@ public class GameStateService {
     @Transactional
     public GameStateDto saveLatest(GameStateDto state) {
         GameSession latest = playerService.ensureSlot(PlayerService.LAST_SAVED_SLOT);
+        GameSession source = mulliganSource(state);
         latest.setSessionTitle(PlayerService.LATEST_TITLE);
-        return overwriteSlot(latest, state);
+        GameStateDto saved = overwriteSlot(latest, state);
+        copyMulliganProgress(source, latest);
+        return saved;
     }
 
     /** Stores the given state as a new save slot with the given title. */
@@ -363,6 +375,7 @@ public class GameStateService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "The save name must contain 1 to 255 characters.");
         }
+        GameSession source = mulliganSource(state);
         GameSession target = playerService.createSaveSlot(title.trim());
         GameRulesDto rules;
         try {
@@ -379,8 +392,40 @@ public class GameStateService {
         GameStateDto configured = new GameStateDto(state.slotKey(), state.turnNumber(), state.currentPhase(),
                 state.currentPlayerId(), state.version(), configuredPlayers, rules);
         overwriteSlot(target, configured);
+        copyMulliganProgress(source, target);
         activeGameService.activate(target);
         return toDto(target);
+    }
+
+    private GameSession mulliganSource(GameStateDto state) {
+        if (state == null || state.slotKey() == null) {
+            return null;
+        }
+        GameSession source = gameSessionRepository.findBySlotKey(state.slotKey()).orElse(null);
+        if (source == null || !source.isActiveGame() || source.isDefaultTemplate()) {
+            return null;
+        }
+        entityManager.refresh(source, LockModeType.PESSIMISTIC_WRITE);
+        if (source.getVersion() != state.version()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "The active game changed since it was loaded. Reload it before saving.");
+        }
+        return source;
+    }
+
+    private void copyMulliganProgress(GameSession source, GameSession target) {
+        if (source == target) {
+            return;
+        }
+        target.setMulliganClosed(target.getTurnNumber() >= 2
+                || (source != null && (source.isMulliganClosed() || source.getTurnNumber() >= 2)));
+        for (PlayerGameState player : target.getPlayers()) {
+            PlayerGameState previous = source == null ? null : source.getPlayers().stream()
+                    .filter(candidate -> candidate.getPlayerId() == player.getPlayerId()).findFirst().orElse(null);
+            player.setMulliganCount(previous == null ? 0 : previous.getMulliganCount());
+            player.setMulliganKept(previous != null && previous.isMulliganKept());
+            player.setMulliganStatus("NONE");
+        }
     }
 
     private GameStateDto overwriteSlot(GameSession target, GameStateDto state) {

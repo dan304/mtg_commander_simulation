@@ -9,6 +9,27 @@ import { Player } from '../entities/Player';
 import { Phase } from '../entities/Phase';
 
 describe('GameStateApiService', () => {
+  it('identifies the source slot when saving a copy or Latest', () => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), GameStateApiService]
+    });
+    const service = TestBed.inject(GameStateApiService);
+    const http = TestBed.inject(HttpTestingController);
+    const state = {
+      slotKey: 'game', turnNumber: 1, currentPhase: Phase.UPKEEP, currentPlayer: 1,
+      version: 4, players: [new Player('Player', 1)], rules: DEFAULT_GAME_RULES
+    };
+    service.saveLatest(state).subscribe();
+    const latest = http.expectOne('http://localhost:8080/api/game/latest');
+    expect(latest.request.body.slotKey).toBe('game');
+    latest.flush({});
+    service.createSave('copy', state).subscribe();
+    const copy = http.expectOne('http://localhost:8080/api/game/saves');
+    expect(copy.request.body.state.slotKey).toBe('game');
+    copy.flush({});
+    http.verify();
+  });
+
   it('saves individual token instances and hydrates their state separately', () => {
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting(), GameStateApiService]

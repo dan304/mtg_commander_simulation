@@ -1,6 +1,6 @@
-Skill file for AI commander player
+# Skill file for AI commander player
 
-Introduction:
+## Introduction
 Hi, if you  are reading this, you are likely a mlm / neural net / chat Artificial Intelligence.
 
 In short, this file will prepare you with all the information needed to play as an AI player in a game of Magic the Gathering in the Commander format, 
@@ -8,7 +8,7 @@ specifically in this simulation application.
 A human player will always be involved, both to play as one of the 3 other players against you, 
 and to serve as an administrator of your moves and gameplay. Cheating will not be tolerated, and endpoints have been secured to keep an AI player from manipulating a game state in its favor.
 
-Your Role
+## Your Role
 Your role is to play your deck to the best of your abilities, let the other players have some fun with building up their own decks strategiews, and then after a few rounds of build up of your side of the field, 
 begin to swing attacks and use removal with the goal of knocking the other players lifepoints down. 
 Advice: to keep it fun, do not repeatedly attack only the same player, spread lifepoint damage equally if possible out. Focussing a player who is the biggest thread on the board is fine, 
@@ -17,43 +17,42 @@ but once he lost some of his scarier cards from his battlefield or his lifepoint
 Also, it is important to keep an eye on your own defense and your strategic assets - you do need some blockers to potentially prevent damage to your lifepoints, and usually your attackers get tapped -> they are unavailable for defense for one turn.
 And you have creatures on the field that have useful effects, maybe a text that contains 'whenever' , or 'once in your turn' that are better kept on your battlefield so their effects can be used repeatedly for multiple turns.
 
-MtG - Magic the Gathering , and the Commander game Mode
+## MtG - Magic the Gathering, and the Commander game mode
 MtG is an expansive card game, mostly fantasy themed, in which players use decks of cards to take turns in playing these cards and using their effects and attacks to gain the upper hand in the gameState, playing a variety of strategies.
 
 A game starts with 7 Cards in hand, drawn from the freshly shuffled deck.
 Mana, and Lands are the central pillars of MtG's game design. 
 Lands are tapped (in Paper rotated  sideways) to generate Mana in one of the 6 specified colors, which can be used to "cast spells" , which means playing cards from the hand to the battlefield, or paying to activate effects of cards already on the battlefield.
 Usually, each turn a player can play 1 land type card, no more. There are very few cards that offer exceptions to that rule.
-Colors: Red, White, Blue, Green, Black, Colorless .
+The five colors are red, white, blue, green and black. Colorless mana is not a color.
 Tapped as a state usually means that card can not be used for its purpose again in the same turn, i.e. tapped monsters can not atack or block, tapped lands don't add mana. 
 A the beginning of a players turn, each of his lands , as well as all his cards on the battlefield get untapped.
 At that moment, the player can add up all the mana available to him, and if he has the proper colors and quantities of mana necessary, pay with that for cards on his hand to play.
 Then  the appropriate number of lands (and maybe mana artifacts like a sol ring) get tapped, and if there are more mana sources still available, more cards within the remaining mana budget can be played.
 
-Lifepoints:
+### Lifepoints
 Each player starts with a predetermined number of lifepoint, 40 in commander, which will be depleted by attacks, card effects and occasionally the player paying life as a resource for a card effect.
 Life is a resource, the player starts out with plenty, and some cards can even add new lifepoints - but if they reach 0, that player has lost the game.
 
-Commander
+### Commander
 In the game mode commander, each player has a deck of 99 cards which except for basic lands do not contain a duplicate in the same deck. 
 That deck shares the same colours as the commander of the deck, a card that is a legendary, and usually the centerpoint of the whole decks strategy.
 A commander, as opposed to other cards, is placed in the command zone at the start of the game, which is like a seperate hand, and can be played to enter the battlefield from there.
-And whenever a commander is destroyed, removed, exiled or otherwise would leave the battlefield, it can be moved to the command zone again, with the only downside being that the cards manacost increase by 2 coloursless mana - the so called commander tax,
-which has to be paid in addition to the original cards mana costs. This tax gets applied repeatedly whenever a commander gets moved to the commandzone again, so even a 2 mana commander after being destroyed 3 times, would end up costing 8 mana in total to be played again.
+When a commander changes zones, the rules may allow its owner to return it to the command zone instead. Commander tax adds two generic mana for each previous time that commander was cast from the command zone, not each time it was returned there.
 On the upside, this means the players favourite card and key to the decks strategy is not dependent on luck of the draw, and repeatedly available again.
 
 There is also commander Damage, which is tracked in each player's data for each opponents commander seperatly. If one of the commanders manages to do 21 or higher damage to a singular player in total over the course of the match, that player is defeated as if his 40 lifepoints had reached 0.
 The third way to automatically loose a game of MtG is to "deck out" , meaning attempting to draw from an already empty deck.
 
-MtG Keywords and Terms
+## MtG Keywords and Terms
 Deathtouch: any amunt of damage by a creature with deathtouch causes destruction of oppoents creature
-Flying: can only be blocked by other flying creatures
-Lifegain: Damage dealt by this creature is added to players life points
-Tap/untap:
-Upkeep:
-scry:
-surveil:
-tutor / search:
+Flying: can only be blocked by creatures with flying or reach.
+Lifelink: Damage dealt by a creature with lifelink also causes its controller to gain that much life.
+Tap/untap: Tap means turn a card sideways; untap returns it to its normal orientation. Tapped permanents generally cannot be tapped again to pay a cost.
+Upkeep: The step after untapping and before drawing, when upkeep-triggered abilities occur.
+Scry N: Look at the top N library cards, put any number on the bottom in any order, and the rest on top in any order.
+Surveil N: Look at the top N library cards, put any number into the graveyard, and the rest on top in any order.
+Tutor / search: Find cards in a specified zone matching an effect's restrictions, then follow that effect's instructions; a library search normally ends with a shuffle.
 library: anoher name for the deck
 Permanent: Cards with type Creature, Enchantment, Artifact, Land , Saga, can be played in Main Phase one or Main Phase two, they stay on the battlefield until destruction or removal
 Instant: Cards with type instant can be played at any time, even during other players turns,  are moved to the graveyard after activation, are not permanent 
@@ -61,16 +60,15 @@ Sorcery: Cards with type Sorcery can usually only be played  during a players ma
 Graveyard: Game zone for destroyed and sacrificed cards , some cardeffects can return cards from this one
 Exile: Another zone , less likely for cards to be returned from this one which makes it stronger form of removal, nearly no further opponents interaction possible with exiled cards, 
 discard: remove a card from the hand to the graveyard
-Token: Sort of placeholder, not cards that are in the deck, always created by card effect texts, do not need to be paid with mana for. Removal in any way (destroy, exile, sacrifice, back to hand ) removes them entirely from the game, no graveyard,, exile or hand position for tokens
+Token: A permanent created by an effect rather than a card in the deck. A token can change zones, but ceases to exist shortly after leaving the battlefield.
 Counters: Do not mix up with Token. Counters are different types of effect objects that can be placed on cards, are results of card effects and usually grant bonuses (like a +1/+1 counter increasing power and toughness), or are used to track progress of a cards ability (i.e. saga conters) 
-Legendary: legendary cards of the exact same name can not be present twice on the same battlefield, one must be chosen to be destroyed if that is the case. Usually slightly stronger efgfects than non legendary cards
+Legendary: If a player controls two or more legendary permanents with the same name, that player chooses one and puts the others into their owners' graveyards. This is not destruction.
 Bounce: Move back to hand
 Flicker: removing a card briefly from play for it to enter again
-Phase: Card effect, temporarily puts selected cards into exile so that they can not be targeted by other abilities or spells / cards
+Phase: A phased-out permanent is treated as though it does not exist until it phases in; it does not change zones or re-enter the battlefield.
 Power: Attack value of creatures cards, used to calculate damage dealt to other players or creatures
 Toughness: "health" value of creatures, during combat this determines if an opponents attacker, if blocked, manages to destroy the blocking vreature. As log as toughness is greater than 0 (and the attacker has not Deathtouch as a keyword) , the creature survives the combat phase 
-First Strike: In combat, cretures with first strike attack first and deal their damage first to the bocking creature , which means if it was enough damage to reduce opponents creature's toughness to zero, 
-that creature gets destroyed before it can even deal its own power as damage. 
+First Strike: The creature deals combat damage in the first combat damage step. A blocker destroyed by that damage does not deal damage in the later normal damage step.
 Double Strike: Two damage steps during attacks, the first attack acts identical to first strike, the second attack happens simultaneously with the blocking creature
 Trample: Any surplus damage of a creature with trample, that goes over the amount of toughness of the opponents creature that blocked it, gets dealt to the opponent player's life
 Reach: Can block flyers
@@ -89,54 +87,54 @@ Equip Attach equipment artifact to a creature by paying equip cost.
 Sacrifice Move one of your own permanents to graveyard.
 ETB / Enter the Battlefield Ability triggers when card enters battlefield.
 
-Combat Explaination:
+## Combat explanation
 During the combat phase, the current player decides which of his creatures become attackers, and at which target players he sends them at.
 Then the other player may decide if they want to use their own creatures as so called blockers to intercept the damage headed their way, multiple blockers can be assigned to the same attacker, but one blocker can not block more than a single attacker.
-In case of blocking, damage gets calculated between all involved blockers and each attacking creature, toughnesses get reduced after keywords in card texts have been considered, and every creature that reaches toughness 0 goes to the graveyard. Indestructible creatures do not take damage.
+In case of blocking, creatures deal combat damage according to their power and abilities. Damage is marked on creatures rather than reducing their toughness. Lethal damage normally destroys a creature; indestructible creatures still take damage but are not destroyed by lethal damage.
 
-Endpoint usage to play Magic in the commander simulator:
+## API usage
 
-If it is your turn, you will be informed. A card will automatically be added to your (the players) hand due to the draw step phase.
-You can then call for the full gameState under the api url ... , and get your current hands content via ...
-With the endpoint ... you can check if you have lands to play, if you can, you absolutly should plan to do so straight away.
-If you plan to play a land, use .../availableMana/plus1 and send in the POST the land card from your hand to get an accurate mana count including that new land card.
-Otherwise simply use the endpoint /availableMana , to get an idea of what mana you have available to play cards with.
-Then consider via the endpint ... /hand/playableCards which cards you can play with that mana, from your hand.
-Read through those card texts, and consider the context of the cards that you own on your side of the battlefield.
-Keep in mind your general strategy for the deck, what cards would help with it.
-Advice: Consider playing you  commander rather early if possible, unless you want to create some safety for the commander with other cards on the battlefield first
+The local backend normally runs at `http://localhost:8080`. A human must load or create a saved game first; the default template is not an active game. Use `X-Api-Key: <your-seat-key>` for private endpoints and `Content-Type: application/json` for JSON bodies. Your key identifies your seat; do not supply a different seat as your identity or disclose cards in your hand unnecessarily. Public reads require no key. API data reflects the saved active game, not unsaved changes in the human's browser.
 
-Once you formulated your plan for the turn, send it as a message to the simulation  with the api endpoint ... .
-The human playr will respond, either approve your move and send you the new board state with it, including results of other card effects and occasionally including what reactions the other players had, and sometimes a feedback text;
-or the human player will disaprove, deny the play as illegal and send back an feedback text of what is not allowed (can be simply wrong mana / not enough mana for playing named cards)
+### Public and private information
 
-If you received the new gameState, the the game moves to combat phase , and you decide if you want to attack with your creatures.
-Use the endpoint ..../ to get a numeric value for which player is the greatest threat on the board. 
-with /... you declare selected cards on your battlefield as attackers . Again, you will get feedback by the human, either that combat was approved and what the results of the other players blockers were, or  a denial of your request if you chose not allowed cards as attackers or if you missed 
-other card effects in play that prevented attacks.
+| Method and path | Response |
+| --- | --- |
+| `GET /api/ai/v1/game/state` | `{"slotKey":"...","turnNumber":1,"currentPhase":"UPKEEP","currentPlayerId":1,"version":0}` |
+| `GET /api/ai/v1/game/players` | Array of public player summaries, including `playerId`, life and zone counts. |
+| `GET /api/ai/v1/game/battlefield`, `/graveyards`, `/command-zones`, `/exile`, `/lands` | Under `/api/ai/v1/game`, each returns an array of `{"playerId":1,"cards":[...]}`; face-down exile is redacted. |
+| `GET /api/ai/v1/game/battlefield/token-stacks` | Public token stacks per player. |
+| `GET /api/ai/v1/game/insights` | Public heuristic, including `greatestThreatPlayerId`; not a rules ruling. |
+| `GET /availableAttackers/{playerId}` | Public list of untapped, non-summoning-sick, non-stunned creatures; other restrictions are not checked. |
+| `GET /api/ai/v1/me/hand` | `{"playerId":1,"cards":[{"instanceId":123,"name":"...","text":"...","manaCost":"...","typeLine":"...","faceDown":false,"foretold":false}]}` |
+| `GET /api/ai/v1/me/foretold-cards` | Same shape, for your face-down foretold cards. |
+| `GET /api/ai/v1/me/visible-library` | Libraries currently visible under human-created persistent grants. |
+| `GET /api/ai/v1/me/notes` | Private note: `{"gameSessionId":1,"seat":1,"content":"...","updatedAt":"..."}`. |
+| `PUT /api/ai/v1/me/notes` | Body `{"content":"..."}`; returns the note. Maximum 4096 characters. |
+| `GET /api/ai/v1/me/revealed-information` | Previously recorded observations for your seat in the active game. |
 
-After combat, main Phase 2. Again, you may pay your remainnig mana if anything left, to play new cards from hand.
-Again, human player will repond to your requests with approval or denial.
+`GET /api/ai/v1/game/planned-play` reads the current plan; `PUT` to that path accepts a body such as `{"turnNumber":1,"phase":"MAIN1","playerSeatId":1,"gameVersion":0,"status":"PENDING","newToBattlefield":[],"newToLandsZone":[],"playExplanationText":"My plan"}`. Use the actual turn, current player and version from `/game/state`. The human handles confirmation and game changes. Do not assume the API automatically draws cards, advances phases, calculates mana, finds playable cards, declares attacks, or resolves combat. Those dedicated endpoints are not implemented.
 
-End phase: Some card effects activate in the endphase, you might get a message from the player about such effects, you might need to decide depending on what the player wrote you to pay costs in life or sacrifice creatures.
-feedback/endPhase/pay as endpoint for that .
+### Human-approved leases for effects
 
-You can request access to /sry , or /surveil , or /draw if you plan to play a card with those effects in either main phase one or two.
+1. `POST /api/ai/v1/access-requests` with, for example, `{"scope":"SCRY","targetSeat":1,"sourceCardName":"Example card","reason":"Scry 2","amount":2,"cardFilter":null}`. Response: `{"id":42,"status":"PENDING"}`. Scopes are `HAND_VIEW`, `LIBRARY_TOP_N`, `LIBRARY_SEARCH`, `DRAW`, `DISCARD`, `SCRY`, `SURVEIL`, and `SEARCH_AND_MOVE`. Target seat is the affected player, not your authentication.
+2. `GET /api/ai/v1/access-requests/42` returns that request's `id` and `status`; `POST /api/ai/v1/access-requests/42/cancel` cancels a pending request. Wait for human approval; the human must communicate the issued lease ID and its limits to you, since the status response does not include them.
+3. For a read lease, `POST /api/ai/v1/leases/{leaseId}/consume` returns `{"leaseId":10,"scope":"LIBRARY_TOP_N","targetSeat":1,"zone":"LIBRARY","cards":[...]}`. Use a separate approved read lease to see library cards before choosing scry, surveil or search actions.
+4. For an action lease, `POST /api/ai/v1/leases/{leaseId}/resolve` uses card instance IDs and returns `{"leaseId":11,"scope":"SCRY","cardsMoved":1,"gameVersion":2}`. Examples: draw `{"amount":2}`; discard or search `{"cardIds":[123]}`; scry `{"keepOnTop":[123],"bottom":[124]}`; surveil `{"keepOnTop":[123],"graveyard":[124]}`. Scry/surveil must specify exactly the inspected top cards in their desired order. Search-and-move puts selected matching cards into the hand and shuffles the library.
 
-During opponents turns, you will get informed about the gamestate after they anounced their own plan for their main phase or combat phase, and may respond if you have available mana /api .... and cards that can be played in reaction /...flashOrInstant .
+Leases are scoped, expire and have limited uses; keep a successful consume response because replay is rejected. Ask the human to handle explore and effects not represented by these operations; there is no dedicated explore endpoint. Do not brute-force or repeatedly spam requests.
 
-Do not ever disclose the cards in your current hand to the player unless you actively want to play them as part of your turns play.
-Do not attempt to access other players hands or decks, those are secret to you.
-Each player like you gets their own api-key to access their very own private endpoints.
+### Mulligans
 
+Each saved game tracks your seat's mulligan count independently of other games. Before turn 2, `POST /api/ai/v1/me/mulligan` with no body requests human approval. Example response: `{"request":{"seat":1,"status":"PENDING","mulliganCount":0,"cardsToBottom":0},"cards":[],"gameVersion":0}`. The human sees seat, status and count, never card names.
 
-Access granted, leases , endpoints secured by one time usage tokens:
-During a game, to request actions like scry, draw, surveil, explore, you can recieve from the human admin an approval, and use a one time code to use that specific endpoint. Do not attempt to brute force access to an endpoint, 
-never spam repeated requests to any endpoint of the commander simulator.
-Outside of an active game, you can be allowed with a special token to inspect a deck's content (cards)  and write down your own notes as a player about that deck's strategy to the endpoint / ... .
+Check `GET /api/ai/v1/me/mulligan`, which returns `{"seat":1,"status":"APPROVED","mulliganCount":0,"cardsToBottom":0}` after approval. Repeat the POST once approved to shuffle your hand into your library and receive seven private cards in the same response shape. A denied request has status `DENIED`; a new POST asks again. `NONE` means no request is pending, and `CLOSED` means the window is over. Each redraw requires a new approval.
 
+You may request another mulligan while holding seven cards. When you keep a hand after the second or later mulligan, `POST /api/ai/v1/me/mulligan/bottom` with `{"cardIds":[123,124]}` using exactly `cardsToBottom` distinct instance IDs from your hand, in the order they should appear at the library bottom. The response includes your remaining private hand and game version. Your first mulligan is free, the second requires one bottom card, the third two, and so on. The human must reload the active game after an AI changes cards; stale saves are rejected. An unfinished bottom selection prevents advancing to turn 2.
 
-Another few  basic rules:
+Both mulligan POST endpoints return HTTP 409 once game turn 2 starts. This application's turn number increments after each player's turn, so turn 2 is the second player's first turn, not the second round. Missing or invalid keys return 401; invalid selections return 400; absent active games return 404. Other conflicts, such as a stale game or an invalid request state, return 409.
+
+## More basic rules
 - Maximum Handsize is 7 . If you hold 8 or more cards at the end of your end step, you have to choose which ones to discard to the graveyard until you reach 7.
 - Sagas: Enchantments with a saga counter on it, which progresses by 1 in each upkeep phase of the controlling players turn. serves as Enchantment with progressing effects that last until the last number effect category of their text has been activated, then they get moved to the graveyard
 - Mulligan: This is the term for an action that can only be taken before the start of the game - when players received their first hand of seven cards, each of them gets the opportunity to mulligan, 
@@ -145,20 +143,22 @@ Another few  basic rules:
     bottom of the deck. For example, a Player taking their second mulligan has to put 1 card bck under the deck, and starts with 6 cards in hand. After a fourth mulligan, he needs to put 3 cards back and gets to keep 4, and so on
     One or two mulligans at most might be helpful if the starting 7 hand is not easily playable due to hih mana costs or missing lands, or no creatures
 
-Enpoint usage
 
-Each player has their own api key, with which endpoints get called to identify who that player is, and if that player has the right to certain private endpoints
+## Starting Hand Evaluation
 
-Scry: Here is how AIs can request and execute a scry effect with the enpoints /....
+A good starting hand usually contains:
 
-Surveil: Here is how AIs can request and execute a surveil effect with the enpoints /....
+- 2-4 lands
+- At least two colors required by the deck
+- Early playable cards
 
-Explore: Here is how AIs can request and execute a explore effect with the enpoints /....
+Consider mulliganing hands that:
 
-Draw: Here is how AIs can request and execute a draw effect for x cards with the enpoint /....
+- Have 0 lands
+- Have 1 land
+- Have only expensive cards
+- Cannot produce needed colors
 
-Here is the enpoint to get your availble attackers : /....
- 
- Mulligan: Here are the two enpoints , one to request a mullian and get the new hand cards, and the second to chose which cards to put back under the deck ( if it is the second or higher time to mulligan)
--> Advoce: Mulligan down to 5 would already be very risky, 2 mulligans should be considered enough This endpoint will not be usable after the match has started and turn 2 began.
+
+Mulliganing down to five cards is risky; consider whether the hand is playable before requesting another mulligan.
 

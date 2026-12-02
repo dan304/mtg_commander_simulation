@@ -69,6 +69,9 @@ public class GameSession {
     @Column(name = "active_game", nullable = false)
     private boolean activeGame;
 
+    @Column(name = "mulligan_closed", nullable = false)
+    private boolean mulliganClosed;
+
     @Column(name = "planned_play_json", columnDefinition = "text")
     private String plannedPlayJson;
 
