@@ -25,6 +25,10 @@ public class Card {
     private String sfyllId;
     @Column(name = "oracle_id")
     private String oracleId;
+    @Column(name = "normal_image_uri", columnDefinition = "text")
+    private String normalImageUri;
+    @Column(name = "image_path", length = 500)
+    private String imagePath;
     @Column(name = "type_line", length = 255)
     private String typeLine;
     @Column(length = 40)
@@ -160,6 +164,22 @@ public class Card {
 
     public void setOracleId(String oracleId) {
         this.oracleId = oracleId;
+    }
+
+    public String getNormalImageUri() {
+        return normalImageUri;
+    }
+
+    public void setNormalImageUri(String normalImageUri) {
+        this.normalImageUri = normalImageUri;
+    }
+
+    public String getImagePath() {
+        return imagePath;
+    }
+
+    public void setImagePath(String imagePath) {
+        this.imagePath = imagePath;
     }
 
     public String getTypeLine() {

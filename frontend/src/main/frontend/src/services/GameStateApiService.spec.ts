@@ -43,7 +43,7 @@ describe('GameStateApiService', () => {
       card.temporaryToken = true;
       card.colour = ['Blue'];
       card.tapped = index < 3;
-      if (index < 3) card.addCounter(new Counter(CounterType.PLUS_ONE_PLUS_ONE, 2, '+1/+1'));
+      if (index < 3) {card.addCounter(new Counter(CounterType.PLUS_ONE_PLUS_ONE, 2, '+1/+1'));}
       return card;
     });
     service.save('game', {

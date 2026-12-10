@@ -45,6 +45,13 @@
         </createIndex>
     </changeSet>
 
+    <changeSet id="cards-art-metadata" author="developer">
+        <addColumn tableName="cards">
+            <column name="normal_image_uri" type="TEXT"/>
+            <column name="image_path" type="VARCHAR(500)"/>
+        </addColumn>
+    </changeSet>
+
     <changeSet id="card_types" author="developer">
         <createTable tableName="card_types">
             <column name="id" type="BIGINT" autoIncrement="true">
@@ -913,5 +920,115 @@
         <addColumn tableName="game_sessions">
             <column name="mulligan_closed" type="BOOLEAN" defaultValueBoolean="false"><constraints nullable="false"/></column>
         </addColumn>
+    </changeSet>
+    <changeSet id="admin-message-templates" author="developer">
+        <createTable tableName="admin_message_templates">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" primaryKeyName="admin_message_templates_pkey" nullable="false"/>
+            </column>
+            <column name="title" type="VARCHAR(255)"><constraints nullable="false" unique="true"/></column>
+            <column name="content" type="TEXT"><constraints nullable="false"/></column>
+        </createTable>
+        <insert tableName="admin_message_templates">
+            <column name="title" value="Start Turn - Untap"/>
+            <column name="content" value="Player {player}, your turn is beginning. Review your untap step and notify the administrator of any effects or choices that apply."/>
+        </insert>
+        <insert tableName="admin_message_templates">
+            <column name="title" value="Start Turn - Upkeep"/>
+            <column name="content" value="Player {player}, it is your upkeep. Review your upkeep triggers and tell the administrator about any choices or actions you wish to make."/>
+        </insert>
+        <insert tableName="admin_message_templates">
+            <column name="title" value="Start Turn - Draw Step"/>
+            <column name="content" value="Player {player}, it is now your turn. The administrator has drawn {drawnCards} card(s) for you. Check the public game state and your private hand and notes using GET /api/ai/v1/game/state, /api/ai/v1/game/players, /api/ai/v1/game/battlefield, /api/ai/v1/me/hand and /api/ai/v1/me/notes. What is your planned move for main phase 1?"/>
+        </insert>
+        <insert tableName="admin_message_templates">
+            <column name="title" value="Main Phase 1"/>
+            <column name="content" value="Player {player}, review the saved game state and your private information. What land, spells or abilities would you like to play in your first main phase? Explain any targets and costs to the administrator."/>
+        </insert>
+        <insert tableName="admin_message_templates">
+            <column name="title" value="Combat - Beginning"/>
+            <column name="content" value="Player {player}, combat is beginning. Do you wish to take any actions before attackers are declared? Tell the administrator about any relevant triggers."/>
+        </insert>
+        <insert tableName="admin_message_templates">
+            <column name="title" value="Battle Phase - Attackers"/>
+            <column name="content" value="Player {player}, choose which creatures you wish to attack with and their targets. You do not have to attack. Tell the administrator about any relevant abilities or triggers."/>
+        </insert>
+        <insert tableName="admin_message_templates">
+            <column name="title" value="Battle Phase - Blockers"/>
+            <column name="content" value="Player {player}, these attackers are attacking you: {attackers}. Choose your blockers and specify which attacker each blocks, or choose not to block."/>
+        </insert>
+        <insert tableName="admin_message_templates">
+            <column name="title" value="Combat - Before Damage"/>
+            <column name="content" value="Player {player}, before combat damage, would you like to cast an instant or activate an ability? Describe any targets and costs, or pass priority."/>
+        </insert>
+        <insert tableName="admin_message_templates">
+            <column name="title" value="Combat - End"/>
+            <column name="content" value="Player {player}, combat is ending. Tell the administrator about any end-of-combat triggers or actions you wish to take."/>
+        </insert>
+        <insert tableName="admin_message_templates">
+            <column name="title" value="Main Phase 2"/>
+            <column name="content" value="Player {player}, review the updated saved game state. What spells, abilities or available land play would you like to make in your second main phase? Explain targets and costs."/>
+        </insert>
+        <insert tableName="admin_message_templates">
+            <column name="title" value="End Step"/>
+            <column name="content" value="Player {player}, your end step is beginning. Tell the administrator about any triggers, choices or actions you wish to make."/>
+        </insert>
+        <insert tableName="admin_message_templates">
+            <column name="title" value="Cleanup - Discard"/>
+            <column name="content" value="Player {player}, check your hand and applicable maximum hand size. If you have excess cards, tell the administrator which cards you choose to discard."/>
+        </insert>
+        <insert tableName="admin_message_templates">
+            <column name="title" value="Target Creature Will Be Removed"/>
+            <column name="content" value="Player {player}, player {sourcePlayer} is attempting to remove your {targetCard} using {sourceCard}. Would you like to respond with an instant or ability, or pass priority?"/>
+        </insert>
+        <insert tableName="admin_message_templates">
+            <column name="title" value="Spell or Ability - Response"/>
+            <column name="content" value="Player {player}, player {sourcePlayer} has put {spellOrAbility} on the stack, targeting {targets}. Would you like to respond or pass priority?"/>
+        </insert>
+        <insert tableName="admin_message_templates">
+            <column name="title" value="Triggered Ability - Choice"/>
+            <column name="content" value="Player {player}, {sourceCard} has a triggered ability: {ability}. Make the required choice and explain it to the administrator."/>
+        </insert>
+    </changeSet>
+    <changeSet id="ai-admin-message-queue" author="developer">
+        <createTable tableName="ai_admin_queue_items">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" primaryKeyName="ai_admin_queue_items_pkey" nullable="false"/>
+            </column>
+            <column name="game_session_id" type="BIGINT">
+                <constraints nullable="false" foreignKeyName="fk_ai_admin_queue_game"
+                             references="game_sessions(id)" deleteCascade="true"/>
+            </column>
+            <column name="sender_seat" type="INTEGER"><constraints nullable="false"/></column>
+            <column name="kind" type="VARCHAR(20)"><constraints nullable="false"/></column>
+            <column name="move" type="JSONB"/>
+            <column name="decision" type="JSONB"/>
+            <column name="acknowledged" type="BOOLEAN" defaultValueBoolean="false"><constraints nullable="false"/></column>
+            <column name="created_at" type="TIMESTAMP WITH TIME ZONE"><constraints nullable="false"/></column>
+        </createTable>
+        <sql>ALTER TABLE ai_admin_queue_items ADD CONSTRAINT ai_admin_queue_seat_check CHECK (sender_seat BETWEEN 1 AND 4)</sql>
+        <sql>ALTER TABLE ai_admin_queue_items ADD CONSTRAINT ai_admin_queue_kind_check
+             CHECK ((kind = 'MOVE' AND move IS NOT NULL AND decision IS NULL)
+                 OR (kind = 'DECISION' AND decision IS NOT NULL AND move IS NULL))</sql>
+        <createIndex tableName="ai_admin_queue_items" indexName="idx_ai_admin_queue_game">
+            <column name="game_session_id"/>
+            <column name="id"/>
+        </createIndex>
+        <createTable tableName="ai_admin_queue_replies">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" primaryKeyName="ai_admin_queue_replies_pkey" nullable="false"/>
+            </column>
+            <column name="queue_item_id" type="BIGINT">
+                <constraints nullable="false" foreignKeyName="fk_ai_admin_reply_item"
+                             references="ai_admin_queue_items(id)" deleteCascade="true"/>
+            </column>
+            <column name="recipient_seats" type="JSONB"><constraints nullable="false"/></column>
+            <column name="message" type="TEXT"><constraints nullable="false"/></column>
+            <column name="created_at" type="TIMESTAMP WITH TIME ZONE"><constraints nullable="false"/></column>
+        </createTable>
+        <createIndex tableName="ai_admin_queue_replies" indexName="idx_ai_admin_reply_item">
+            <column name="queue_item_id"/>
+            <column name="id"/>
+        </createIndex>
     </changeSet>
 </databaseChangeLog>

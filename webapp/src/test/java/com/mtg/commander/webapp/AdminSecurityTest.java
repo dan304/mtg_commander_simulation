@@ -3,6 +3,8 @@ package com.mtg.commander.webapp;
 import com.mtg.commander.service.PlayerSeatService;
 import com.mtg.commander.service.AiGameInformationService;
 import com.mtg.commander.service.AiMulliganService;
+import com.mtg.commander.repository.AdminMessageTemplateRepository;
+import com.mtg.commander.dto.AiGameDtos;
 import jakarta.servlet.Filter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -40,7 +42,7 @@ class AdminSecurityTest {
     @EnableWebMvc
     @Import({SecurityConfig.class, ClockConfig.class, AdminAuthController.class,
             PlayerSeatController.class, AiGameController.class, AdminMulliganController.class,
-            AiMulliganController.class})
+            AiMulliganController.class, AdminMessageTemplateController.class, AdminActiveGameController.class})
     static class TestConfig {
         @Bean
         PlayerSeatService playerSeatService() {
@@ -58,6 +60,11 @@ class AdminSecurityTest {
         }
 
         @Bean
+        AdminMessageTemplateRepository adminMessageTemplateRepository() {
+            return mock(AdminMessageTemplateRepository.class);
+        }
+
+        @Bean
         static org.springframework.context.support.PropertySourcesPlaceholderConfigurer placeholders() {
             return new org.springframework.context.support.PropertySourcesPlaceholderConfigurer();
         }
@@ -69,6 +76,8 @@ class AdminSecurityTest {
     private AiMulliganService mulligans;
     @Autowired
     private PlayerSeatService seats;
+    @Autowired
+    private AiGameInformationService gameInformation;
 
     private MockMvc mvc;
 
@@ -87,6 +96,9 @@ class AdminSecurityTest {
                 .andExpect(status().isUnauthorized());
         mvc.perform(get("/api/admin/ai/mulligans").header("X-Api-Key", "seat-key"))
                 .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/admin/message-templates").header("X-Api-Key", "seat-key"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/admin/active-game")).andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -97,6 +109,13 @@ class AdminSecurityTest {
         Cookie xsrf = login.getResponse().getCookie("XSRF-TOKEN");
 
         mvc.perform(get("/api/admin/seats").session(human)).andExpect(status().isOk());
+        mvc.perform(get("/api/admin/message-templates").session(human)).andExpect(status().isOk())
+                .andExpect(jsonPath("$").isArray());
+        when(gameInformation.getGameState()).thenReturn(new AiGameDtos.GameState("save", 2, "MAIN1", 3, 5));
+        mvc.perform(get("/api/admin/active-game").session(human).header("Origin", "http://localhost:4201"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.currentPlayerId").value(3))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("Access-Control-Allow-Origin", "http://localhost:4201"));
         mvc.perform(put("/api/admin/seats/1/human").session(human).contentType(APPLICATION_JSON)
                 .content("{\"human\":false}")).andExpect(status().isForbidden());
         mvc.perform(post("/api/admin/ai/mulligans/1/decision").session(human).contentType(APPLICATION_JSON)

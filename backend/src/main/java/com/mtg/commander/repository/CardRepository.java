@@ -15,6 +15,8 @@ public interface CardRepository extends JpaRepository<Card, Long> {
     @Query("select card.sfyllId from Card card where card.sfyllId in :scryfallIds")
     List<String> findExistingScryfallIds(@Param("scryfallIds") Collection<String> scryfallIds);
 
+    List<Card> findAllBySfyllIdIn(Collection<String> scryfallIds);
+
     Optional<Card> findFirstByNameOrderByIdAsc(String name);
     Optional<Card> findFirstByNameStartingWithOrderByIdAsc(String prefix);
 

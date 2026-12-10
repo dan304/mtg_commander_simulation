@@ -18,6 +18,8 @@ import { RouterModule, Routes } from '@angular/router';
 import { DeckAssignmentPageComponent } from './deck-assignment/deck-assignment-page.component';
 import { EndpointsOverviewModule } from './endpoints-overview/endpoints-overview.module';
 import { EndpointsOverviewComponent } from './endpoints-overview/endpoints-overview.component';
+import { ActiveGameAdministrationComponent } from './active-game-administration/active-game-administration.component';
+import { ActiveGameAdministrationModule } from './active-game-administration/active-game-administration.module';
 
 const routes: Routes = [
   { path: '', component: HomeComponent },
@@ -25,6 +27,7 @@ const routes: Routes = [
   { path: 'database-overview', component: DatabaseOverviewComponent },
   { path: 'deckassignment', component: DeckAssignmentPageComponent },
   { path: 'cardAreaPreview', component: CardAreaPreviewComponent },
+  { path: 'activeGameAdministration', component: ActiveGameAdministrationComponent },
   { path: 'endpoints-overview', component: EndpointsOverviewComponent },
   { path: '**', redirectTo: '' }
 ];
@@ -41,6 +44,7 @@ const routes: Routes = [
     CardAreaPreviewModule,
     DeckAssignmentModule,
     EndpointsOverviewModule,
+    ActiveGameAdministrationModule,
     HeaderFooterModule,
     RouterModule.forRoot(routes)
   ],

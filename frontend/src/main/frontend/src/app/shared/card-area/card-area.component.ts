@@ -31,10 +31,10 @@ export interface CreateTokenEvent {
 }
 
 @Component({
-    selector: 'app-card-area',
-    templateUrl: './card-area.component.html',
-    styleUrls: ['./card-area.component.scss'],
-    standalone: false
+  selector: 'app-card-area',
+  templateUrl: './card-area.component.html',
+  styleUrls: ['./card-area.component.scss'],
+  standalone: false
 })
 export class CardAreaComponent {
   private static nextPlayOptionsId = 0;

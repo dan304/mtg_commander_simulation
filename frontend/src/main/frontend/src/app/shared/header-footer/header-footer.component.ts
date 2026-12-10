@@ -5,10 +5,10 @@ import { Observable, catchError, map, of } from 'rxjs';
 export const APP_VERSION = 'version 0.8.5';
 
 @Component({
-    selector: 'app-header-footer',
-    templateUrl: './header-footer.component.html',
-    styleUrls: ['./header-footer.component.scss'],
-    standalone: false
+  selector: 'app-header-footer',
+  templateUrl: './header-footer.component.html',
+  styleUrls: ['./header-footer.component.scss'],
+  standalone: false
 })
 export class HeaderFooterComponent {
   readonly version$: Observable<string>;

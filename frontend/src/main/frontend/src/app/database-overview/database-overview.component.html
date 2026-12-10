@@ -4,77 +4,119 @@
 <main class="main-content">
   <h2>Database Overview</h2>
   
-  <div class="stats-container">
-    <h3>Database Statistics</h3>
-    <table class="stats-table">
-      <tr>
-        <td><strong>Total Cards:</strong></td>
-        <td>{{cardCount}}</td>
-      </tr>
-      <tr>
-        <td><strong>Players:</strong></td>
-        <td>{{playerCount}}</td>
-      </tr>
-      <tr>
-        <td><strong>Potential Commanders (Creatures + Legendary):</strong></td>
-        <td>{{potentialCommandersCount}}</td>
-      </tr>
-    </table>
-  </div>
+  <div class="content-container">
+    <!-- Left Column - 40% width -->
+    <div class="left-column">
+      <div class="stats-container">
+        <h3>Database Statistics</h3>
+        <table class="stats-table">
+          <tr>
+            <td><strong>Total Cards:</strong></td>
+            <td>{{cardCount}}</td>
+          </tr>
+          <tr>
+            <td><strong>Players:</strong></td>
+            <td>{{playerCount}}</td>
+          </tr>
+          <tr>
+            <td><strong>Potential Commanders (Creatures + Legendary):</strong></td>
+            <td>{{potentialCommandersCount}}</td>
+          </tr>
+          <tr>
+            <td><strong>Unique Saved Games:</strong></td>
+            <td>{{uniqueSavedGamesCount}}</td>
+          </tr>
+          <tr>
+            <td><strong>Complete Decks (100 cards):</strong></td>
+            <td>{{completeDecksCount}}</td>
+          </tr>
+          <tr>
+            <td><strong>Incomplete Decks (&lt;100 cards):</strong></td>
+            <td>{{incompleteDecksCount}}</td>
+          </tr>
+        </table>
+      </div>
 
-  <div class="import-stats-container">
-    <h3>Last Import Attempt</h3>
-    <table class="stats-table">
-      <tr>
-        <td><strong>Import Date:</strong></td>
-        <td>{{lastImportDate}}</td>
-      </tr>
-      <tr>
-        <td><strong>Cards Imported:</strong></td>
-        <td>{{cardsImported}}</td>
-      </tr>
-      <tr>
-        <td><strong>Unique Types Imported:</strong></td>
-        <td>{{uniqueTypesImported}}</td>
-      </tr>
-    </table>
-  </div>
+      <div class="import-stats-container">
+        <h3>Last Import Attempt</h3>
+        <table class="stats-table">
+          <tr>
+            <td><strong>Import Date:</strong></td>
+            <td>{{lastImportDate}}</td>
+          </tr>
+          <tr>
+            <td><strong>Cards Imported:</strong></td>
+            <td>{{cardsImported}}</td>
+          </tr>
+          <tr>
+            <td><strong>Unique Types Imported:</strong></td>
+            <td>{{uniqueTypesImported}}</td>
+          </tr>
+        </table>
+      </div>
 
+      <div class="import-controls">
+        <h3>Import Controls</h3>
+        <button (click)="startImport()" [disabled]="true" class="import-btn">
+          Start Full Import
+        </button>
+        <input type="file" (change)="onPrepareDeckFileChanged($event)" [disabled]="importInProgress" class="import-file">
+        <button (click)="startDeckImport()" [disabled]="importInProgress" class="import-btn">
+          {{importInProgress ? 'Importing...' : 'Start Deck Import'}}
+        </button>
+        <input type="file" accept=".jsonl,.json" (change)="onCardArtFileChanged($event)" [disabled]="importInProgress" class="import-file">
+        <button (click)="startCardArtUriImport()" [disabled]="importInProgress" class="import-btn">
+          {{importInProgress ? 'Importing...' : 'Import Scryfall Card Art URLs'}}
+        </button>
+      </div>
 
+      <p *ngIf="importMessage" role="status">{{importMessage}}</p>
+      <p *ngIf="importError" role="alert">{{importError}}</p>
 
-  <div class="import-controls">
-    <h3>Import Controls</h3>
-    <button (click)="startImport()" [disabled]="true" class="import-btn">
-      Start Full Import
-    </button>
-    <input type="file" (change)="onPrepareDeckFileChanged($event)" [disabled]="importInProgress" class="import-file">
-    <button (click)="startDeckImport()" [disabled]="importInProgress" class="import-btn">
-      {{importInProgress ? 'Importing...' : 'Start Deck Import'}}
-    </button>
-  </div>
+      <div class="import-decks-stats-container">
+        <h3>Last Deck Import Attempt</h3>
+        <table class="stats-table">
+          <tr>
+            <td><strong>Import Date:</strong></td>
+            <td>{{lastDeckImportDate}}</td>
+          </tr>
+          <tr>
+            <td><strong>Cards Imported:</strong></td>
+            <td>{{deckCardsImported}}</td>
+          </tr>
+          <tr>
+            <td><strong>Unique Types Imported:</strong></td>
+            <td>{{deckUniqueTypesImported}}</td>
+          </tr>
+        </table>
+      </div>
 
-  <p *ngIf="importMessage" role="status">{{importMessage}}</p>
-  <p *ngIf="importError" role="alert">{{importError}}</p>
+      <div class="actions">
+        <button (click)="loadDatabaseStats()" class="refresh-btn">Refresh Statistics</button>
+      </div>
+    </div>
 
-  <div class="import-decks-stats-container">
-    <h3>Last Deck Import Attempt</h3>
-    <table class="stats-table">
-      <tr>
-        <td><strong>Import Date:</strong></td>
-        <td>{{lastDeckImportDate}}</td>
-      </tr>
-      <tr>
-        <td><strong>Cards Imported:</strong></td>
-        <td>{{deckCardsImported}}</td>
-      </tr>
-      <tr>
-        <td><strong>Unique Types Imported:</strong></td>
-        <td>{{deckUniqueTypesImported}}</td>
-      </tr>
-    </table>
-  </div>
-
-  <div class="actions">
-    <button (click)="loadDatabaseStats()" class="refresh-btn">Refresh Statistics</button>
+    <!-- Right Column - 40% width -->
+    <div class="right-column">
+      <div class="table-info-container">
+        <h3>Database Tables Information</h3>
+        <table class="stats-table table-info-table">
+          <thead>
+            <tr>
+              <th>Table Name</th>
+              <th>Size (MB)</th>
+              <th>Number of Entries</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let table of tableInfo">
+              <td>{{table.tableName}}</td>
+              <td>{{table.sizeMb}}</td>
+              <td>{{table.rowCount}}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
   </div>
 </main>

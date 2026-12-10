@@ -12,7 +12,18 @@ export interface DatabaseOverview {
   cardCount: number;
   playerCount: number;
   potentialCommandersCount: number;
+  uniqueSavedGamesCount: number;
+  completeDecksCount: number;
+  incompleteDecksCount: number;
   lastImportStats: ImportStats;
+}
+
+export interface TableInfo {
+  tableName: string;
+  sizePretty: string;
+  sizeBytes: number;
+  sizeMb: number;
+  rowCount: number;
 }
 
 @Injectable({
@@ -40,6 +51,25 @@ export class ImportService {
     });
   }
 
+  importCardArtUris(file: File | null, configuredPath?: string): Observable<string> {
+    let params = new HttpParams();
+    if (configuredPath) {
+      params = params.set('path', configuredPath);
+    }
+    if (file) {
+      const formData = new FormData();
+      formData.append('file', file);
+      return this.http.post(`${this.baseUrl}/card-art-uris`, formData, {
+        params,
+        responseType: 'text'
+      });
+    }
+    return this.http.post(`${this.baseUrl}/card-art-uris`, null, {
+      params,
+      responseType: 'text'
+    });
+  }
+
   getImportStats(deckImport: boolean): Observable<ImportStats> {
     return this.http.get<ImportStats>(`${this.baseUrl}/statistics`, {
       params: new HttpParams().set('deckImport', deckImport.toString())
@@ -48,5 +78,9 @@ export class ImportService {
 
   getDatabaseOverview(): Observable<DatabaseOverview> {
     return this.http.get<DatabaseOverview>('http://localhost:8080/api/database/overview');
+  }
+
+  getTableInfo(): Observable<TableInfo[]> {
+    return this.http.get<TableInfo[]>('http://localhost:8080/api/database/table-info');
   }
 }

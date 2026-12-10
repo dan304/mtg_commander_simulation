@@ -4,10 +4,10 @@ import { Observable, catchError, map, of } from 'rxjs';
 import { APP_VERSION } from './shared/header-footer/header-footer.component';
 
 @Component({
-    selector: 'app-root',
-    templateUrl: './app.component.html',
-    styleUrls: ['./app.component.scss'],
-    standalone: false
+  selector: 'app-root',
+  templateUrl: './app.component.html',
+  styleUrls: ['./app.component.scss'],
+  standalone: false
 })
 export class AppComponent {
   title = 'commander-simulator';
@@ -21,7 +21,7 @@ export class AppComponent {
   }
 
   @HostBinding('class.dark-mode')
-  isDarkMode = false;
+    isDarkMode = false;
 
   adminMenuOpen = false;
 

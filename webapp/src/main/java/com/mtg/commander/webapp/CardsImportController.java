@@ -62,6 +62,23 @@ public class CardsImportController {
         return ResponseEntity.ok(Math.toIntExact(cardRepository.count()));
     }
 
+    @PostMapping("/card-art-uris")
+    public ResponseEntity<String> importCardArtUris(
+            @RequestParam(required = false) MultipartFile file,
+            @RequestParam(required = false) String path) throws IOException {
+        int updatedCards;
+        if (file != null && !file.isEmpty()) {
+            try (InputStream input = file.getInputStream()) {
+                updatedCards = cardsImportService.importNormalImageUris(input);
+            }
+        } else if (path != null && !path.isBlank()) {
+            updatedCards = cardsImportService.importNormalImageUris(java.nio.file.Path.of(path));
+        } else {
+            updatedCards = cardsImportService.importNormalImageUrisFromConfiguredFile();
+        }
+        return ResponseEntity.ok(String.format("Updated normal image URIs for %d cards.", updatedCards));
+    }
+
     @PostMapping("/deck")
     @Transactional(rollbackFor = IOException.class)
     public ResponseEntity<String> importDeck(@RequestParam("file") MultipartFile file) throws IOException {

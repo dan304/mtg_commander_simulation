@@ -27,10 +27,10 @@ interface PendingCardMove extends CardDragStartedEvent {
 }
 
 @Component({
-    selector: 'app-game-page',
-    templateUrl: './game-page.component.html',
-    styleUrls: ['./game-page.component.scss'],
-    standalone: false
+  selector: 'app-game-page',
+  templateUrl: './game-page.component.html',
+  styleUrls: ['./game-page.component.scss'],
+  standalone: false
 })
 export class GamePageComponent implements OnInit {
   title: string = 'Commander Game';
@@ -354,7 +354,7 @@ export class GamePageComponent implements OnInit {
           const counter = card.counters.find(c => c.getType() === event.counterType && c.getName() === event.counterName);
           if (counter) {
             counter.setAmount(counter.getAmount() - event.counterAmount);
-            if (counter.getAmount() <= 0) card.counters.splice(card.counters.indexOf(counter), 1);
+            if (counter.getAmount() <= 0) {card.counters.splice(card.counters.indexOf(counter), 1);}
           }
         }
       }
@@ -483,11 +483,11 @@ export class GamePageComponent implements OnInit {
 
   private getPlayerArea(player: Player, area: CardAreaKey): Card[] {
     switch (area) {
-      case 'hand': return player.hand;
-      case 'battlefield': return player.battlefield;
-      case 'graveyard': return player.graveyard;
-      case 'exiled': return player.exiled;
-      case 'lands': return player.lands;
+    case 'hand': return player.hand;
+    case 'battlefield': return player.battlefield;
+    case 'graveyard': return player.graveyard;
+    case 'exiled': return player.exiled;
+    case 'lands': return player.lands;
     }
   }
 
@@ -544,14 +544,14 @@ export class GamePageComponent implements OnInit {
 
   getInteractionTitle(): string {
     switch (this.activeInteraction) {
-      case 'draw': return 'Draw Cards';
-      case 'poison': return 'Set Poison Counters';
-      case 'commander-damage': return 'Set Commander Damage';
-      case 'life': return 'Set Life';
-      case 'hand': return 'Edit Hand';
-      case 'scry': return 'Scry';
-      case 'surveil': return 'Surveil';
-      default: return 'Player Interaction';
+    case 'draw': return 'Draw Cards';
+    case 'poison': return 'Set Poison Counters';
+    case 'commander-damage': return 'Set Commander Damage';
+    case 'life': return 'Set Life';
+    case 'hand': return 'Edit Hand';
+    case 'scry': return 'Scry';
+    case 'surveil': return 'Surveil';
+    default: return 'Player Interaction';
     }
   }
 
@@ -583,69 +583,69 @@ export class GamePageComponent implements OnInit {
     }
 
     switch (this.activeInteraction) {
-      case 'draw': {
-        const amount = this.getInteractionAmount(1, 999);
-        if (amount === null) {
-          return;
-        }
-        const drawCount = Math.min(amount, player.deck.length);
-        if (drawCount === 0) {
-          this.interactionError = 'There are no cards left in this player’s deck.';
-          return;
-        }
-        for (let i = 0; i < drawCount; i++) {
-          const card = player.deck.shift();
-          if (card) {
-            player.hand.push(card);
-          }
-        }
-        if (drawCount < amount) {
-          this.interactionError = `Only ${drawCount} card(s) were available in the deck.`;
-          return;
-        }
-        this.closeInteraction();
+    case 'draw': {
+      const amount = this.getInteractionAmount(1, 999);
+      if (amount === null) {
         return;
       }
-      case 'poison': {
-        const amount = this.getInteractionAmount(0, 999);
-        if (amount === null) {
-          return;
-        }
-        player.poisonCounters = amount;
-        this.closeInteraction();
+      const drawCount = Math.min(amount, player.deck.length);
+      if (drawCount === 0) {
+        this.interactionError = 'There are no cards left in this player’s deck.';
         return;
       }
-      case 'commander-damage': {
-        const amount = this.getInteractionAmount(0, 999);
-        const sourceId = this.commanderDamageSourcePlayerId;
-        if (amount === null) {
-          return;
+      for (let i = 0; i < drawCount; i++) {
+        const card = player.deck.shift();
+        if (card) {
+          player.hand.push(card);
         }
-        if (sourceId === null || sourceId === player.playerId) {
-          this.interactionError = 'Choose another player as the commander damage source.';
-          return;
-        }
-        player.commanderDamageByPlayerId[sourceId] = amount;
-        this.closeInteraction();
+      }
+      if (drawCount < amount) {
+        this.interactionError = `Only ${drawCount} card(s) were available in the deck.`;
         return;
       }
-      case 'life': {
-        const amount = this.getInteractionAmount(-999, 999);
-        if (amount === null) {
-          return;
-        }
-        player.setLifeTo(amount);
-        this.closeInteraction();
+      this.closeInteraction();
+      return;
+    }
+    case 'poison': {
+      const amount = this.getInteractionAmount(0, 999);
+      if (amount === null) {
         return;
       }
-      case 'scry':
-      case 'surveil':
-        if (this.applyTopCardAction(player, this.activeInteraction)) {
-          this.closeInteraction();
-        }
+      player.poisonCounters = amount;
+      this.closeInteraction();
+      return;
+    }
+    case 'commander-damage': {
+      const amount = this.getInteractionAmount(0, 999);
+      const sourceId = this.commanderDamageSourcePlayerId;
+      if (amount === null) {
         return;
-      case 'hand':
+      }
+      if (sourceId === null || sourceId === player.playerId) {
+        this.interactionError = 'Choose another player as the commander damage source.';
         return;
+      }
+      player.commanderDamageByPlayerId[sourceId] = amount;
+      this.closeInteraction();
+      return;
+    }
+    case 'life': {
+      const amount = this.getInteractionAmount(-999, 999);
+      if (amount === null) {
+        return;
+      }
+      player.setLifeTo(amount);
+      this.closeInteraction();
+      return;
+    }
+    case 'scry':
+    case 'surveil':
+      if (this.applyTopCardAction(player, this.activeInteraction)) {
+        this.closeInteraction();
+      }
+      return;
+    case 'hand':
+      return;
     }
   }
 

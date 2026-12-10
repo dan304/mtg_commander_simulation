@@ -115,6 +115,10 @@ The local backend normally runs at `http://localhost:8080`. A human must load or
 
 `GET /api/ai/v1/game/planned-play` reads the current plan; `PUT` to that path accepts a body such as `{"turnNumber":1,"phase":"MAIN1","playerSeatId":1,"gameVersion":0,"status":"PENDING","newToBattlefield":[],"newToLandsZone":[],"playExplanationText":"My plan"}`. Use the actual turn, current player and version from `/game/state`. The human handles confirmation and game changes. Do not assume the API automatically draws cards, advances phases, calculates mana, finds playable cards, declares attacks, or resolves combat. Those dedicated endpoints are not implemented.
 
+### Submitting moves and decisions
+
+For the human administrator's queue, `POST /api/ai/v1/me/queue` using your seat key. Use the active `slotKey` from `/game/state`. Submit a move such as `{"slotKey":"save1","kind":"MOVE","move":{"cards":[{"cardName":"Example card","targets":["Player 3"]}],"comment":"My plan"}}`, or a decision such as `{"slotKey":"save1","kind":"DECISION","decision":{"choice":"TreasureToken","reasoning":"Need more mana"}}`. The sender is determined from your key; both `cards` and each card's `targets` must be arrays (which may be empty). A successful submission returns HTTP 201 and `{"id":123}`. The administrator reviews it; submitting it does not execute a move or create a lease. An inactive slot returns 409. Admin replies are stored for future orchestration but cannot yet be delivered to AI players. One-of draw/token decision leases are not implemented.
+
 ### Human-approved leases for effects
 
 1. `POST /api/ai/v1/access-requests` with, for example, `{"scope":"SCRY","targetSeat":1,"sourceCardName":"Example card","reason":"Scry 2","amount":2,"cardFilter":null}`. Response: `{"id":42,"status":"PENDING"}`. Scopes are `HAND_VIEW`, `LIBRARY_TOP_N`, `LIBRARY_SEARCH`, `DRAW`, `DISCARD`, `SCRY`, `SURVEIL`, and `SEARCH_AND_MOVE`. Target seat is the affected player, not your authentication.

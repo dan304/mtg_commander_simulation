@@ -2,7 +2,10 @@ package com.mtg.commander.service;
 
 import com.mtg.commander.model.ImportStats;
 import com.mtg.commander.repository.CardRepository;
+import com.mtg.commander.repository.DeckCardRepository;
+import com.mtg.commander.repository.GameSessionRepository;
 import com.mtg.commander.repository.ImportStatsRepository;
+import com.mtg.commander.repository.PlayerRepository;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -12,15 +15,21 @@ public class DatabaseStatisticsService {
     
     private final CardRepository cardRepository;
     private final ImportStatsRepository importStatsRepository;
-    private final com.mtg.commander.repository.PlayerRepository playerRepository;
+    private final PlayerRepository playerRepository;
+    private final GameSessionRepository gameSessionRepository;
+    private final DeckCardRepository deckCardRepository;
 
     public DatabaseStatisticsService(
             CardRepository cardRepository,
             ImportStatsRepository importStatsRepository,
-            com.mtg.commander.repository.PlayerRepository playerRepository) {
+            PlayerRepository playerRepository,
+            GameSessionRepository gameSessionRepository,
+            DeckCardRepository deckCardRepository) {
         this.cardRepository = cardRepository;
         this.importStatsRepository = importStatsRepository;
         this.playerRepository = playerRepository;
+        this.gameSessionRepository = gameSessionRepository;
+        this.deckCardRepository = deckCardRepository;
     }
     
     /**
@@ -74,5 +83,29 @@ public class DatabaseStatisticsService {
     public void saveImportStats(LocalDateTime importDate, int cardsImported, int uniqueTypesImported, boolean typeDeck) {
         ImportStats stats = new ImportStats(importDate, cardsImported, uniqueTypesImported, typeDeck);
         importStatsRepository.save(stats);
+    }
+    
+    /**
+     * Get count of unique saved games (game sessions that can be loaded)
+     * @return number of unique saved games
+     */
+    public long getUniqueSavedGamesCount() {
+        return gameSessionRepository.countDistinctSlotKeys();
+    }
+    
+    /**
+     * Get count of complete decks (exactly 100 cards)
+     * @return number of complete decks
+     */
+    public long getCompleteDecksCount() {
+        return deckCardRepository.countDecksWithExactCardCount(100);
+    }
+    
+    /**
+     * Get count of incomplete decks (less than 100 cards)
+     * @return number of incomplete decks
+     */
+    public long getIncompleteDecksCount() {
+        return deckCardRepository.countDecksWithLessThanCardCount(100);
     }
 }

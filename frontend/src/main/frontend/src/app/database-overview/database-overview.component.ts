@@ -1,18 +1,21 @@
 import { Component, OnInit } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
-import { ImportService } from '../import.service';
+import { ImportService, TableInfo } from '../import.service';
 import { forkJoin } from 'rxjs';
 
 @Component({
-    selector: 'app-database-overview',
-    templateUrl: './database-overview.component.html',
-    styleUrls: ['./database-overview.component.scss'],
-    standalone: false
+  selector: 'app-database-overview',
+  templateUrl: './database-overview.component.html',
+  styleUrls: ['./database-overview.component.scss'],
+  standalone: false
 })
 export class DatabaseOverviewComponent implements OnInit {
   cardCount = 0;
   playerCount = 0;
   potentialCommandersCount = 0;
+  uniqueSavedGamesCount = 0;
+  completeDecksCount = 0;
+  incompleteDecksCount = 0;
   lastImportDate = 'never';
   cardsImported = 0;
   uniqueTypesImported = 0;
@@ -23,6 +26,8 @@ export class DatabaseOverviewComponent implements OnInit {
   lastDeckImportDate = 'never';
   deckCardsImported = 0;
   deckUniqueTypesImported = 0;
+  cardArtFile: File | null = null;
+  tableInfo: TableInfo[] = [];
 
   constructor(private importService: ImportService) { }
 
@@ -33,18 +38,23 @@ export class DatabaseOverviewComponent implements OnInit {
   loadDatabaseStats(): void {
     forkJoin({
       overview: this.importService.getDatabaseOverview(),
-      deck: this.importService.getImportStats(true)
+      deck: this.importService.getImportStats(true),
+      tableInfo: this.importService.getTableInfo()
     }).subscribe({
-      next: ({ overview, deck }) => {
+      next: ({ overview, deck, tableInfo }) => {
         this.cardCount = overview.cardCount;
         this.playerCount = overview.playerCount;
         this.potentialCommandersCount = overview.potentialCommandersCount;
+        this.uniqueSavedGamesCount = overview.uniqueSavedGamesCount;
+        this.completeDecksCount = overview.completeDecksCount;
+        this.incompleteDecksCount = overview.incompleteDecksCount;
         this.lastImportDate = overview.lastImportStats.importDate ?? 'never';
         this.cardsImported = overview.lastImportStats.cardsImported;
         this.uniqueTypesImported = overview.lastImportStats.uniqueTypesImported;
         this.lastDeckImportDate = deck.importDate ?? 'never';
         this.deckCardsImported = deck.cardsImported;
         this.deckUniqueTypesImported = deck.uniqueTypesImported;
+        this.tableInfo = tableInfo;
       },
       error: error => this.importError = this.getErrorMessage(error)
     });
@@ -87,6 +97,28 @@ export class DatabaseOverviewComponent implements OnInit {
     this.importMessage = '';
     this.importError = '';
     this.importService.importDeck(this.preparedDeckFile).subscribe({
+      next: (response) => {
+        this.importMessage = response;
+        this.importInProgress = false;
+        this.loadDatabaseStats();
+      },
+      error: (error) => {
+        this.importError = this.getErrorMessage(error);
+        this.importInProgress = false;
+      }
+    });
+  }
+
+  onCardArtFileChanged(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    this.cardArtFile = input.files && input.files.length > 0 ? input.files[0] : null;
+  }
+
+  startCardArtUriImport(): void {
+    this.importInProgress = true;
+    this.importMessage = '';
+    this.importError = '';
+    this.importService.importCardArtUris(this.cardArtFile).subscribe({
       next: (response) => {
         this.importMessage = response;
         this.importInProgress = false;

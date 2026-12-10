@@ -1,0 +1,37 @@
+export interface AiMoveCard {
+  cardName: string;
+  targets: string[];
+}
+
+export interface AiMove {
+  cards: AiMoveCard[];
+  comment: string;
+}
+
+export interface AiDecision {
+  choice: string;
+  reasoning: string;
+}
+
+export interface AiQueueReply {
+  id: number;
+  recipientSeats: number[];
+  message: string;
+  createdAt: string;
+}
+
+export interface AiQueueItem {
+  id: number;
+  senderSeat: number;
+  kind: 'MOVE' | 'DECISION';
+  move: AiMove | null;
+  decision: AiDecision | null;
+  acknowledged: boolean;
+  createdAt: string;
+  replies: AiQueueReply[];
+}
+
+export interface AiAdminQueue {
+  slotKey: string;
+  items: AiQueueItem[];
+}

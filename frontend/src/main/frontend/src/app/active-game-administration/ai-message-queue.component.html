@@ -1,0 +1,56 @@
+<section class="queue" aria-labelledby="queue-heading">
+  <div class="queue-heading">
+    <h2 id="queue-heading">Moves &amp; decisions</h2>
+    <button type="button" (click)="refresh()" aria-label="Refresh queue"><i class="fa-solid fa-rotate" aria-hidden="true"></i></button>
+  </div>
+  <p class="hint">Saved replies are not delivered to AI players yet. Decisions do not create or execute leases.</p>
+  <p *ngIf="queue">Active save: {{queue.slotKey}}</p>
+  <p *ngIf="loadError" role="alert">{{loadError}}</p>
+  <p *ngIf="queue && queue.items.length === 0">No moves or decisions received.</p>
+  <div class="message-list" aria-label="AI message queue">
+    <article class="message" *ngFor="let item of queue?.items; trackBy: trackItem">
+      <header>
+        <button type="button" class="status-button" (click)="acknowledge(item)"
+                [disabled]="item.acknowledged || pending.has(item.id)"
+                [attr.aria-label]="item.acknowledged ? 'Acknowledged' : 'Acknowledge outstanding message'"
+                [title]="item.acknowledged ? 'Acknowledged or replied to' : 'Outstanding: click to acknowledge'">
+          <i class="fa-solid" [ngClass]="item.acknowledged ? 'fa-circle-check acknowledged' : 'fa-triangle-exclamation outstanding'" aria-hidden="true"></i>
+        </button>
+        <strong>Player {{item.senderSeat}} &middot; {{item.kind === 'MOVE' ? 'Move' : 'Decision'}}</strong>
+      </header>
+      <small>{{item.createdAt | date:'short'}}</small>
+      <ng-container *ngIf="item.move as move">
+        <ul *ngIf="move.cards.length">
+          <li *ngFor="let card of move.cards">
+            {{card.cardName}}<span *ngIf="card.targets.length"> &rarr; {{card.targets.join(', ')}}</span>
+          </li>
+        </ul>
+        <p>{{move.comment}}</p>
+      </ng-container>
+      <ng-container *ngIf="item.decision as decision">
+        <p><strong>Choice:</strong> {{decision.choice}}</p>
+        <p><strong>Reasoning:</strong> {{decision.reasoning}}</p>
+      </ng-container>
+
+      <div class="reply" *ngFor="let reply of item.replies">
+        <small>Admin &rarr; Player {{reply.recipientSeats.join(', ')}} &middot; {{reply.createdAt | date:'short'}}</small>
+        <p>{{reply.message}}</p>
+        <small>Saved; not delivered</small>
+      </div>
+      <details>
+        <summary>Reply / inform players</summary>
+        <fieldset>
+          <legend>Intended AI recipients</legend>
+          <label *ngFor="let seat of aiSeats">
+            <input type="checkbox" [disabled]="pending.has(item.id)" [checked]="draft(item).recipients.includes(seat.seat)"
+                   (change)="setRecipient(item, seat.seat, $event)"> Player {{seat.seat}}
+          </label>
+        </fieldset>
+        <label [attr.for]="'reply-' + item.id">Reply</label>
+        <textarea [id]="'reply-' + item.id" rows="3" maxlength="4000" [disabled]="pending.has(item.id)" [(ngModel)]="draft(item).message"></textarea>
+        <button type="button" (click)="saveReply(item)" [disabled]="pending.has(item.id)">Save reply</button>
+      </details>
+      <p *ngIf="errors[item.id]" role="alert">{{errors[item.id]}}</p>
+    </article>
+  </div>
+</section>

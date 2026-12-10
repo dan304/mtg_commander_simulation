@@ -1,7 +1,7 @@
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { GameSession, NEW_SAVE_SLOT } from '../../../entities/GameSession';
 import { Phase } from '../../../entities/Phase';
-import { DEFAULT_GAME_RULES, GameRulesDto } from '../../../services/GameStateApiService';
+import { GameRulesDto } from '../../../services/GameStateApiService';
 
 export interface NewSaveConfiguration {
   title: string;
@@ -9,10 +9,10 @@ export interface NewSaveConfiguration {
 }
 
 @Component({
-    selector: 'app-game-footer',
-    templateUrl: './game-header-footer.component.html',
-    styleUrls: ['./game-header-footer.component.scss'],
-    standalone: false
+  selector: 'app-game-footer',
+  templateUrl: './game-header-footer.component.html',
+  styleUrls: ['./game-header-footer.component.scss'],
+  standalone: false
 })
 export class GameHeaderFooterComponent {
   @Input() currentPhase: Phase = Phase.UPKEEP;

@@ -1,0 +1,45 @@
+<main class="administration">
+  <h1>Active Game Administration</h1>
+  <div class="workspace">
+    <app-ai-message-queue *ngIf="administrationReady" [aiSeats]="aiSeats"></app-ai-message-queue>
+    <div class="main-content">
+  <section class="panel" aria-labelledby="game-heading">
+    <h2 id="game-heading">Saved active game</h2>
+    <p>Information reflects the saved game, not unsaved changes in the game page.</p>
+    <div *ngIf="game as current">
+      <p><strong>Save:</strong> {{current.slotKey}} &middot; <strong>Turn:</strong> {{current.turnNumber}}
+        &middot; <strong>Phase:</strong> {{current.currentPhase}}
+        &middot; <strong>Current player:</strong> {{current.currentPlayerId ?? 'Unknown'}}
+        &middot; <strong>Version:</strong> {{current.version}}</p>
+    </div>
+    <p *ngIf="gameError" role="alert">{{gameError}}</p>
+    <button type="button" (click)="refreshGame()">Refresh game information</button>
+  </section>
+
+  <section class="panel" aria-labelledby="message-heading">
+    <h2 id="message-heading">Message an AI player</h2>
+    <p>Delivery is not implemented yet. Send currently posts to a future endpoint and cannot reach an AI.</p>
+    <p *ngIf="loadError" role="alert">{{loadError}} <button type="button" (click)="loadAdministration()">Retry</button></p>
+    <p *ngIf="!loadError && aiSeats.length === 0">No AI seats are configured. Configure them in Deck Assignment.</p>
+    <label for="template">Message template</label>
+    <select id="template" [(ngModel)]="selectedTemplateId" (ngModelChange)="selectTemplate()">
+      <option [ngValue]="null">Select a template</option>
+      <option *ngFor="let template of templates" [ngValue]="template.id">{{template.title}}</option>
+    </select>
+    <p class="hint">Selecting a template replaces the current draft. Replace placeholders in braces before sending.</p>
+    <label for="target-seat">Target AI player</label>
+    <select id="target-seat" [(ngModel)]="targetSeat">
+      <option [ngValue]="null">Select an AI player</option>
+      <option *ngFor="let seat of aiSeats" [ngValue]="seat.seat">Player {{seat.seat}}</option>
+    </select>
+    <label for="message">Message</label>
+    <textarea id="message" rows="10" [(ngModel)]="message"></textarea>
+    <button type="button" (click)="send()" [disabled]="sending || targetSeat === null || !message.trim()">
+      {{sending ? 'Sending...' : 'Send'}}
+    </button>
+    <p *ngIf="sendStatus" role="status">{{sendStatus}}</p>
+    <p *ngIf="sendError" role="alert">{{sendError}}</p>
+  </section>
+    </div>
+  </div>
+</main>

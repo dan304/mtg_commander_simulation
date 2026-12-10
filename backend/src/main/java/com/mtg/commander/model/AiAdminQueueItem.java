@@ -1,0 +1,41 @@
+package com.mtg.commander.model;
+
+import com.mtg.commander.dto.AiAdminQueueDtos;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import lombok.Getter;
+import lombok.Setter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
+import java.time.Instant;
+
+@Entity
+@Getter
+@Setter
+@Table(name = "ai_admin_queue_items")
+public class AiAdminQueueItem {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+    @Column(name = "game_session_id", nullable = false)
+    private Long gameSessionId;
+    @Column(name = "sender_seat", nullable = false)
+    private int senderSeat;
+    @Column(nullable = false, length = 20)
+    private String kind;
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    private AiAdminQueueDtos.Move move;
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    private AiAdminQueueDtos.Decision decision;
+    @Column(nullable = false)
+    private boolean acknowledged;
+    @Column(name = "created_at", nullable = false)
+    private Instant createdAt;
+}

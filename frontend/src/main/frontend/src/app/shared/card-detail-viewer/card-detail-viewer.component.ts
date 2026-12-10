@@ -16,10 +16,10 @@ export interface TokenStackActionEvent {
 }
 
 @Component({
-    selector: 'app-card-detail-viewer',
-    templateUrl: './card-detail-viewer.component.html',
-    styleUrls: ['./card-detail-viewer.component.scss'],
-    standalone: false
+  selector: 'app-card-detail-viewer',
+  templateUrl: './card-detail-viewer.component.html',
+  styleUrls: ['./card-detail-viewer.component.scss'],
+  standalone: false
 })
 export class CardDetailViewerComponent implements OnChanges {
   @Input() card: Card | null = null;
@@ -96,7 +96,7 @@ export class CardDetailViewerComponent implements OnChanges {
     }
 
     if (this.card.isToken && this.stackCount > 0) {
-      if (!this.emitCounterAction('ADD_COUNTER', amount, name)) return;
+      if (!this.emitCounterAction('ADD_COUNTER', amount, name)) {return;}
     } else {
       this.card.addCounter(new Counter(this.selectedCounterType, amount, name));
     }
@@ -132,7 +132,7 @@ export class CardDetailViewerComponent implements OnChanges {
     }
 
     if (this.card.isToken && this.stackCount > 0) {
-      if (!this.emitCounterAction('REMOVE_COUNTER', amount, name)) return;
+      if (!this.emitCounterAction('REMOVE_COUNTER', amount, name)) {return;}
       this.counterMessage = '';
       return;
     }

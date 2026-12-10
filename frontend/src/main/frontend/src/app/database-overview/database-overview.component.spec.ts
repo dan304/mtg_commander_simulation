@@ -8,7 +8,12 @@ import { DatabaseOverviewComponent } from './database-overview.component';
 describe('DatabaseOverviewComponent imports', () => {
   it('disables the full import, removes test import, and refreshes deck statistics after upload', async () => {
     const upload = new Subject<string>();
-    const service = jasmine.createSpyObj('ImportService', ['getDatabaseOverview', 'getImportStats', 'importDeck']);
+    const service = jasmine.createSpyObj('ImportService', [
+      'getDatabaseOverview',
+      'getImportStats',
+      'importDeck',
+      'importCardArtUris'
+    ]);
     service.getDatabaseOverview.and.returnValue(of({
       cardCount: 123, playerCount: 4, potentialCommandersCount: 10,
       lastImportStats: { importDate: null, cardsImported: 123, uniqueTypesImported: 2 }
@@ -24,7 +29,7 @@ describe('DatabaseOverviewComponent imports', () => {
     const fixture = TestBed.createComponent(DatabaseOverviewComponent);
     fixture.detectChanges();
     const buttons: HTMLButtonElement[] = Array.from(fixture.nativeElement.querySelectorAll('.import-controls button'));
-    expect(buttons.length).toBe(2);
+    expect(buttons.length).toBe(3);
     expect(buttons[0].disabled).toBeTrue();
     expect(fixture.componentInstance.cardCount).toBe(123);
     const file = new File(['Name Test\nDeck\n1 Card'], 'deck.txt', { type: 'text/plain' });

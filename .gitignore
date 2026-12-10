@@ -10,3 +10,5 @@
 /webapp/target/classes/
 /import cards/default-cards-20261109100640.jsonl
 target/
+/frontend/src/main/frontend/dist/
+/commander_db_dump.sql

@@ -30,6 +30,48 @@ It sets the specified version; it does not increment it automatically.
 - Start a fresh game from the Home page with the currently assigned decks
 - Expanded single-player view with arrow-key navigation between players
 - Card area with horizontal scrolling and a highlighted selected card
+- Active Game Administration offers editable, database-backed turn and response message templates
+
+## Active Game Administration
+
+Open **Administration → Active Game Administration** to see the saved active game's turn, phase,
+player and version. Unsaved changes on the game page are not reflected. Select a template and an
+AI-controlled seat, then edit the draft and replace its `{placeholders}` manually. Selecting another
+template replaces the draft; edits do not change the stored template. Seat configuration is managed
+in Deck Assignment, and loading seats and templates requires the normal admin login.
+
+Liquibase creates and populates `admin_message_templates`; the human-only
+`GET /api/admin/message-templates` returns the templates and `GET /api/admin/active-game` returns
+the saved game summary. Send posts
+`{"targetSeat": 2, "message": "..."}` to `/api/admin/ai/messages` using the admin session and CSRF
+token. **That endpoint and the AI orchestrator do not exist yet:** those outgoing messages are not
+delivered or saved automatically. The page reports an error if the request fails.
+
+### Moves and decisions queue
+
+The left-hand queue shows moves and decisions for the currently active saved game. It refreshes every
+10 seconds and can also be refreshed manually. The warning icon marks an outstanding item; clicking it
+acknowledges the item. Saving an admin reply with one or more intended AI seats also acknowledges it.
+Replies are stored in the thread but **are not delivered**; the future orchestrator must implement delivery.
+Messages and replies stay attached to their saved game; creating a snapshot does not copy the queue.
+
+An AI-controlled seat can submit a move or decision using its own `X-Api-Key` to
+`POST /api/ai/v1/me/queue`. The `slotKey` must match the currently active game. Examples:
+
+```json
+{"slotKey":"save1","kind":"MOVE","move":{"cards":[{"cardName":"Example card","targets":["Player 3"]}],"comment":"My plan"}}
+```
+```json
+{"slotKey":"save1","kind":"DECISION","decision":{"choice":"TreasureToken","reasoning":"Need more mana"}}
+```
+
+The `cards` and `targets` arrays may be empty; the comment, choice and reasoning must be nonempty.
+The sender seat comes from the API key, not the body. `GET /api/admin/ai/queue` lists the active
+game's queue, while human-only `POST /api/admin/ai/queue/{id}/acknowledge` and
+`POST /api/admin/ai/queue/{id}/replies` acknowledge or save a reply. Reply bodies have the form
+`{"recipientSeats":[2,3],"message":"..."}`. Admin routes require the session and CSRF protection
+described below. These submissions and replies do not alter game state or grant action leases.
+Linking an admin decision request to mutually exclusive one-use draw/token leases is deferred.
 
 ## Deck Assignment and Game Features (version 0.7.0)
 
