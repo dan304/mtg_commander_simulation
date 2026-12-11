@@ -33,126 +33,18 @@
             <span class="play-card-label">Play...</span>
           </button>
           @for (card of filteredCards; track card) {
-            <div
-              class="card-box"
-              [class.selected-card]="isSelected(card)"
-              [class.attached-to-selected]="isAttachedToSelected(card)"
+            <app-card-box
+              [card]="card"
+              [bulkArtSide]="bulkArtSide"
+              [selected]="isSelected(card)"
+              [attachedToSelected]="isAttachedToSelected(card)"
               [draggable]="playerId > 0"
-              [attr.aria-label]="playerName ? card.getName() + ' owned by ' + playerName : card.getName()"
-              role="button"
-              tabindex="0"
-              (dragstart)="startCardDrag($event, card)"
-              (dragend)="endCardDrag()"
-              (click)="selectCard(card)"
-              (keydown.enter)="selectCard(card)"
-              (keydown.space)="selectCard(card); $event.preventDefault()">
-              <input
-                class="card-name"
-                type="text"
-                [value]="card.getName()"
-                [title]="card.getName()"
-                [attr.aria-label]="'Card name: ' + card.getName()"
-                readonly>
-                @if (card.isToken && card.stackCount > 1) {
-                  <span class="token-stack-count" [attr.aria-label]="card.stackCount + ' tokens stacked'">
-                    ×{{card.stackCount}}
-                  </span>
-                  <i class="token-stack-icon fa-solid fa-layer-group" aria-hidden="true" title="Token stack"></i>
-                }
-                @if (card.foretold) {
-                  <span class="foretold-badge">Foretold</span>
-                }
-                @if (areaKey === 'exiled') {
-                  <div class="exile-flags" (click)="$event.stopPropagation()">
-                    <label>
-                      <input type="checkbox" [checked]="card.faceDown" (change)="setFaceDown(card, $event)">
-                      Face down
-                    </label>
-                    <label>
-                      <input type="checkbox" [checked]="card.foretold" (change)="setForetold(card, $event)">
-                      Foretold
-                    </label>
-                  </div>
-                }
-                <span class="mana-cost" [title]="card.getManaCost()">
-                  {{card.getManaCost()}}
-                </span>
-                <div class="card-dropdown" title="counters">
-                  <i class="pi pi-database" aria-hidden="true"></i>
-                  <select
-                    aria-label="Counters"
-                    (click)="$event.stopPropagation()"
-                    (keydown.enter)="$event.stopPropagation()"
-                    (keydown.space)="$event.stopPropagation()">
-                    <option value="" selected disabled>
-                      {{card.counters.length ? 'Counters' : 'No counters'}}
-                    </option>
-                    @for (counter of card.counters; track counter.getName()) {
-                      <option>{{counter.getName()}} ({{counter.getAmount()}})</option>
-                    }
-                  </select>
-                </div>
-                <div class="card-dropdown" title="Attached equipment and auras">
-                  <i class="pi pi-link" aria-hidden="true"></i>
-                  <select
-                    aria-label="Attached equipment and auras"
-                    (click)="$event.stopPropagation()"
-                    (keydown.enter)="$event.stopPropagation()"
-                    (keydown.space)="$event.stopPropagation()">
-                    <option value="" selected disabled>
-                      {{card.attached.length ? 'Attached cards' : 'No attached cards'}}
-                    </option>
-                    @for (attachedCard of card.attached; track attachedCard) {
-                      <option>{{attachedCard.getName()}}</option>
-                    }
-                  </select>
-                </div>
-                <i
-                  class="tapped-status pi pi-arrow-up"
-                  [class.tapped]="card.tapped"
-                  [title]="card.tapped ? 'tapped' : 'untapped'"
-                  [attr.aria-label]="card.tapped ? 'tapped' : 'untapped'"
-                  role="button"
-                  tabindex="0"
-                  (click)="card.tapped = !card.tapped; $event.stopPropagation()"
-                  (keydown.enter)="card.tapped = !card.tapped; $event.preventDefault(); $event.stopPropagation()"
-                  (keydown.space)="card.tapped = !card.tapped; $event.preventDefault(); $event.stopPropagation()">
-                </i>
-                @if (card.summoningSick) {
-                  <i
-                    class="summoning-sick-status pi pi-clock"
-                    title="summoning sick"
-                    aria-label="summoning sick"
-                    role="img">
-                  </i>
-                }
-                @if (isCreature(card)) {
-                  <span
-                    *ngIf="card.rawStats"
-                    class="creature-stats stats-toggle"
-                    role="button"
-                    tabindex="0"
-                    title="Click to show stats with counters and attachments"
-                    aria-label="Show modified power and toughness"
-                    (click)="toggleRawStats(card)"
-                    (keydown.enter)="toggleRawStats(card)"
-                    (keydown.space)="toggleRawStats(card); $event.preventDefault()">
-                    {{card.getPower()}} / {{card.getToughness()}}
-                  </span>
-                  <span
-                    *ngIf="!card.rawStats"
-                    class="creature-stats-additional stats-toggle"
-                    role="button"
-                    tabindex="0"
-                    title="Click to show base power and toughness"
-                    aria-label="Show base power and toughness"
-                    (click)="toggleRawStats(card)"
-                    (keydown.enter)="toggleRawStats(card)"
-                    (keydown.space)="toggleRawStats(card); $event.preventDefault()">
-                    {{calculateFullPower(card)}} / {{calculateFullToughness(card)}}
-                  </span>
-                }
-              </div>
+              [areaKey]="areaKey"
+              [playerName]="playerName"
+              (cardDragStarted)="startCardDrag($event, card)"
+              (cardDragEnded)="endCardDrag()"
+              (cardSelected)="selectCard(card)">
+            </app-card-box>
             }
             @if (filteredCards.length === 0) {
               <p class="empty-message">

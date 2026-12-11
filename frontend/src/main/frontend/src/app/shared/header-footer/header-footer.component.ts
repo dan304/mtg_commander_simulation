@@ -2,7 +2,7 @@ import { Component } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, catchError, map, of } from 'rxjs';
 
-export const APP_VERSION = 'version 0.8.5';
+export const APP_VERSION = 'version 0.8.6';
 
 @Component({
   selector: 'app-header-footer',
@@ -14,7 +14,7 @@ export class HeaderFooterComponent {
   readonly version$: Observable<string>;
 
   constructor(http: HttpClient) {
-    this.version$ = http.get<{version: string}>('http://localhost:8080/api/version').pipe(
+    this.version$ = http.get<{version: string}>('http://localhost:8082/api/version').pipe(
       map(response => `version ${response.version}`),
       catchError(() => of(APP_VERSION))
     );

@@ -19,7 +19,7 @@ public class CardsFromJsonParserFactory {
     
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
     private static final Pattern TYPE_TOKEN = Pattern.compile("\\bTime Lord\\b|\\S+");
-    private static final Set<String> discoveredTypes = ConcurrentHashMap.newKeySet();
+    private static final Set<String> DISCOVERED_TYPES = ConcurrentHashMap.newKeySet();
     
     /**
      * Parses a JSONL file containing card data and converts it to our Card objects
@@ -37,7 +37,9 @@ public class CardsFromJsonParserFactory {
             while ((line = reader.readLine()) != null) {
                 lineNumber++;
                 
-                if (line.trim().isEmpty()) continue;
+                if (line.trim().isEmpty()) {
+                    continue;
+                }
                 
                 convertedCards.add(parseCard(line, lineNumber));
             }
@@ -45,7 +47,7 @@ public class CardsFromJsonParserFactory {
         
         // Print discovered creature types
         System.out.println("Discovered Card Types:");
-        for (String type : discoveredTypes) {
+        for (String type : DISCOVERED_TYPES) {
             System.out.println("- " + type);
         }
 
@@ -80,7 +82,9 @@ public class CardsFromJsonParserFactory {
                 lineNumber++;
                 linesProcessed++;
                 
-                if (line.trim().isEmpty()) continue;
+                if (line.trim().isEmpty()) {
+                    continue;
+                }
                 
                 convertedCards.add(parseCard(line, lineNumber));
             }
@@ -183,7 +187,7 @@ public class CardsFromJsonParserFactory {
     }
 
     private static CardType recordType(String name, String category) {
-        discoveredTypes.add(name.trim().toLowerCase(Locale.ROOT));
+        DISCOVERED_TYPES.add(name.trim().toLowerCase(Locale.ROOT));
         return new CardType(name, category);
     }
 
@@ -209,12 +213,12 @@ public class CardsFromJsonParserFactory {
                 continue;
             }
             switch (value.asText()) {
-                case "W": colours.add(Colour.WHITE); break;
-                case "U": colours.add(Colour.BLUE); break;
-                case "B": colours.add(Colour.BLACK); break;
-                case "R": colours.add(Colour.RED); break;
-                case "G": colours.add(Colour.GREEN); break;
-                default: break;
+                case "W" -> colours.add(Colour.WHITE);
+                case "U" -> colours.add(Colour.BLUE);
+                case "B" -> colours.add(Colour.BLACK);
+                case "R" -> colours.add(Colour.RED);
+                case "G" -> colours.add(Colour.GREEN);
+                default -> { }
             }
         }
     }
@@ -357,7 +361,7 @@ public class CardsFromJsonParserFactory {
      * @return Number of unique creature types
      */
     public static int getUniqueTypesImported() {
-        return discoveredTypes.size();
+        return DISCOVERED_TYPES.size();
     }
     
     /**

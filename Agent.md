@@ -214,7 +214,7 @@ scripts/start-all.sh  # Starts everything with logging to backend.log and fronte
 
 ### Access Points
 - Frontend UI: http://localhost:4201
-- Backend API: http://localhost:8080
+- Backend API: http://localhost:8082
 - Database: localhost:25600 (commander_db)
 
 ## Important Files Reference

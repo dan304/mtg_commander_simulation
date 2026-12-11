@@ -3,6 +3,7 @@ import { Card } from '../../../entities/Card';
 import { Counter } from '../../../entities/Counter';
 import { CounterType } from '../../../entities/CounterType';
 import { tokenStack } from '../../../entities/TokenStacks';
+import { cardArtUrl } from '../card-art';
 
 type CardManagementDialog = 'counters' | 'attachments';
 
@@ -30,6 +31,9 @@ export class CardDetailViewerComponent implements OnChanges {
   stackQuantity = 1;
   counterStackQuantity = 1;
   actionMessage = '';
+  artExpanded = false;
+  placeholderFailed = false;
+  private failedImagePath: string | null = null;
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['card']) {
@@ -37,6 +41,34 @@ export class CardDetailViewerComponent implements OnChanges {
       this.counterStackQuantity = 1;
       this.actionMessage = '';
       this.activeDialog = null;
+      this.failedImagePath = null;
+      this.placeholderFailed = false;
+      if (!this.card) {
+        this.artExpanded = false;
+      }
+    }
+  }
+
+  get imageUrl(): string | null {
+    const path = this.card?.imagePath ?? null;
+    return path !== this.failedImagePath ? cardArtUrl(path) : null;
+  }
+
+  get imageUnavailable(): boolean {
+    return !!this.card?.imagePath && this.card.imagePath === this.failedImagePath;
+  }
+
+  toggleArt(): void {
+    this.artExpanded = !this.artExpanded;
+    if (!this.artExpanded) {
+      this.failedImagePath = null;
+      this.placeholderFailed = false;
+    }
+  }
+
+  imageFailed(url: string): void {
+    if (this.imageUrl === url && this.card) {
+      this.failedImagePath = this.card.imagePath;
     }
   }
 

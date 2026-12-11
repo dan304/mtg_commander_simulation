@@ -19,10 +19,35 @@
 }
 
 .detail-card-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin-bottom: 10px;
   color: var(--theme-text-strong);
   font-size: 1.2rem;
   font-weight: bold;
+}
+
+.art-toggle {
+  flex: 0 0 auto;
+  padding: 2px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.detail-card-art {
+  max-width: 100%;
+  margin-bottom: 10px;
+  overflow-x: auto;
+}
+
+.detail-card-art img {
+  display: block;
+  width: auto;
+  max-width: none;
+  height: auto;
 }
 
 .card-cost-line {

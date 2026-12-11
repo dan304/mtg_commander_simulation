@@ -49,6 +49,7 @@ export class CardAreaComponent {
   @Input() expanded = false;
   @Input() selectedCard: Card | null = null;
   @Input() battlefieldCards: Card[] = [];
+  @Input() bulkArtSide: boolean | null = null;
   @Output() cardSelected = new EventEmitter<Card>();
   @Output() cardDragStarted = new EventEmitter<CardDragStartedEvent>();
   @Output() cardDragEnded = new EventEmitter<void>();
@@ -135,32 +136,8 @@ export class CardAreaComponent {
     }
   }
 
-  isCreature(card: Card): boolean {
-    return card.getTypes().some(type => type.toLocaleLowerCase() === 'creature');
-  }
-
   selectCard(card: Card): void {
     this.cardSelected.emit(card);
-  }
-
-  toggleRawStats(card: Card): void {
-    card.rawStats = !card.rawStats;
-  }
-
-  setFaceDown(card: Card, event: Event): void {
-    const input = event.target as HTMLInputElement;
-    card.faceDown = input.checked;
-    if (!card.faceDown) {
-      card.foretold = false;
-    }
-  }
-
-  setForetold(card: Card, event: Event): void {
-    const input = event.target as HTMLInputElement;
-    card.foretold = input.checked;
-    if (card.foretold) {
-      card.faceDown = true;
-    }
   }
 
   isSelected(card: Card): boolean {
@@ -380,11 +357,4 @@ export class CardAreaComponent {
     }
   }
 
-  calculateFullPower(card: Card): number {
-    return card.getModifiedPower();
-  }
-
-  calculateFullToughness(card: Card): number {
-    return card.getModifiedToughness();
-  }
 }

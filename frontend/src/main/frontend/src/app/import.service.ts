@@ -26,11 +26,20 @@ export interface TableInfo {
   rowCount: number;
 }
 
+export interface CardArtSyncResult {
+  downloaded: number;
+  reused: number;
+  skipped: number;
+  unmatched: number;
+  failed: number;
+  persisted: number;
+}
+
 @Injectable({
   providedIn: 'root'
 })
 export class ImportService {
-  private readonly baseUrl = 'http://localhost:8080/api/import';
+  private readonly baseUrl = 'http://localhost:8082/api/import';
 
   constructor(private http: HttpClient) { }
 
@@ -70,6 +79,10 @@ export class ImportService {
     });
   }
 
+  syncCardArt(): Observable<CardArtSyncResult> {
+    return this.http.post<CardArtSyncResult>(`${this.baseUrl}/card-art-sync`, null);
+  }
+
   getImportStats(deckImport: boolean): Observable<ImportStats> {
     return this.http.get<ImportStats>(`${this.baseUrl}/statistics`, {
       params: new HttpParams().set('deckImport', deckImport.toString())
@@ -77,10 +90,10 @@ export class ImportService {
   }
 
   getDatabaseOverview(): Observable<DatabaseOverview> {
-    return this.http.get<DatabaseOverview>('http://localhost:8080/api/database/overview');
+    return this.http.get<DatabaseOverview>('http://localhost:8082/api/database/overview');
   }
 
   getTableInfo(): Observable<TableInfo[]> {
-    return this.http.get<TableInfo[]>('http://localhost:8080/api/database/table-info');
+    return this.http.get<TableInfo[]>('http://localhost:8082/api/database/table-info');
   }
 }

@@ -13,6 +13,7 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -24,35 +25,29 @@ import java.util.Map;
 @Service
 public class CardsImportService {
 
-    private static final Logger logger = LoggerFactory.getLogger(CardsImportService.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(CardsImportService.class);
     private static final int BATCH_SIZE = 1000;
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
     private final CardImportBatchService batchService;
     private final CardRepository cardRepository;
+    private final CardArtDownloadService cardArtDownloadService;
     private final Path importFile;
     private final Path cardArtImportFile;
 
     public CardsImportService(
             CardImportBatchService batchService,
             CardRepository cardRepository,
+            CardArtDownloadService cardArtDownloadService,
             @Value("${cards.import.file-path:import cards/default-cards-20261109100640.jsonl}") String importFilePath,
             @Value("${card-arts.import.file-path:}") String cardArtImportFilePath) {
         this.batchService = batchService;
         this.cardRepository = cardRepository;
+        this.cardArtDownloadService = cardArtDownloadService;
         this.importFile = Path.of(importFilePath);
         this.cardArtImportFile = cardArtImportFilePath == null || cardArtImportFilePath.isBlank()
                 ? null
                 : Path.of(cardArtImportFilePath);
-    }
-
-    public CardsImportService(
-            CardImportBatchService batchService,
-            @Value("${cards.import.file-path:import cards/default-cards-20261109100640.jsonl}") String importFilePath) {
-        this.batchService = batchService;
-        this.cardRepository = null;
-        this.importFile = Path.of(importFilePath);
-        this.cardArtImportFile = null;
     }
 
     /**
@@ -70,7 +65,7 @@ public class CardsImportService {
         int linesProcessed = 0;
         List<Card> cards = new ArrayList<>(BATCH_SIZE);
 
-        logger.info("Starting card import from {} (line limit: {})", importFile, numberOfLines);
+        LOGGER.info("Starting card import from {} (line limit: {})", importFile, numberOfLines);
 
         try (BufferedReader reader = Files.newBufferedReader(importFile)) {
             String line;
@@ -84,7 +79,7 @@ public class CardsImportService {
                     importedCards += batchService.persistBatch(cards);
                     cards.clear();
                     if (linesProcessed % (BATCH_SIZE * 5) == 0) {
-                        logger.info("Processed {} lines; imported {} cards", linesProcessed, importedCards);
+                        LOGGER.info("Processed {} lines; imported {} cards", linesProcessed, importedCards);
                     }
                 }
             }
@@ -93,21 +88,29 @@ public class CardsImportService {
             importedCards += batchService.persistBatch(cards);
         }
 
-        logger.info("Card import completed: {} cards imported from {} lines", importedCards, linesProcessed);
+        LOGGER.info("Card import completed: {} cards imported from {} lines", importedCards, linesProcessed);
         return importedCards;
     }
 
     public int importNormalImageUrisFromConfiguredFile() throws IOException {
+        return importNormalImageUrisFromConfiguredFileWithStats().updatedCards();
+    }
+
+    public NormalImageImportResult importNormalImageUrisFromConfiguredFileWithStats() throws IOException {
         if (cardArtImportFile == null) {
             throw new IOException("Card art JSONL path is not configured.");
         }
         if (!Files.isRegularFile(cardArtImportFile)) {
             throw new IOException("Card art data file does not exist: " + cardArtImportFile.toAbsolutePath());
         }
-        return importNormalImageUris(cardArtImportFile);
+        return importNormalImageUrisWithStats(cardArtImportFile);
     }
 
     public int importNormalImageUris(Path path) throws IOException {
+        return importNormalImageUrisWithStats(path).updatedCards();
+    }
+
+    public NormalImageImportResult importNormalImageUrisWithStats(Path path) throws IOException {
         if (path == null) {
             throw new IllegalArgumentException("Card art JSONL path is required.");
         }
@@ -115,14 +118,15 @@ public class CardsImportService {
             throw new IOException("Card art data file does not exist: " + path.toAbsolutePath());
         }
         try (InputStream input = Files.newInputStream(path)) {
-            return importNormalImageUris(input);
+            return importNormalImageUrisWithStats(input);
         }
     }
 
     public int importNormalImageUris(InputStream input) throws IOException {
-        if (cardRepository == null) {
-            throw new IllegalStateException("CardRepository is required for normal image URI import.");
-        }
+        return importNormalImageUrisWithStats(input).updatedCards();
+    }
+
+    public NormalImageImportResult importNormalImageUrisWithStats(InputStream input) throws IOException {
         if (input == null) {
             throw new IllegalArgumentException("Card art JSONL input is required.");
         }
@@ -131,6 +135,7 @@ public class CardsImportService {
         int updatedCards = 0;
         int unmatchedIds = 0;
         int parsedRecords = 0;
+        int skippedRecords = 0;
         Map<String, String> imageUris = new HashMap<>(BATCH_SIZE);
 
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8))) {
@@ -148,11 +153,13 @@ public class CardsImportService {
                     throw new IOException("Malformed card art JSONL at line " + lineNumber + ".", error);
                 }
 
-                String scryfallId = node.path("id").asText("");
-                String normalImageUri = node.path("image_uris").path("normal").asText("");
-                if (!scryfallId.isBlank() && !normalImageUri.isBlank()) {
+                String scryfallId = node == null ? "" : node.path("id").asText("");
+                String normalImageUri = node == null ? "" : node.path("image_uris").path("normal").asText("");
+                if (!scryfallId.isBlank() && isValidImageUri(normalImageUri)) {
                     imageUris.put(scryfallId, normalImageUri);
                     parsedRecords++;
+                } else {
+                    skippedRecords++;
                 }
 
                 if (imageUris.size() >= BATCH_SIZE) {
@@ -170,12 +177,22 @@ public class CardsImportService {
             unmatchedIds += result.unmatchedIds();
         }
 
-        logger.info(
+        LOGGER.info(
                 "Normal card art URI import completed: {} records parsed, {} cards updated, {} unmatched IDs",
                 parsedRecords,
                 updatedCards,
                 unmatchedIds);
-        return updatedCards;
+        return new NormalImageImportResult(lineNumber, parsedRecords, skippedRecords, updatedCards, unmatchedIds);
+    }
+
+    private static boolean isValidImageUri(String value) {
+        try {
+            URI uri = URI.create(value);
+            return "https".equalsIgnoreCase(uri.getScheme()) && "cards.scryfall.io".equalsIgnoreCase(uri.getHost())
+                    && uri.getUserInfo() == null && (uri.getPort() == -1 || uri.getPort() == 443);
+        } catch (IllegalArgumentException error) {
+            return false;
+        }
     }
 
     private NormalImageBatchResult persistNormalImageUriBatch(Map<String, String> imageUris) {
@@ -204,6 +221,14 @@ public class CardsImportService {
     }
 
     private record NormalImageBatchResult(int updatedCards, int unmatchedIds) {
+    }
+
+    public record NormalImageImportResult(int lines, int parsedRecords, int skippedRecords,
+            int updatedCards, int unmatchedIds) {
+    }
+
+    public CardArtDownloadService.SyncResult loadCardArtsForDecks() throws IOException, InterruptedException {
+        return cardArtDownloadService.loadCardArtsForDecks();
     }
 
 }

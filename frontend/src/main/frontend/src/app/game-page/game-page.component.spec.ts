@@ -1,4 +1,4 @@
-import { EMPTY, of, throwError } from 'rxjs';
+import { EMPTY, of, Subject, throwError } from 'rxjs';
 import { Player } from '../../entities/Player';
 import { Card } from '../../entities/Card';
 import { CounterType } from '../../entities/CounterType';
@@ -7,6 +7,7 @@ import { Phase } from '../../entities/Phase';
 import { GameStateApiService, GameStateDto, LoadedGameState } from '../../services/GameStateApiService';
 import { SharedService } from '../shared.service';
 import { GamePageComponent } from './game-page.component';
+import { GameMenuService } from '../game-menu.service';
 
 describe('GamePageComponent game loading', () => {
   const slots = [
@@ -27,7 +28,7 @@ describe('GamePageComponent game loading', () => {
       slotKey: dto.slotKey, turnNumber: 1, currentPhase: Phase.UPKEEP, currentPlayer: 1, version: 1,
       players: [1, 2, 3, 4].map(id => new Player(`Player ${id}`, id))
     } as LoadedGameState));
-    component = new GamePageComponent(api, shared);
+    component = new GamePageComponent(api, shared, new GameMenuService());
   });
 
   it('loads the template first, then loads the selected session before allowing saves', () => {
@@ -53,6 +54,57 @@ describe('GamePageComponent game loading', () => {
     expect(api.load).toHaveBeenCalledOnceWith('old');
     expect(component.saveSlot).toBe('old');
     expect(component.loadedSlot).toBe('old');
+  });
+
+  it('starts an unsaved fresh game from the template after an in-progress load', () => {
+    const loading = new Subject<GameStateDto>();
+    api.load.and.returnValues(loading, of({ slotKey: 'template-x' } as GameStateDto));
+    api.hydrate.and.callFake(dto => ({
+      slotKey: dto.slotKey, turnNumber: 1, currentPhase: Phase.UPKEEP, currentPlayer: 1, version: 1,
+      players: [1, 2, 3, 4].map(id => {
+        const player = new Player(`Player ${id}`, id);
+        player.deck = Array.from({ length: 3 }, (_, index) => new Card(`Deck card ${index}`, '', '', []));
+        player.hand = Array.from({ length: 7 }, (_, index) => new Card(`Hand card ${index}`, '', '', []));
+        return player;
+      })
+    } as LoadedGameState));
+    component.ngOnInit();
+    component.gameMenu.freshGameRequested.next();
+    expect(api.load).toHaveBeenCalledTimes(1);
+    loading.next({ slotKey: 'old' } as GameStateDto);
+    expect(api.load.calls.mostRecent().args[0]).toBe('template-x');
+    expect(component.saveSlot).toBe('__new_save__');
+    expect(component.canSaveGame).toBeTrue();
+    expect(component.players.every(player => player.lifePoints === 40 && player.hand.length === 7 && player.deck.length === 3)).toBeTrue();
+    expect(component.gameRules.gameMode).toBe('COMMANDER');
+    expect(api.save).not.toHaveBeenCalled();
+    component.ngOnDestroy();
+  });
+
+  it('keeps the existing game and reports incomplete decks when starting fresh', () => {
+    component.ngOnInit();
+    const originalPlayers = component.players;
+    api.hydrate.and.callFake(dto => ({
+      slotKey: dto.slotKey, turnNumber: 1, currentPhase: Phase.UPKEEP, currentPlayer: 1, version: 1,
+      players: [1, 2, 3, 4].map(id => {
+        const player = new Player(`Player ${id}`, id);
+        player.deck = [new Card('Card', '', '', [])];
+        return player;
+      })
+    } as LoadedGameState));
+    component.gameMenu.freshGameRequested.next();
+    expect(component.players).toBe(originalPlayers);
+    expect(component.gameStateError).toContain('seven-card hand');
+    expect(component.saveSlot).toBe('template-x');
+    component.ngOnDestroy();
+  });
+
+  it('allows unassigned seats in a fresh game', () => {
+    component.ngOnInit();
+    component.gameMenu.freshGameRequested.next();
+    expect(component.saveSlot).toBe('__new_save__');
+    expect(component.gameStateError).toBe('');
+    component.ngOnDestroy();
   });
 
   it('reports load failures without making the selected slot saveable', () => {

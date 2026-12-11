@@ -20,11 +20,11 @@ describe('GameStateApiService', () => {
       version: 4, players: [new Player('Player', 1)], rules: DEFAULT_GAME_RULES
     };
     service.saveLatest(state).subscribe();
-    const latest = http.expectOne('http://localhost:8080/api/game/latest');
+    const latest = http.expectOne('http://localhost:8082/api/game/latest');
     expect(latest.request.body.slotKey).toBe('game');
     latest.flush({});
     service.createSave('copy', state).subscribe();
-    const copy = http.expectOne('http://localhost:8080/api/game/saves');
+    const copy = http.expectOne('http://localhost:8082/api/game/saves');
     expect(copy.request.body.state.slotKey).toBe('game');
     copy.flush({});
     http.verify();
@@ -42,6 +42,7 @@ describe('GameStateApiService', () => {
       card.isToken = true;
       card.temporaryToken = true;
       card.colour = ['Blue'];
+      if (index === 0) {card.imagePath = 'Spirit-example.jpg';}
       card.tapped = index < 3;
       if (index < 3) {card.addCounter(new Counter(CounterType.PLUS_ONE_PLUS_ONE, 2, '+1/+1'));}
       return card;
@@ -50,15 +51,18 @@ describe('GameStateApiService', () => {
       slotKey: 'game', turnNumber: 1, currentPhase: Phase.UPKEEP, currentPlayer: 1,
       version: 1, players: [player], rules: DEFAULT_GAME_RULES
     }).subscribe();
-    const request = http.expectOne('http://localhost:8080/api/game/game');
+    const request = http.expectOne('http://localhost:8082/api/game/game');
     const saved: GameStateDto = request.request.body;
     const instances = saved.players[0].battlefield;
     expect(instances.length).toBe(5);
     expect(instances.filter(card => card.tapped && card.counters[0]?.amount === 2).length).toBe(3);
     expect(instances.every(card => card.temporaryToken && card.text === 'Flying' && card.colour[0] === 'Blue')).toBeTrue();
+    expect(instances[0].imagePath).toBe('Spirit-example.jpg');
     instances.forEach((card, index) => card.gameInstanceId = index + 1);
     request.flush(saved);
     const loaded = service.hydrate(saved).players[0].battlefield;
+    expect(loaded[0].imagePath).toBe('Spirit-example.jpg');
+    expect(loaded[1].imagePath).toBeNull();
     expect(new Set(loaded).size).toBe(5);
     expect(loaded.filter(card => card.tapped && card.counters[0]?.getAmount() === 2).length).toBe(3);
     http.verify();

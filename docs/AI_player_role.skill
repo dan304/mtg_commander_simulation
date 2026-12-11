@@ -94,7 +94,7 @@ In case of blocking, creatures deal combat damage according to their power and a
 
 ## API usage
 
-The local backend normally runs at `http://localhost:8080`. A human must load or create a saved game first; the default template is not an active game. Use `X-Api-Key: <your-seat-key>` for private endpoints and `Content-Type: application/json` for JSON bodies. Your key identifies your seat; do not supply a different seat as your identity or disclose cards in your hand unnecessarily. Public reads require no key. API data reflects the saved active game, not unsaved changes in the human's browser.
+The local backend normally runs at `http://localhost:8082`. A human must load or create a saved game first; the default template is not an active game. Use `X-Api-Key: <your-seat-key>` for private endpoints and `Content-Type: application/json` for JSON bodies. Your key identifies your seat; do not supply a different seat as your identity or disclose cards in your hand unnecessarily. Public reads require no key. API data reflects the saved active game, not unsaved changes in the human's browser.
 
 ### Public and private information
 

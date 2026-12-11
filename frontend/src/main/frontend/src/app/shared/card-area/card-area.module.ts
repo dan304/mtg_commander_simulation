@@ -2,11 +2,13 @@ import { NgModule } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { CardAreaComponent } from './card-area.component';
+import { CardBoxComponent } from './card-box.component';
 import { CardPlayDialogModule } from '../card-play-dialog/card-play-dialog.module';
 
 @NgModule({
   declarations: [
-    CardAreaComponent
+    CardAreaComponent,
+    CardBoxComponent
   ],
   imports: [
     CommonModule,

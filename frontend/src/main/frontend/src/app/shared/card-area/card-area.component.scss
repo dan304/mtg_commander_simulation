@@ -41,18 +41,6 @@
   color: var(--theme-text);
 }
 
-.exile-flags {
-  display: grid;
-  gap: 2px;
-  font-size: 0.75rem;
-}
-
-.exile-flags label {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
 .card-strip {
   display: flex;
   flex-wrap: nowrap;
@@ -66,6 +54,11 @@
   border: 2px solid #add8e6;
   border-radius: 6px;
   background: var(--theme-surface);
+}
+
+.card-strip app-card-box.art-tapped + app-card-box:not(.art-tapped),
+.card-strip app-card-box:not(.art-tapped) + app-card-box.art-tapped {
+  margin-left: -40px;
 }
 
 .card-strip::-webkit-scrollbar {
@@ -140,165 +133,6 @@
 
 .play-card-label {
   display: none;
-}
-
-.card-box {
-  box-sizing: border-box;
-  position: relative;
-  display: flex;
-  flex: 0 0 150px;
-  flex-direction: column;
-  gap: 6px;
-  width: 150px;
-  height: 210px;
-  overflow: hidden;
-  padding: 8px;
-  border: 1px solid #34495e;
-  border-radius: 6px;
-  background: var(--theme-surface);
-  color: var(--theme-text);
-  cursor: pointer;
-}
-
-.token-stack-icon {
-  position: absolute;
-  right: 8px;
-  bottom: 8px;
-  color: var(--theme-text-strong);
-}
-
-.card-box[draggable="true"] {
-  cursor: grab;
-}
-
-.card-box[draggable="true"]:active {
-  cursor: grabbing;
-}
-
-.card-box:hover,
-.card-box:focus-visible {
-  border-color: #3498db;
-  box-shadow: 0 0 0 2px rgba(52, 152, 219, 0.25);
-  outline: none;
-}
-
-.card-box.attached-to-selected {
-  border: 2px solid #27ae60;
-  box-shadow: 0 0 0 2px rgba(39, 174, 96, 0.28);
-}
-
-.card-box.selected-card {
-  border: 3px solid #4fc3f7;
-  box-shadow: 0 0 0 2px rgba(79, 195, 247, 0.4);
-}
-
-:host-context(.dark-mode) .card-box.selected-card {
-  border-color: #f0a050;
-  box-shadow: 0 0 0 2px rgba(240, 160, 80, 0.4);
-}
-
-.card-name {
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  padding: 4px;
-  border: 1px solid var(--theme-border);
-  border-radius: 3px;
-  background: var(--theme-surface-muted);
-  color: var(--theme-text);
-  font-weight: 600;
-  text-overflow: ellipsis;
-}
-
-.mana-cost,
-.creature-stats {
-  overflow: hidden;
-  align-self: right;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.creature-stats-additional {
-  overflow: hidden;
-  align-self: right;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: green
-}
-
-.stats-toggle {
-  cursor: pointer;
-}
-
-.stats-toggle:focus-visible {
-  border-radius: 3px;
-  outline: 2px solid #3498db;
-  outline-offset: 2px;
-}
-
-.mana-cost {
-  color: var(--theme-text-strong);
-}
-
-.card-dropdown {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-  color: var(--theme-text-strong);
-  font-size: 0.8rem;
-}
-
-.card-dropdown i {
-  flex: 0 0 14px;
-  text-align: center;
-}
-
-.card-dropdown select {
-  flex: 1 1 0;
-  width: 0;
-  min-width: 0;
-  padding: 2px;
-  border: 1px solid var(--theme-border);
-  border-radius: 3px;
-  background: var(--theme-surface);
-  color: var(--theme-text);
-  font-size: 0.7rem;
-}
-
-.tapped-status {
-  align-self: center;
-  color: var(--theme-text-strong);
-  line-height: 1;
-  font-size: 1.3125rem;
-  cursor: pointer;
-  transform: rotate(0deg);
-}
-
-.tapped-status.tapped {
-  transform: rotate(90deg);
-}
-
-.foretold-badge {
-  align-self: flex-start;
-  padding: 0 0.4rem;
-  border-radius: 0.5rem;
-  background: #6b4fa3;
-  color: #fff;
-  font-size: 0.7rem;
-  font-weight: 700;
-  text-transform: uppercase;
-}
-
-.summoning-sick-status {
-  align-self: center;
-  color: var(--theme-text-strong);
-  line-height: 1;
-}
-
-.creature-stats {
-  margin-top: auto;
-  font-weight: 600;
 }
 
 .empty-message {

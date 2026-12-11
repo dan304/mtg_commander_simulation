@@ -8,7 +8,7 @@ import { HttpClient } from '@angular/common/http';
 })
 export class SharedService {
 
-  private readonly baseUrl = 'http://localhost:8080/api/game';
+  private readonly baseUrl = 'http://localhost:8082/api/game';
 
   constructor(private http: HttpClient) { }
 

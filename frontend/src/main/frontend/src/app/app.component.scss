@@ -64,9 +64,25 @@
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
 }
 
-.nav-menu-items a {
+.nav-menu-items a,
+.nav-menu-items button {
   margin-left: 0;
   white-space: nowrap;
+}
+
+.nav-menu-items button {
+  padding: 0.5rem 1rem;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: white;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.nav-menu-items button:hover {
+  background-color: #34495e;
 }
 
 .theme-toggle {

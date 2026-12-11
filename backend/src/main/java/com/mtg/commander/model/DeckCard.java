@@ -30,9 +30,15 @@ public class DeckCard {
     @Column(name = "is_commander", nullable = false)
     private boolean isCommander;
 
-    public Long getId() { return id; }
-    public PreparedDeck getPreparedDeck() { return preparedDeck; }
-    public void setPreparedDeck(PreparedDeck preparedDeck) { this.preparedDeck = preparedDeck; }
+    public Long getId() {
+        return id;
+    }
+    public PreparedDeck getPreparedDeck() {
+        return preparedDeck;
+    }
+    public void setPreparedDeck(PreparedDeck preparedDeck) {
+        this.preparedDeck = preparedDeck;
+    }
 
     public Card getCard() {
         return card;

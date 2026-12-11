@@ -13,8 +13,8 @@ public interface DeckCardRepository extends JpaRepository<DeckCard, Long> {
      * @param cardCount the exact number of cards to match
      * @return count of decks with exactly that many cards
      */
-    @Query("SELECT COUNT(d) FROM (SELECT d.preparedDeck.id, SUM(dc.amount) as totalCards " +
-           "FROM DeckCard dc GROUP BY d.preparedDeck.id HAVING SUM(dc.amount) = :cardCount) d")
+    @Query("SELECT COUNT(d) FROM PreparedDeck d WHERE "
+            + "(SELECT SUM(dc.amount) FROM DeckCard dc WHERE dc.preparedDeck = d) = :cardCount")
     long countDecksWithExactCardCount(int cardCount);
     
     /**
@@ -22,8 +22,8 @@ public interface DeckCardRepository extends JpaRepository<DeckCard, Long> {
      * @param cardCount the maximum number of cards (exclusive)
      * @return count of decks with fewer cards than specified
      */
-    @Query("SELECT COUNT(d) FROM (SELECT d.preparedDeck.id, SUM(dc.amount) as totalCards " +
-           "FROM DeckCard dc GROUP BY d.preparedDeck.id HAVING SUM(dc.amount) < :cardCount) d")
+    @Query("SELECT COUNT(d) FROM PreparedDeck d WHERE "
+            + "(SELECT SUM(dc.amount) FROM DeckCard dc WHERE dc.preparedDeck = d) < :cardCount")
     long countDecksWithLessThanCardCount(int cardCount);
     
     /**

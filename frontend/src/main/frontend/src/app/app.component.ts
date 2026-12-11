@@ -2,6 +2,8 @@ import { Component, HostBinding } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, catchError, map, of } from 'rxjs';
 import { APP_VERSION } from './shared/header-footer/header-footer.component';
+import { Router } from '@angular/router';
+import { GameMenuService } from './game-menu.service';
 
 @Component({
   selector: 'app-root',
@@ -12,25 +14,59 @@ import { APP_VERSION } from './shared/header-footer/header-footer.component';
 export class AppComponent {
   title = 'commander-simulator';
   readonly version: Observable<string>;
+  adminMenuOpen = false;
+  gameMenuOpen = false;
+  navigationError = '';
 
-  constructor(http: HttpClient) {
-    this.version = http.get<{version: string}>('http://localhost:8080/api/version').pipe(
+  constructor(http: HttpClient, private readonly router: Router, readonly gameMenu: GameMenuService) {
+    this.version = http.get<{version: string}>('http://localhost:8082/api/version').pipe(
       map(response => `version ${response.version}`),
       catchError(() => of(APP_VERSION))
     );
   }
 
+  flipAllCards(): void {
+    this.gameMenu.cardArtSide.update(side => !side);
+  }
+
+  isOnGamePage(): boolean {
+    return this.router.parseUrl(this.router.url).root.children['primary']?.segments
+      .map(segment => segment.path).join('/') === 'cmdgame';
+  }
+
+  startFreshGame(): void {
+    if (this.isOnGamePage() && !window.confirm('Start a fresh game? Unsaved changes to the current game will be lost.')) {
+      return;
+    }
+    this.navigationError = '';
+    this.router.navigate(['/cmdgame']).then(navigated => {
+      if (navigated) {
+        this.gameMenu.freshGameRequested.next();
+      } else {
+        this.navigationError = 'Could not navigate to the game.';
+      }
+    }).catch(() => this.navigationError = 'Could not navigate to the game.');
+  }
+
   @HostBinding('class.dark-mode')
     isDarkMode = false;
 
-  adminMenuOpen = false;
-
   toggleAdminMenu(): void {
     this.adminMenuOpen = !this.adminMenuOpen;
+    this.gameMenuOpen = false;
+  }
+
+  toggleGameMenu(): void {
+    this.gameMenuOpen = !this.gameMenuOpen;
+    this.adminMenuOpen = false;
   }
 
   closeAdminMenu(): void {
     this.adminMenuOpen = false;
+  }
+
+  closeGameMenu(): void {
+    this.gameMenuOpen = false;
   }
 
   toggleTheme(): void {

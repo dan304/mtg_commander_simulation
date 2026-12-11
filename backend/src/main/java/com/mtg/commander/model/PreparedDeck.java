@@ -29,12 +29,24 @@ public class PreparedDeck {
     @OneToMany(mappedBy = "preparedDeck", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<DeckCard> cardInDeck = new ArrayList<>();
 
-    public Long getId() { return id; }
-    public String getName() { return name; }
-    public void setName(String name) { this.name = name; }
-    public String getDescription() { return description; }
-    public void setDescription(String description) { this.description = description; }
-    public List<DeckCard> getCardInDeck() { return cardInDeck; }
+    public Long getId() {
+        return id;
+    }
+    public String getName() {
+        return name;
+    }
+    public void setName(String name) {
+        this.name = name;
+    }
+    public String getDescription() {
+        return description;
+    }
+    public void setDescription(String description) {
+        this.description = description;
+    }
+    public List<DeckCard> getCardInDeck() {
+        return cardInDeck;
+    }
 
     public void setCardInDeck(List<DeckCard> cards) {
         List<DeckCard> replacement = new ArrayList<>(cards);

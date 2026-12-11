@@ -55,29 +55,79 @@ public class AiRevealedObservation {
     public AiRevealedObservation() {
     }
 
-    public Long getId() { return id; }
-    public Long getGameSessionId() { return gameSessionId; }
-    public void setGameSessionId(Long gameSessionId) { this.gameSessionId = gameSessionId; }
-    public int getRecipientSeat() { return recipientSeat; }
-    public void setRecipientSeat(int recipientSeat) { this.recipientSeat = recipientSeat; }
-    public String getSourceCardName() { return sourceCardName; }
-    public void setSourceCardName(String sourceCardName) { this.sourceCardName = sourceCardName; }
-    public int getTargetSeat() { return targetSeat; }
-    public void setTargetSeat(int targetSeat) { this.targetSeat = targetSeat; }
-    public int getTurnNumber() { return turnNumber; }
-    public void setTurnNumber(int turnNumber) { this.turnNumber = turnNumber; }
-    public String getZone() { return zone; }
-    public void setZone(String zone) { this.zone = zone; }
-    public Long getCardInstanceId() { return cardInstanceId; }
-    public void setCardInstanceId(Long cardInstanceId) { this.cardInstanceId = cardInstanceId; }
-    public String getCardName() { return cardName; }
-    public void setCardName(String cardName) { this.cardName = cardName; }
-    public String getCardText() { return cardText; }
-    public void setCardText(String cardText) { this.cardText = cardText; }
-    public String getManaCost() { return manaCost; }
-    public void setManaCost(String manaCost) { this.manaCost = manaCost; }
-    public String getTypeLine() { return typeLine; }
-    public void setTypeLine(String typeLine) { this.typeLine = typeLine; }
-    public Instant getObservedAt() { return observedAt; }
-    public void setObservedAt(Instant observedAt) { this.observedAt = observedAt; }
+    public Long getId() {
+        return id;
+    }
+    public Long getGameSessionId() {
+        return gameSessionId;
+    }
+    public void setGameSessionId(Long gameSessionId) {
+        this.gameSessionId = gameSessionId;
+    }
+    public int getRecipientSeat() {
+        return recipientSeat;
+    }
+    public void setRecipientSeat(int recipientSeat) {
+        this.recipientSeat = recipientSeat;
+    }
+    public String getSourceCardName() {
+        return sourceCardName;
+    }
+    public void setSourceCardName(String sourceCardName) {
+        this.sourceCardName = sourceCardName;
+    }
+    public int getTargetSeat() {
+        return targetSeat;
+    }
+    public void setTargetSeat(int targetSeat) {
+        this.targetSeat = targetSeat;
+    }
+    public int getTurnNumber() {
+        return turnNumber;
+    }
+    public void setTurnNumber(int turnNumber) {
+        this.turnNumber = turnNumber;
+    }
+    public String getZone() {
+        return zone;
+    }
+    public void setZone(String zone) {
+        this.zone = zone;
+    }
+    public Long getCardInstanceId() {
+        return cardInstanceId;
+    }
+    public void setCardInstanceId(Long cardInstanceId) {
+        this.cardInstanceId = cardInstanceId;
+    }
+    public String getCardName() {
+        return cardName;
+    }
+    public void setCardName(String cardName) {
+        this.cardName = cardName;
+    }
+    public String getCardText() {
+        return cardText;
+    }
+    public void setCardText(String cardText) {
+        this.cardText = cardText;
+    }
+    public String getManaCost() {
+        return manaCost;
+    }
+    public void setManaCost(String manaCost) {
+        this.manaCost = manaCost;
+    }
+    public String getTypeLine() {
+        return typeLine;
+    }
+    public void setTypeLine(String typeLine) {
+        this.typeLine = typeLine;
+    }
+    public Instant getObservedAt() {
+        return observedAt;
+    }
+    public void setObservedAt(Instant observedAt) {
+        this.observedAt = observedAt;
+    }
 }

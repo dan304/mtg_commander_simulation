@@ -1,3 +1,41 @@
+# Messaging with AI, prototype task for very basic message exchanges.
+
+## Goal
+
+Send the text from **Message** to a local Ollama model for the selected AI seat. Show its response as a **Move** in the existing administration queue. No game mechanics or game-state context will be sent to the model.
+
+## Implementation tasks
+
+1. **Add Ollama configuration and client**
+   - Configure the local Ollama URL, model name and connection/request timeouts.
+   - Send the message unchanged to Ollama’s non-streaming [`/api/generate`](https://docs.ollama.com/api/generate) endpoint.
+   - Validate the response; report unavailable models, timeouts, malformed responses and empty or oversized text. Do not silently truncate responses.
+
+2. **Add a basic Java orchestrator service**
+   - Validate that a saved active game exists, the selected seat is AI-controlled, and the message is nonblank and within the supported length.
+   - Capture the active game and seat, call Ollama **without holding a database transaction**, then verify that the active game and seat are still valid.
+   - On success, create one queue item with `kind: MOVE`, the selected sender seat, an empty cards list and the model response as the comment.
+   - Reuse the validation and persistence patterns in `AiAdminQueueService.java`. Do not execute the generated text as a game action.
+
+3. **Implement the admin endpoint**
+   - Implement the existing frontend’s `POST /api/admin/ai/messages` contract: `{ targetSeat, message }`.
+   - Keep existing human-admin session and CSRF protection.
+   - Return success only after the response is stored in the queue; return actionable errors otherwise. Avoid automatic retries that could create duplicate moves.
+
+4. **Complete the administration UI**
+   - Update `active-game-administration.component.ts` to show sending, success and failure states while preserving the draft on failure.
+   - Refresh the moves queue after success rather than requiring the user to wait for its 10-second poll.
+   - Remove the outdated “delivery not implemented” message for this input. Existing queue-thread replies will remain **saved but not delivered** in this initial scope.
+
+5. **Test and document**
+   - Test validation, selected-seat routing, Ollama request/response handling, failures, active-game changes during a request, and queue persistence using a local mock HTTP server.
+   - Test the authenticated endpoint, CSRF enforcement and frontend success/error states. Extend the existing queue integration tests.
+   - Document local Ollama setup, model configuration, limitations and a manual end-to-end check.
+
+**Initial conversation behavior:** each textarea submission is a separate prompt; prior exchanges are not automatically included as context. The admin can send another message and receive another queue entry. No implementation changes were made yet.
+
+
+
 # Commander AI Orchestrator Design Document (Revised Version)
 
 ## Purpose

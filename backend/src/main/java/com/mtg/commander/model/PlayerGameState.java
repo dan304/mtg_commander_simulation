@@ -122,37 +122,103 @@ public class PlayerGameState {
     @Column(name = "damage", nullable = false)
     private Map<Integer, Integer> commanderDamageByPlayerId = new HashMap<>();
 
-    public Long getId() { return id; }
-    public GameSession getGameSession() { return gameSession; }
-    public void setGameSession(GameSession gameSession) { this.gameSession = gameSession; }
-    public Player getPlayer() { return player; }
-    public void setPlayer(Player player) { this.player = player; }
-    public int getPlayerId() { return seat; }
-    public void setPlayerId(int seat) { this.seat = seat; }
-    public String getDisplayName() { return displayName; }
-    public void setDisplayName(String displayName) { this.displayName = displayName; }
-    public boolean isHumanPlayer() { return humanPlayer; }
-    public void setHumanPlayer(boolean humanPlayer) { this.humanPlayer = humanPlayer; }
-    public int getLifePoints() { return lifePoints; }
-    public void setLifePoints(int lifePoints) { this.lifePoints = lifePoints; }
-    public int getPoisonCounters() { return poisonCounters; }
-    public void setPoisonCounters(int poisonCounters) { this.poisonCounters = poisonCounters; }
-    public int getMulliganCount() { return mulliganCount; }
-    public void setMulliganCount(int mulliganCount) { this.mulliganCount = mulliganCount; }
-    public String getMulliganStatus() { return mulliganStatus; }
-    public void setMulliganStatus(String mulliganStatus) { this.mulliganStatus = mulliganStatus; }
-    public boolean isMulliganKept() { return mulliganKept; }
-    public void setMulliganKept(boolean mulliganKept) { this.mulliganKept = mulliganKept; }
-    public GameCardInstance getCommander() { return commander; }
-    public void setCommander(GameCardInstance commander) { this.commander = commander; }
-    public PreparedDeck getPreparedDeck() { return preparedDeck; }
-    public void setPreparedDeck(PreparedDeck preparedDeck) { this.preparedDeck = preparedDeck; }
-    public List<GameCardInstance> getDeck() { return deck; }
-    public List<GameCardInstance> getHand() { return hand; }
-    public List<GameCardInstance> getGraveyard() { return graveyard; }
-    public List<GameCardInstance> getBattlefield() { return battlefield; }
-    public List<GameCardInstance> getExiled() { return exiled; }
-    public List<GameCardInstance> getLands() { return lands; }
-    public List<GameCardInstance> getCommandZone() { return commandZone; }
-    public Map<Integer, Integer> getCommanderDamageByPlayerId() { return commanderDamageByPlayerId; }
+    public Long getId() {
+        return id;
+    }
+    public GameSession getGameSession() {
+        return gameSession;
+    }
+    public void setGameSession(GameSession gameSession) {
+        this.gameSession = gameSession;
+    }
+    public Player getPlayer() {
+        return player;
+    }
+    public void setPlayer(Player player) {
+        this.player = player;
+    }
+    public int getPlayerId() {
+        return seat;
+    }
+    public void setPlayerId(int seat) {
+        this.seat = seat;
+    }
+    public String getDisplayName() {
+        return displayName;
+    }
+    public void setDisplayName(String displayName) {
+        this.displayName = displayName;
+    }
+    public boolean isHumanPlayer() {
+        return humanPlayer;
+    }
+    public void setHumanPlayer(boolean humanPlayer) {
+        this.humanPlayer = humanPlayer;
+    }
+    public int getLifePoints() {
+        return lifePoints;
+    }
+    public void setLifePoints(int lifePoints) {
+        this.lifePoints = lifePoints;
+    }
+    public int getPoisonCounters() {
+        return poisonCounters;
+    }
+    public void setPoisonCounters(int poisonCounters) {
+        this.poisonCounters = poisonCounters;
+    }
+    public int getMulliganCount() {
+        return mulliganCount;
+    }
+    public void setMulliganCount(int mulliganCount) {
+        this.mulliganCount = mulliganCount;
+    }
+    public String getMulliganStatus() {
+        return mulliganStatus;
+    }
+    public void setMulliganStatus(String mulliganStatus) {
+        this.mulliganStatus = mulliganStatus;
+    }
+    public boolean isMulliganKept() {
+        return mulliganKept;
+    }
+    public void setMulliganKept(boolean mulliganKept) {
+        this.mulliganKept = mulliganKept;
+    }
+    public GameCardInstance getCommander() {
+        return commander;
+    }
+    public void setCommander(GameCardInstance commander) {
+        this.commander = commander;
+    }
+    public PreparedDeck getPreparedDeck() {
+        return preparedDeck;
+    }
+    public void setPreparedDeck(PreparedDeck preparedDeck) {
+        this.preparedDeck = preparedDeck;
+    }
+    public List<GameCardInstance> getDeck() {
+        return deck;
+    }
+    public List<GameCardInstance> getHand() {
+        return hand;
+    }
+    public List<GameCardInstance> getGraveyard() {
+        return graveyard;
+    }
+    public List<GameCardInstance> getBattlefield() {
+        return battlefield;
+    }
+    public List<GameCardInstance> getExiled() {
+        return exiled;
+    }
+    public List<GameCardInstance> getLands() {
+        return lands;
+    }
+    public List<GameCardInstance> getCommandZone() {
+        return commandZone;
+    }
+    public Map<Integer, Integer> getCommanderDamageByPlayerId() {
+        return commanderDamageByPlayerId;
+    }
 }

@@ -2,7 +2,27 @@
   <span class="app-title">Commander Simulator {{version | async}}</span>
   <span class="nav-spacer"></span>
   <a routerLink="/">Home</a>
-  <a routerLink="/cmdgame">Game</a>
+  <div class="nav-menu">
+    <button
+      type="button"
+      class="nav-menu-button"
+      [attr.aria-expanded]="gameMenuOpen"
+      aria-haspopup="true"
+      (click)="toggleGameMenu()">
+      Game
+    </button>
+    @if (gameMenuOpen) {
+      <div class="nav-menu-items" role="menu" aria-label="Game">
+        <a role="menuitem" routerLink="/cmdgame" (click)="closeGameMenu()">Current Game</a>
+        <button type="button" role="menuitem" (click)="startFreshGame(); closeGameMenu()">Start Fresh Game</button>
+        @if (isOnGamePage()) {
+          <button type="button" role="menuitem" (click)="flipAllCards(); closeGameMenu()">
+            @if (gameMenu.cardArtSide()) {Show Card UI} @else {Show Card Art}
+          </button>
+        }
+      </div>
+    }
+  </div>
   <div class="nav-menu">
     <button
       type="button"
@@ -18,10 +38,10 @@
         <a role="menuitem" routerLink="/activeGameAdministration" (click)="closeAdminMenu()">Active Game Administration</a>
         <a role="menuitem" routerLink="/database-overview" (click)="closeAdminMenu()">Database Overview</a>
         <a role="menuitem" routerLink="/cardAreaPreview" (click)="closeAdminMenu()">Card Area Preview</a>
+        <a role="menuitem" routerLink="/endpoints-overview" (click)="closeAdminMenu()">Endpoints Overview</a>
       </div>
     }
   </div>
-  <a routerLink="/endpoints-overview">Endpoints Overview</a>
   <button
     type="button"
     class="theme-toggle"
@@ -33,4 +53,7 @@
   </button>
 </nav>
 
+@if (navigationError) {
+  <p role="alert">{{navigationError}}</p>
+}
 <router-outlet></router-outlet>

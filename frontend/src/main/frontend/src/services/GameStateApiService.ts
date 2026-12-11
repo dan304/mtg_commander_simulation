@@ -52,6 +52,7 @@ interface CardDto {
   inExilePlayable: boolean;
   counters: CounterDto[];
   attached: CardDto[];
+  imagePath?: string | null;
 }
 
 interface PlayerDto {
@@ -109,8 +110,8 @@ export interface LoadedGameState {
 
 @Injectable({ providedIn: 'root' })
 export class GameStateApiService {
-  private readonly apiUrl = 'http://localhost:8080/api/game';
-  private readonly aiApiUrl = 'http://localhost:8080/api/ai/v1';
+  private readonly   apiUrl = 'http://localhost:8082/api/game';
+    private readonly aiApiUrl = 'http://localhost:8082/api/ai/v1';
 
   constructor(private readonly http: HttpClient) {}
 
@@ -200,6 +201,7 @@ export class GameStateApiService {
       card.id = cardDto.id;
       card.gameInstanceId = cardDto.gameInstanceId;
       card.sfyllId = cardDto.scryfallId ?? cardDto.sfyllId;
+      card.imagePath = cardDto.imagePath ?? null;
       card.colour = [...(cardDto.colour ?? [])];
       card.tapped = cardDto.tapped;
       card.summoningSick = cardDto.summoningSick ?? false;
@@ -275,6 +277,7 @@ export class GameStateApiService {
       id: card.id,
       sfyllId: card.sfyllId,
       scryfallId: card.sfyllId,
+      imagePath: card.imagePath,
       name: card.getName(),
       text: card.getText(),
       manaAsString: card.manaAsString,

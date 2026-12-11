@@ -100,6 +100,7 @@
         <div class="player-info">
           <app-card-area
             areaTitle="Hand"
+            [bulkArtSide]="gameMenu.cardArtSide()"
             areaKey="hand"
             [playerName]="player.name" [playerId]="player.playerId"
             [cards]="player.hand"
@@ -115,6 +116,7 @@
           </app-card-area>
           <app-card-area
             areaTitle="Battlefield"
+            [bulkArtSide]="gameMenu.cardArtSide()"
             areaKey="battlefield"
             [playerName]="player.name" [playerId]="player.playerId"
             [cards]="player.battlefield"
@@ -131,6 +133,7 @@
           </app-card-area>
           <app-card-area
             areaTitle="Graveyard"
+            [bulkArtSide]="gameMenu.cardArtSide()"
             areaKey="graveyard"
             [playerName]="player.name" [playerId]="player.playerId"
             [cards]="player.graveyard"
@@ -145,6 +148,7 @@
           </app-card-area>
           <app-card-area
             areaTitle="In Exile"
+            [bulkArtSide]="gameMenu.cardArtSide()"
             areaKey="exiled"
             [playerName]="player.name" [playerId]="player.playerId"
             [cards]="player.exiled"
@@ -159,6 +163,7 @@
           </app-card-area>
           <app-card-area
             areaTitle="Lands"
+            [bulkArtSide]="gameMenu.cardArtSide()"
             areaKey="lands"
             [playerName]="player.name" [playerId]="player.playerId"
             [cards]="player.lands"

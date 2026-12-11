@@ -5,7 +5,7 @@ import { Observable, catchError, switchMap, throwError } from 'rxjs';
 /** Calls /api/admin routes with the human session cookie and CSRF token, prompting for a login on 401. */
 @Injectable({ providedIn: 'root' })
 export class AdminApiService {
-  readonly baseUrl = 'http://localhost:8080/api/admin';
+  readonly baseUrl = 'http://localhost:8082/api/admin';
 
   constructor(private readonly http: HttpClient) {}
 

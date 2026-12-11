@@ -80,4 +80,13 @@ public class CardImportBatchService {
         cardRepository.saveAll(newCards);
         return newCards.size();
     }
+
+    @Transactional
+    public int persistImagePaths(Map<Long, String> paths) {
+        int updated = 0;
+        for (Map.Entry<Long, String> entry : paths.entrySet()) {
+            updated += cardRepository.setImagePathIfEmpty(entry.getKey(), entry.getValue());
+        }
+        return updated;
+    }
 }

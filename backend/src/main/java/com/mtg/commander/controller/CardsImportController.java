@@ -15,7 +15,7 @@ import java.io.InputStream;
 @CrossOrigin(origins = "http://localhost:4201")
 public class CardsImportController {
     
-    private static final Logger logger = LoggerFactory.getLogger(CardsImportController.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(CardsImportController.class);
     
     private final CardsImportService cardsImportService;
 
@@ -29,7 +29,7 @@ public class CardsImportController {
             @RequestParam(defaultValue = "false") boolean testOnly) {
         
         try {
-            logger.info("Starting card import for {} lines", lines);
+            LOGGER.info("Starting card import for {} lines", lines);
             
             if (testOnly) {
                 return ResponseEntity.badRequest().body("Test import is no longer available.");
@@ -39,7 +39,7 @@ public class CardsImportController {
             String range = lines <= 0 ? "all available lines" : String.format("up to %d lines", lines);
             return ResponseEntity.ok(String.format("Imported %d cards from %s.", importedCards, range));
         } catch (Exception e) {
-            logger.error("Error during card import: {}", e.getMessage(), e);
+            LOGGER.error("Error during card import: {}", e.getMessage(), e);
             return ResponseEntity.status(500).body("Import failed: " + e.getMessage());
         }
     }

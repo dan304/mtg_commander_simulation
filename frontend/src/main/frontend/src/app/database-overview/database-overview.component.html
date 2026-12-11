@@ -68,6 +68,9 @@
         <button (click)="startCardArtUriImport()" [disabled]="importInProgress" class="import-btn">
           {{importInProgress ? 'Importing...' : 'Import Scryfall Card Art URLs'}}
         </button>
+        <button (click)="startCardArtSync()" [disabled]="importInProgress" class="import-btn">
+          Sync Scryfall Normal Card Art
+        </button>
       </div>
 
       <p *ngIf="importMessage" role="status">{{importMessage}}</p>

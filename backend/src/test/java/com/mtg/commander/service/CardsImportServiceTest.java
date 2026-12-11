@@ -17,6 +17,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 class CardsImportServiceTest {
@@ -36,14 +37,14 @@ class CardsImportServiceTest {
             return batch.size();
         });
 
-        assertThat(new CardsImportService(batches, file.toString()).importCards(1001)).isEqualTo(1001);
+        assertThat(service(batches, mock(CardRepository.class), file).importCards(1001)).isEqualTo(1001);
         assertThat(savedBatches).extracting(List::size).containsExactly(1000, 1);
         assertThat(savedBatches.get(0).get(0).getName()).isEqualTo("\u00c9owyn");
         assertThat(savedBatches.get(0).get(0).getType()).extracting(CardType::getName)
                 .containsExactlyInAnyOrder("Creature", "Human");
 
         savedBatches.clear();
-        assertThat(new CardsImportService(batches, file.toString()).importCards(2)).isEqualTo(2);
+        assertThat(service(batches, mock(CardRepository.class), file).importCards(2)).isEqualTo(2);
         assertThat(savedBatches).extracting(List::size).containsExactly(2);
     }
 
@@ -69,7 +70,7 @@ class CardsImportServiceTest {
         Files.writeString(file, "{\"id\":\"ok\",\"name\":\"Valid\"}\n{\"name\":\"No ID\"}\n");
         CardImportBatchService batches = mock(CardImportBatchService.class);
 
-        assertThatThrownBy(() -> new CardsImportService(batches, file.toString()).importCards(0))
+        assertThatThrownBy(() -> service(batches, mock(CardRepository.class), file).importCards(0))
                 .isInstanceOf(IOException.class)
                 .hasMessageContaining("line 2").hasMessageContaining("Scryfall ID");
         verifyNoInteractions(batches);
@@ -82,7 +83,7 @@ class CardsImportServiceTest {
         CardImportBatchService batches = mock(CardImportBatchService.class);
         when(batches.persistBatch(anyCollection())).thenReturn(1);
 
-        assertThatThrownBy(() -> new CardsImportService(batches, file.toString()).importCards(0))
+        assertThatThrownBy(() -> service(batches, mock(CardRepository.class), file).importCards(0))
                 .isInstanceOf(IOException.class).hasMessageContaining("line 1001");
         verify(batches, times(1)).persistBatch(anyCollection());
     }
@@ -104,8 +105,7 @@ class CardsImportServiceTest {
             return ids.contains("found") ? List.of(found) : List.of();
         });
 
-        CardsImportService service = new CardsImportService(
-                batches, cardRepository, file.toString(), file.toString());
+        CardsImportService service = service(batches, cardRepository, file);
 
         assertThat(service.importNormalImageUris(file)).isEqualTo(1);
         assertThat(found.getNormalImageUri())
@@ -119,12 +119,58 @@ class CardsImportServiceTest {
         Files.writeString(file, "{\"id\":\"valid\",\"image_uris\":{\"normal\":\"https://example.test/card.jpg\"}}\n{invalid}\n");
         CardImportBatchService batches = mock(CardImportBatchService.class);
         CardRepository cardRepository = mock(CardRepository.class);
-        CardsImportService service = new CardsImportService(
-                batches, cardRepository, file.toString(), file.toString());
+        CardsImportService service = service(batches, cardRepository, file);
 
         assertThatThrownBy(() -> service.importNormalImageUris(file))
                 .isInstanceOf(IOException.class)
                 .hasMessageContaining("line 2");
         verifyNoInteractions(cardRepository);
+    }
+
+    @Test
+    void skipsInvalidImageUrlsAndNullRecords() throws IOException {
+        Path file = directory.resolve("invalid-urls.jsonl");
+        Files.writeString(file, "\nnull\n"
+                + "{\"id\":\"one\",\"image_uris\":{\"normal\":\"https://example.com/image.jpg\"}}\n"
+                + "{\"id\":\"two\",\"image_uris\":{\"normal\":\"not a URI\"}}\n");
+        CardRepository repository = mock(CardRepository.class);
+        var result = service(mock(CardImportBatchService.class), repository, file).importNormalImageUrisWithStats(file);
+        assertThat(result).isEqualTo(new CardsImportService.NormalImageImportResult(4, 0, 3, 0, 0));
+        verifyNoInteractions(repository);
+    }
+
+    @Test
+    void batchesDistinctImageIdsAndUsesLastDuplicateWithinBatch() throws IOException {
+        Path file = directory.resolve("batch.jsonl");
+        StringBuilder json = new StringBuilder();
+        for (int i = 0; i < 1001; i++) {
+            json.append("{\"id\":\"").append(i)
+                    .append("\",\"image_uris\":{\"normal\":\"https://cards.scryfall.io/normal/")
+                    .append(i).append(".jpg\"}}\n");
+            if (i == 0) {
+                json.append("{\"id\":\"0\",\"image_uris\":{\"normal\":")
+                        .append("\"https://cards.scryfall.io/normal/replacement.jpg\"}}\n");
+            }
+        }
+        Files.writeString(file, json);
+        Card found = new Card("Card");
+        found.setSfyllId("0");
+        CardRepository repository = mock(CardRepository.class);
+        List<Integer> batchSizes = new ArrayList<>();
+        when(repository.findAllBySfyllIdIn(anyCollection())).thenAnswer(invocation -> {
+            Collection<String> ids = invocation.getArgument(0);
+            batchSizes.add(ids.size());
+            return ids.contains("0") ? List.of(found) : List.of();
+        });
+        var result = service(mock(CardImportBatchService.class), repository, file).importNormalImageUrisWithStats(file);
+        assertThat(batchSizes).containsExactly(1000, 1);
+        assertThat(found.getNormalImageUri()).endsWith("/replacement.jpg");
+        assertThat(result).isEqualTo(new CardsImportService.NormalImageImportResult(1002, 1002, 0, 1, 1000));
+        verify(repository).saveAll(any());
+    }
+
+    private CardsImportService service(CardImportBatchService batches, CardRepository repository, Path file) {
+        return new CardsImportService(
+                batches, repository, mock(CardArtDownloadService.class), file.toString(), file.toString());
     }
 }

@@ -25,7 +25,7 @@ if [ ! -f "$FRONTEND_DIR/node_modules/@angular/cli/bin/ng.js" ]; then
     exit 1
 fi
 
-for url in "http://localhost:8080/" "http://localhost:4201/"; do
+for url in "http://localhost:8082/" "http://localhost:4201/"; do
     if curl --silent --max-time 2 --noproxy localhost "$url" > /dev/null; then
         echo "A service is already responding at $url; refusing to start another." >&2
         exit 1
@@ -58,7 +58,7 @@ wait_for_service() {
 }
 
 token="commander-simulator-backend-$$-$(date +%s)"
-echo "Starting backend on port 8080..."
+echo "Starting backend on port 8082..."
 nohup java "-Dcommander.simulator.instance=$token" -jar \
     "$PROJECT_ROOT/webapp/target/webapp-0.0.1-SNAPSHOT.jar" > "$PROJECT_ROOT/backend.log" 2>&1 &
 BACKEND_PID=$!
@@ -67,7 +67,7 @@ if ! printf '%s %s\n' "$BACKEND_PID" "$token" > "$RUN_DIR/backend.pid"; then
     kill "$BACKEND_PID"
     exit 1
 fi
-if ! wait_for_service "Backend" "$BACKEND_PID" "http://localhost:8080/api/game/slots" "$PROJECT_ROOT/backend.log"; then
+if ! wait_for_service "Backend" "$BACKEND_PID" "http://localhost:8082/api/game/slots" "$PROJECT_ROOT/backend.log"; then
     bash "$SCRIPT_DIR/stop-all.sh"
     exit 1
 fi
@@ -92,5 +92,5 @@ if ! wait_for_service "Frontend" "$FRONTEND_PID" "http://localhost:4201/" "$PROJ
     exit 1
 fi
 
-echo "Services are ready: backend http://localhost:8080, frontend http://localhost:4201"
+echo "Services are ready: backend http://localhost:8082, frontend http://localhost:4201"
 echo "Stop them with scripts/stop-all.sh."

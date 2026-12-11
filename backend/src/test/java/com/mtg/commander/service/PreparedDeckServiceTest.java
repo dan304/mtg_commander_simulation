@@ -70,6 +70,21 @@ class PreparedDeckServiceTest {
     }
 
     @Test
+    void exposesOnlySafeRelativeCardArtPaths() {
+        PreparedDeckRepository repository = mock(PreparedDeckRepository.class);
+        PreparedDeck deck = new PreparedDeck();
+        DeckCard local = deckCard(1L, "Local", 1, false, false);
+        local.getCard().setImagePath("Local-card.jpg");
+        DeckCard unsafe = deckCard(2L, "Unsafe", 1, false, false);
+        unsafe.getCard().setImagePath("../secret.jpg");
+        deck.addCard(local);
+        deck.addCard(unsafe);
+        when(repository.findById(12L)).thenReturn(Optional.of(deck));
+        var result = new PreparedDeckService(mock(CardService.class), repository).findDetails(12L);
+        assertThat(result.cards()).extracting("imagePath").containsExactly("Local-card.jpg", null);
+    }
+
+    @Test
     void removesCardsAndChangesOnlyBasicLandAmounts() {
         PreparedDeckRepository repository = mock(PreparedDeckRepository.class);
         PreparedDeck deck = new PreparedDeck();

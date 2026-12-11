@@ -1,12 +1,35 @@
 @if (card; as selectedCard) {
   <div class="card-detail">
-    <div class="detail-card-name">{{selectedCard.getName()}}</div>
+    <div class="detail-card-name">
+      <span>{{selectedCard.getName()}}</span>
+      <button type="button" class="art-toggle"
+        [attr.aria-expanded]="artExpanded"
+        [attr.aria-label]="artExpanded ? 'Collapse card art' : 'Expand card art'"
+        (click)="toggleArt()">
+        <i class="pi" [class.pi-caret-right]="!artExpanded" [class.pi-caret-down]="artExpanded" aria-hidden="true"></i>
+      </button>
+    </div>
     <div class="card-cost-line">
       <span class="detail-mana-cost">{{selectedCard.getManaCost()}}</span>
       @if (playerName) {
         <span class="owner-name">{{playerName}}</span>
       }
     </div>
+    @if (artExpanded) {
+      <div class="detail-card-art">
+        @if (imageUrl; as url) {
+          <img [src]="url" [alt]="'Card art for ' + selectedCard.getName()" (error)="imageFailed(url)">
+        } @else {
+          @if (!placeholderFailed) {
+            <img src="assets/placeholder-missing-card-art.jpg"
+              [alt]="'No card art available for ' + selectedCard.getName()" (error)="placeholderFailed = true">
+          }
+          @if (imageUnavailable || placeholderFailed) {
+            <span role="status">{{placeholderFailed ? 'Card art placeholder could not be loaded' : 'Card art could not be loaded'}}</span>
+          }
+        }
+      </div>
+    }
     <div class="card-text">{{selectedCard.getText()}}</div>
     <section class="counter-section">
       <div class="section-title">Counters:</div>

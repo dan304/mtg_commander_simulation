@@ -19,6 +19,7 @@ export interface DeckCardEntry {
   amount: number;
   commander: boolean;
   basicLand: boolean;
+  imagePath?: string | null;
 }
 
 export interface PreparedDeckUsage {
@@ -34,7 +35,7 @@ export interface PlayerDeckAssignment {
 
 @Injectable({ providedIn: 'root' })
 export class PreparedDeckApiService {
-  private readonly apiUrl = 'http://localhost:8080/api';
+  private readonly apiUrl = 'http://localhost:8082/api';
 
   constructor(private readonly http: HttpClient) {}
 

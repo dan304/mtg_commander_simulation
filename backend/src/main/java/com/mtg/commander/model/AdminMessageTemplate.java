@@ -20,7 +20,13 @@ public class AdminMessageTemplate {
     @Column(nullable = false, columnDefinition = "TEXT")
     private String content;
 
-    public Long getId() { return id; }
-    public String getTitle() { return title; }
-    public String getContent() { return content; }
+    public Long getId() {
+        return id;
+    }
+    public String getTitle() {
+        return title;
+    }
+    public String getContent() {
+        return content;
+    }
 }

@@ -8,7 +8,7 @@
     <parent>
         <groupId>com.mtg.commander</groupId>
         <artifactId>commander-simulator-parent</artifactId>
-        <version>0.8.5</version>
+        <version>0.8.6</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
 
@@ -42,6 +42,11 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
             <scope>test</scope>
         </dependency>
         

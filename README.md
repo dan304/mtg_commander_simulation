@@ -32,6 +32,29 @@ It sets the specified version; it does not increment it automatically.
 - Card area with horizontal scrolling and a highlighted selected card
 - Active Game Administration offers editable, database-backed turn and response message templates
 
+## Deck card art synchronization
+
+Use **Database Overview → Import Controls** to import a JSONL file of card image URLs, then sync
+normal card images for prepared decks. Without a selected file, the import uses
+`card-arts.import.file-path`. Alternatively, POST a multipart `file` or server-side `path` to
+`/api/import/card-art-uris`, then POST to `/api/import/card-art-sync`. Both operations report counts;
+the sync can take considerable time. Uploaded files are limited to 2 GB by default.
+
+Local JPEGs are available at `/api/card-art/{filename}`; API card responses expose the relative
+filename as `imagePath`. Use the circular flip button at the bottom of a card to switch between
+its controls and downloaded image; tapped cards tilt on the image side and overlap adjacent
+upright cards slightly. Cards without available art display a bundled placeholder. Configure
+`card-arts.directory` (default: `art-images`, relative to the application working directory) and
+`card-arts.user-agent` (default: `CommanderSimulator/0.8.5`) as Spring properties. Database paths are
+filenames relative to that directory. Already recorded paths are preserved, and valid files left by
+an interrupted sync are reused.
+
+The sync sends sequential HTTPS requests only to `cards.scryfall.io`, at least two seconds apart,
+with a descriptive User-Agent and an image Accept header. A 429 skips that image and delays the
+next request by at least 60 seconds or the longer `Retry-After` value. Other failed images are
+skipped and logged. The pacing applies to this application instance; other processes sharing the
+same IP are not coordinated.
+
 ## Active Game Administration
 
 Open **Administration → Active Game Administration** to see the saved active game's turn, phase,
@@ -128,6 +151,11 @@ the database, however many there are.
   the deck size (e.g. 92 or 100 cards). Seats without a deck are skipped when shuffling.
 
 **Game page**
+- In the card detail viewer, the arrow next to the selected card's name expands or collapses
+  its full-size art. The image can be scrolled horizontally when wider than the detail panel.
+- The **Game** navigation menu opens the current game, starts a fresh unsaved game from the
+  default template, or switches all game card boxes between art and card UI. Individual cards
+  can still be flipped separately; the bulk setting also applies to collapsed and filtered areas.
 - The save dropdown has a "New Save" option that asks for a title and creates a new save slot.
 - Loading a save asks for confirmation ("Are you sure you want to load Save …?").
 - Ending a turn stores the state in the session titled "Latest".
@@ -182,7 +210,7 @@ mvn -pl webapp -am -DskipTests package
 java -jar webapp/target/webapp-0.0.1-SNAPSHOT.jar
 ```
 
-The backend runs on port 8080 and expects PostgreSQL at `localhost:25600`. The Windows
+The backend runs on port 8082 and expects PostgreSQL at `localhost:25600`. The Windows
 `scripts/run-backend.bat` builds and launches the webapp module. `scripts/run-complete.sh` starts
 the PostgreSQL container, builds the Maven reactor, and launches the backend.
 
@@ -298,7 +326,7 @@ flagged commander. Existing saves keep their own cards and are never rebuilt.
 ## Testing the Application
 
 1. Start PostgreSQL and the backend using the instructions above.
-2. Verify game slots at: `http://localhost:8080/api/game/slots`
+2. Verify game slots at: `http://localhost:8082/api/game/slots`
 3. Start frontend: `ng serve --port 4201` 
 4. Access UI at: `http://localhost:4201`
 
@@ -380,7 +408,7 @@ The project now includes scripts for managing the PostgreSQL database:
 
 - `run-complete.sh` - Starts the complete system:
   1. Starts PostgreSQL database
-  2. Starts Spring Boot backend (port 8080)
+  2. Starts Spring Boot backend (port 8082)
   3. Waits for initialization and provides status information
 
 ### Docker Setup Notes
@@ -407,7 +435,7 @@ If you encounter npipe errors or Docker connection issues:
 ### Running the System
 Start PostgreSQL separately with `scripts/start-db.sh`, and install the frontend dependencies in
 `frontend/src/main/frontend` with `npm install`. Then run `scripts/start-all.sh` in Git Bash.
-It builds the Maven reactor, starts the webapp on port 8080 and the frontend on port 4201, and
+It builds the Maven reactor, starts the webapp on port 8082 and the frontend on port 4201, and
 waits for both to respond. Output is written to `backend.log` and `frontend.log` in the project
 root. The services continue running after the script exits.
 
@@ -445,7 +473,7 @@ faces, those values are not currently stored.
 Example request:
 
 ```text
-POST http://localhost:8080/api/import/cards?lines=0
+POST http://localhost:8082/api/import/cards?lines=0
 ```
 
 Deck lists are either the MTG Arena "proper" format (main list, `SIDEBOARD:` block, blank line,

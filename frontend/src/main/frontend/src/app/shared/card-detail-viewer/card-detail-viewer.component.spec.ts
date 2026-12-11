@@ -21,6 +21,92 @@ describe('CardDetailViewerComponent token actions', () => {
     component = fixture.componentInstance;
   });
 
+  it('expands selected art between mana and text, follows selection and collapses when cleared', () => {
+    const first = new Card('First', 'Card text', '{1}', []);
+    first.imagePath = 'First #1.jpg';
+    fixture.componentRef.setInput('card', first);
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    const toggle = root.querySelector<HTMLButtonElement>('.art-toggle')!;
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(root.querySelector('.detail-card-art')).toBeNull();
+
+    toggle.click();
+    fixture.detectChanges();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(toggle.querySelector('.pi-caret-down')).not.toBeNull();
+    const art = root.querySelector<HTMLElement>('.detail-card-art')!;
+    expect(art.previousElementSibling?.classList.contains('card-cost-line')).toBeTrue();
+    expect(art.nextElementSibling?.classList.contains('card-text')).toBeTrue();
+    expect(art.querySelector('img')?.getAttribute('src'))
+      .toBe('http://localhost:8082/api/card-art/First%20%231.jpg');
+
+    toggle.click();
+    fixture.detectChanges();
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.querySelector('.pi-caret-right')).not.toBeNull();
+    expect(root.querySelector('.detail-card-art')).toBeNull();
+    toggle.click();
+    fixture.detectChanges();
+
+    const second = new Card('Second', '', '', []);
+    second.imagePath = 'Second.jpg';
+    fixture.componentRef.setInput('card', second);
+    fixture.detectChanges();
+    expect(root.querySelector('.detail-card-art img')?.getAttribute('alt')).toBe('Card art for Second');
+    fixture.componentRef.setInput('card', null);
+    fixture.detectChanges();
+    expect(root.querySelector('.detail-card-art')).toBeNull();
+    fixture.componentRef.setInput('card', first);
+    fixture.detectChanges();
+    expect(root.querySelector('.art-toggle')?.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('shows a placeholder and reports unavailable art and placeholder failures', () => {
+    const card = new Card('Missing', '', '', []);
+    card.imagePath = 'missing.jpg';
+    fixture.componentRef.setInput('card', card);
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    root.querySelector<HTMLButtonElement>('.art-toggle')!.click();
+    fixture.detectChanges();
+    root.querySelector<HTMLImageElement>('.detail-card-art img')!.dispatchEvent(new Event('error'));
+    fixture.detectChanges();
+    const placeholder = root.querySelector<HTMLImageElement>('.detail-card-art img')!;
+    expect(placeholder.getAttribute('src')).toBe('assets/placeholder-missing-card-art.jpg');
+    expect(root.querySelector('[role="status"]')?.textContent).toContain('Card art could not be loaded');
+    placeholder.dispatchEvent(new Event('error'));
+    fixture.detectChanges();
+    expect(root.querySelector('.detail-card-art img')).toBeNull();
+    expect(root.querySelector('[role="status"]')?.textContent).toContain('placeholder could not be loaded');
+
+    fixture.componentRef.setInput('card', new Card('No image', '', '', []));
+    fixture.detectChanges();
+    expect(root.querySelector('.detail-card-art img')?.getAttribute('alt')).toBe('No card art available for No image');
+    expect(root.querySelector('[role="status"]')).toBeNull();
+  });
+
+  it('renders art at its natural size with horizontal scrolling', async () => {
+    fixture.componentRef.setInput('card', new Card('Card', '', '', []));
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    root.style.width = '200px';
+    root.querySelector<HTMLButtonElement>('.art-toggle')!.click();
+    fixture.detectChanges();
+    const container = root.querySelector<HTMLElement>('.detail-card-art')!;
+    const image = container.querySelector('img')!;
+    const loaded = new Promise<void>((resolve, reject) => {
+      image.onload = () => resolve();
+      image.onerror = () => reject(new Error('Could not load test image'));
+    });
+    image.src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="420" height="90"></svg>');
+    await loaded;
+    expect(image.naturalWidth).toBe(420);
+    expect(image.getBoundingClientRect().width).toBe(420);
+    expect(container.scrollWidth).toBeGreaterThan(container.clientWidth);
+    expect(getComputedStyle(container).overflowX).toBe('auto');
+  });
+
   it('shows quantity controls only for stacks and switches the tap action', () => {
     const first = token();
     component.card = first;

@@ -38,7 +38,7 @@ public class SecurityConfig {
 
     @Bean
     public CorsConfigurationSource corsConfigurationSource(
-            @Value("${app.human-origins:http://localhost:4201,http://localhost:8080}") String origins) {
+            @Value("${app.human-origins:http://localhost:4201,http://localhost:8082}") String origins) {
         CorsConfiguration admin = new CorsConfiguration();
         admin.setAllowedOrigins(Arrays.stream(origins.split(",")).map(String::trim).toList());
         admin.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));

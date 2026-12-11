@@ -1,4 +1,5 @@
-import { Component, HostListener, OnInit } from '@angular/core';
+import { Component, HostListener, OnDestroy, OnInit } from '@angular/core';
+import { Subscription } from 'rxjs';
 import { SharedService } from '../shared.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Card } from '../../entities/Card';
@@ -17,6 +18,7 @@ import type {
 } from '../shared/card-area/card-area.component';
 import type { TokenStackActionEvent } from '../shared/card-detail-viewer/card-detail-viewer.component';
 import type { NewSaveConfiguration } from './game-header-footer/game-header-footer.component';
+import { GameMenuService } from '../game-menu.service';
 
 type PlayerInteraction = 'draw' | 'poison' | 'commander-damage' | 'life' | 'hand' | 'scry' | 'surveil';
 type TopCardDestination = 'top' | 'bottom' | 'graveyard';
@@ -32,7 +34,7 @@ interface PendingCardMove extends CardDragStartedEvent {
   styleUrls: ['./game-page.component.scss'],
   standalone: false
 })
-export class GamePageComponent implements OnInit {
+export class GamePageComponent implements OnInit, OnDestroy {
   title: string = 'Commander Game';
   selectedCard: Card | null = null;
   battlefieldCards: Card[] = [];
@@ -67,8 +69,14 @@ export class GamePageComponent implements OnInit {
   plannedPlayFeedback = '';
   plannedPlayStatus = 'PENDING';
   gameRules: GameRulesDto = { ...DEFAULT_GAME_RULES };
+  private readonly menuSubscription = new Subscription();
+  private pendingFreshGame = false;
 
-  constructor(private readonly gameStateApi: GameStateApiService, private sharedService: SharedService) {}
+  constructor(
+    private readonly gameStateApi: GameStateApiService,
+    private sharedService: SharedService,
+    readonly gameMenu: GameMenuService
+  ) {}
 
   toggleExpanded(player: Player): void {
     this.expandedPlayerId = this.expandedPlayerId === player.playerId ? null : player.playerId;
@@ -94,7 +102,20 @@ export class GamePageComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    this.gameMenu.cardArtSide.set(null);
+    this.menuSubscription.add(this.gameMenu.freshGameRequested.subscribe(() => {
+      if (this.isSavingGame) {
+        this.gameStateError = 'Wait for the current save to finish before starting a fresh game.';
+        return;
+      }
+      this.pendingFreshGame = true;
+      this.startPendingFreshGame();
+    }));
     this.init();
+  }
+
+  ngOnDestroy(): void {
+    this.menuSubscription.unsubscribe();
   }
 
   init(): void {
@@ -105,6 +126,7 @@ export class GamePageComponent implements OnInit {
         if (!template) {
           this.gameStateError = 'The default starting template is missing.';
           this.isLoadingGame = false;
+          this.pendingFreshGame = false;
           return;
         }
         this.saveSlots = [template, ...slots.filter(slot => !slot.defaultTemplate)];
@@ -116,6 +138,7 @@ export class GamePageComponent implements OnInit {
       error: error => {
         this.gameStateError = this.getRequestError(error, 'Could not load the save slots.');
         this.isLoadingGame = false;
+        this.pendingFreshGame = false;
       }
     });
   }
@@ -134,10 +157,63 @@ export class GamePageComponent implements OnInit {
         const loadedSlot = this.saveSlots.find(slot => slot.slotKey === state.slotKey);
         this.markActiveSlot(loadedSlot && !loadedSlot.defaultTemplate ? state.slotKey : null);
         this.isLoadingGame = false;
+        this.startPendingFreshGame();
       },
       error: error => {
         this.gameStateError = this.getRequestError(error, 'Could not load the game from PostgreSQL.');
         this.isLoadingGame = false;
+        this.startPendingFreshGame();
+      }
+    });
+  }
+
+  private startPendingFreshGame(): void {
+    if (!this.pendingFreshGame || this.isLoadingGame) {
+      return;
+    }
+    this.pendingFreshGame = false;
+    const template = this.saveSlots.find(slot => slot.defaultTemplate);
+    if (!template) {
+      this.gameStateError = 'The default starting template is missing.';
+      return;
+    }
+    this.isLoadingGame = true;
+    this.gameStateError = '';
+    this.gameStateStatus = '';
+    this.gameStateApi.load(template.slotKey).subscribe({
+      next: dto => {
+        const state = this.gameStateApi.hydrate(dto);
+        if (state.players.length !== 4 || state.players.some(player =>
+          player.deck.length + player.hand.length > 0 && player.hand.length !== 7)) {
+          this.gameStateError = 'The default starting template did not provide a seven-card hand for each assigned deck.';
+          this.isLoadingGame = false;
+          this.startPendingFreshGame();
+          return;
+        }
+        state.players.forEach(player => {
+          player.lifePoints = DEFAULT_GAME_RULES.startingLife;
+        });
+        state.rules = { ...DEFAULT_GAME_RULES };
+        state.turnNumber = 1;
+        state.currentPhase = Phase.UPKEEP;
+        state.currentPlayer = 1;
+        this.closeInteraction();
+        this.interactionMenuPlayerId = null;
+        this.draggedCard = null;
+        this.pendingCardMove = null;
+        this.cardMoveError = '';
+        this.applyGameState(state);
+        this.loadedSlot = template.slotKey;
+        this.saveSlot = NEW_SAVE_SLOT;
+        this.markActiveSlot(null);
+        this.gameStateStatus = 'Fresh game started. Select Save to create a new save.';
+        this.isLoadingGame = false;
+        this.startPendingFreshGame();
+      },
+      error: error => {
+        this.gameStateError = this.getRequestError(error, 'Could not start a fresh game.');
+        this.isLoadingGame = false;
+        this.startPendingFreshGame();
       }
     });
   }

@@ -34,13 +34,31 @@ public class AiPrivateNote {
     public AiPrivateNote() {
     }
 
-    public Long getId() { return id; }
-    public Long getGameSessionId() { return gameSessionId; }
-    public void setGameSessionId(Long gameSessionId) { this.gameSessionId = gameSessionId; }
-    public int getSeat() { return seat; }
-    public void setSeat(int seat) { this.seat = seat; }
-    public String getContent() { return content; }
-    public void setContent(String content) { this.content = content; }
-    public Instant getUpdatedAt() { return updatedAt; }
-    public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }
+    public Long getId() {
+        return id;
+    }
+    public Long getGameSessionId() {
+        return gameSessionId;
+    }
+    public void setGameSessionId(Long gameSessionId) {
+        this.gameSessionId = gameSessionId;
+    }
+    public int getSeat() {
+        return seat;
+    }
+    public void setSeat(int seat) {
+        this.seat = seat;
+    }
+    public String getContent() {
+        return content;
+    }
+    public void setContent(String content) {
+        this.content = content;
+    }
+    public Instant getUpdatedAt() {
+        return updatedAt;
+    }
+    public void setUpdatedAt(Instant updatedAt) {
+        this.updatedAt = updatedAt;
+    }
 }

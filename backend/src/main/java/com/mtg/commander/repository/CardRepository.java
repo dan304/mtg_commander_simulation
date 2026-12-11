@@ -2,6 +2,7 @@ package com.mtg.commander.repository;
 
 import com.mtg.commander.model.Card;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -16,6 +17,14 @@ public interface CardRepository extends JpaRepository<Card, Long> {
     List<String> findExistingScryfallIds(@Param("scryfallIds") Collection<String> scryfallIds);
 
     List<Card> findAllBySfyllIdIn(Collection<String> scryfallIds);
+
+    @Query("select distinct card from DeckCard deckCard join deckCard.card card")
+    List<Card> findDistinctPreparedDeckCards();
+
+    @Modifying
+    @Query("update Card card set card.imagePath = :path "
+            + "where card.id = :id and (card.imagePath is null or trim(card.imagePath) = '')")
+    int setImagePathIfEmpty(@Param("id") Long id, @Param("path") String path);
 
     Optional<Card> findFirstByNameOrderByIdAsc(String name);
     Optional<Card> findFirstByNameStartingWithOrderByIdAsc(String prefix);

@@ -64,7 +64,8 @@ public class PreparedDeckService {
         List<PreparedDeckDetailsDto.DeckCardDto> cards = deck.getCardInDeck().stream()
                 .map(deckCard -> new PreparedDeckDetailsDto.DeckCardDto(
                         deckCard.getId(), deckCard.getCard().getName(), deckCard.getAmount(),
-                        deckCard.isCommander(), isBasicLand(deckCard.getCard())))
+                        deckCard.isCommander(), isBasicLand(deckCard.getCard()),
+                        CardArtPaths.safeFilename(deckCard.getCard().getImagePath())))
                 .toList();
         return new PreparedDeckDetailsDto(deck.getId(), deck.getName(), deck.getDescription(), cards);
     }

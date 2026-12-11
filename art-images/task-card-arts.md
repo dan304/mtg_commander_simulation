@@ -1,6 +1,6 @@
 # Task Plan: Scryfall Card Art Download
 
-## 1. Add card art metadata to the catalog model
+## 1. Add card art metadata to the catalog model ✓
 
 - Add `normal_image_uri` and `image_path` columns to the `cards` table only.
 - Add matching fields and getters/setters to the Java `Card` entity.
@@ -8,7 +8,7 @@
 - Store `image_path` as a path relative to `G:\project-mtg-commander-simulator\art-images`, rather than as an absolute filesystem path.
 - Validate the JPA mapping and database migration with focused tests.
 
-## 2. Make JSONL input available from the UI and server
+## 2. Make JSONL input available from the UI and server ✓
 
 - Add a new backend endpoint that accepts a JSONL `MultipartFile`.
 - Add support for a configured server-side JSONL path as an alternative to upload.
@@ -16,7 +16,7 @@
 - Add a frontend service method for uploading the file.
 - Reuse the existing import response and error style.
 
-## 3. Parse normal Scryfall image URLs
+## 3. Parse normal Scryfall image URLs ✓
 
 - Extend `CardsImportService` with a JSONL parsing method.
 - Parse each JSON object, read `id` and `image_uris.normal`, and ignore records with no valid normal image URI.
@@ -24,7 +24,7 @@
 - Parse blank lines safely and report malformed lines by line number.
 - Keep parsing and persistence logic separate so both uploaded and server-side files use the same method.
 
-## 4. Match JSONL records to catalog cards
+## 4. Match JSONL records to catalog cards ✓
 
 - Look up existing cards through `CardRepository` using the Scryfall ID field `sfyllId`.
 - Update only cards that are found.
@@ -32,7 +32,7 @@
 - Skip unmatched IDs.
 - Batch updates in groups of 1,000 and process up to the full catalog size, with no need to update card instances.
 
-## 5. Discover unique art needed by prepared decks
+## 5. Discover unique art needed by prepared decks ✓
 
 - Add `loadCardArtsForDecks` to `CardsImportService`.
 - Load all prepared decks and their card references.
@@ -40,7 +40,7 @@
 - Select only cards that have a normal image URI and an empty `image_path`.
 - Return or collect the corresponding `Card` entities for download.
 
-## 6. Download art with conservative Scryfall-safe pacing
+## 6. Download art with conservative Scryfall-safe pacing ✓
 
 - Use the normal image URL directly to download JPG content.
 - Send a descriptive `User-Agent` and `Accept: image/jpeg` on every request. Make the application identity configurable instead of using a generic or browser-like default.
@@ -53,7 +53,7 @@
 - Honor the prior request behavior by skipping an individual failed image and continuing. Record the failure; do not leave a partial JPG as a completed image.
 - Do not use `/cards/collection` unless a future task explicitly requires it; if used, enforce at least 500 ms and a more conservative separate 2-second pace.
 
-## 7. Store downloaded files safely
+## 7. Store downloaded files safely ✓
 
 - Save successful downloads under `G:\project-mtg-commander-simulator\art-images`.
 - Use `<sanitized-card-name>-<scryfall-id>.jpg` as the filename pattern.
@@ -63,7 +63,7 @@
 - On success, set `Card.imagePath` to a relative path such as `art-images/<filename>.jpg`.
 - If the download or file write fails, leave `image_path` empty and continue.
 
-## 8. Persist downloaded paths in batches
+## 8. Persist downloaded paths in batches ✓
 
 - Add updated cards to batches of 100 after the download phase.
 - Commit successful paths only after their files exist.
@@ -71,7 +71,7 @@
 - Log counts for downloaded, skipped, unmatched, failed, and persisted cards.
 - Preserve previously stored `image_path` values and do not redownload cards that already have a file.
 
-## 9. Expose card art to the frontend
+## 9. Expose card art to the frontend ✓
 
 - Add a backend static image endpoint that maps safe relative image paths to files.
 - Validate all requested paths against the `art-images` directory.
@@ -79,7 +79,7 @@
 - Add the corresponding image path field to API/card response types where deck card art is returned.
 - Do not implement simulator display changes unless the task plan later explicitly includes them.
 
-## 10. Add Import Controls and backend endpoints
+## 10. Add Import Controls and backend endpoints ✓
 
 - Add a "Sync Scryfall Normal Card Art" or similarly descriptive button to the existing Database Overview Import Controls.
 - Add the JSONL file input and an "Import Scryfall Card Art URLs" button.
@@ -87,7 +87,7 @@
 - Keep both operations disabled while in progress and show success/error status text.
 - Return meaningful counts and failure summaries rather than only HTTP success.
 
-## 11. Test and verify the implementation
+## 11. Test and verify the implementation ✓
 
 - Add parser tests for normal URLs, missing `image_uris`, blank lines, malformed JSONL, and unmatched IDs.
 - Add repository/service tests for batch updates and duplicate Scryfall IDs.
@@ -96,13 +96,14 @@
 - Verify filenames, relative paths, atomic writes, traversal prevention, and batch persistence.
 - Keep a live Scryfall test optional and manually rate-limited, rather than adding it to the normal automated suite.
 
-## 12. Extract card-box UI and add a card-art flip mode
+## 12. Extract card-box UI and add a card-art flip mode ✓
 
 - Extract the existing contents and behavior of the `card-box` div into a separate reusable Angular component, such as `app-card-box`.
 - Replace each repeated card-box markup block in `CardAreaComponent` with the new component.
 - Pass the card, selection state, attached state, draggable state, area key, player name, and required event callbacks as inputs and outputs.
 - Preserve the existing card name, mana cost, counters, attached cards, tapped state, summoning-sickness state, stats, foretold state, exile flags, token stack, selection, drag, and keyboard behavior.
 - Add a per-card flip state local to the new card-box component so flipping one card does not automatically flip the others.
+- Tilt the whole card box 20 degrees clockwise on the art side while the card is tapped.
 - Add an accessible Font Awesome flip button positioned at the bottom center of the card box.
 - Keep the button inside the card box, above the border, and leave enough clearance that it does not touch or overlap the border.
 - On activation, hide all normal card information and GUI controls except the flip button.

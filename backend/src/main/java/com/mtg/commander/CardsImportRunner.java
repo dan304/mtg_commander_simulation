@@ -8,13 +8,13 @@ import org.springframework.stereotype.Component;
 @Component
 public class CardsImportRunner implements CommandLineRunner {
     
-    private static final Logger logger = LoggerFactory.getLogger(CardsImportRunner.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(CardsImportRunner.class);
     
     @Override
     public void run(String... args) throws Exception {
-        logger.info("Cards Import Runner initialized");
+        LOGGER.info("Cards Import Runner initialized");
         
         // This will be where we implement the actual import functionality
-        logger.info("Ready to process card data from JSONL files");
+        LOGGER.info("Ready to process card data from JSONL files");
     }
 }

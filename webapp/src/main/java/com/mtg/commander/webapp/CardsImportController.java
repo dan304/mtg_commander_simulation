@@ -1,6 +1,7 @@
 package com.mtg.commander.webapp;
 
 import com.mtg.commander.service.CardsImportService;
+import com.mtg.commander.service.CardsImportService.NormalImageImportResult;
 import com.mtg.commander.service.DatabaseStatisticsService;
 import com.mtg.commander.service.CardsFromJsonParserFactory;
 import com.mtg.commander.repository.CardRepository;
@@ -66,17 +67,30 @@ public class CardsImportController {
     public ResponseEntity<String> importCardArtUris(
             @RequestParam(required = false) MultipartFile file,
             @RequestParam(required = false) String path) throws IOException {
-        int updatedCards;
+        NormalImageImportResult result;
         if (file != null && !file.isEmpty()) {
             try (InputStream input = file.getInputStream()) {
-                updatedCards = cardsImportService.importNormalImageUris(input);
+                result = cardsImportService.importNormalImageUrisWithStats(input);
             }
         } else if (path != null && !path.isBlank()) {
-            updatedCards = cardsImportService.importNormalImageUris(java.nio.file.Path.of(path));
+            result = cardsImportService.importNormalImageUrisWithStats(java.nio.file.Path.of(path));
         } else {
-            updatedCards = cardsImportService.importNormalImageUrisFromConfiguredFile();
+            result = cardsImportService.importNormalImageUrisFromConfiguredFileWithStats();
         }
-        return ResponseEntity.ok(String.format("Updated normal image URIs for %d cards.", updatedCards));
+        return ResponseEntity.ok(String.format("Processed %d lines: %d valid records, %d skipped, "
+                + "%d cards updated, %d unmatched IDs.", result.lines(), result.parsedRecords(),
+                result.skippedRecords(), result.updatedCards(), result.unmatchedIds()));
+    }
+
+    @PostMapping("/card-art-sync")
+    public ResponseEntity<?> syncCardArt() throws IOException {
+        try {
+            return ResponseEntity.ok(cardsImportService.loadCardArtsForDecks());
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+            logger.warn("Card art synchronization interrupted", error);
+            return ResponseEntity.status(503).body("Card art synchronization interrupted.");
+        }
     }
 
     @PostMapping("/deck")
@@ -99,5 +113,11 @@ public class CardsImportController {
     public ResponseEntity<String> invalidImport(IllegalArgumentException error) {
         logger.warn("Invalid import: {}", error.getMessage());
         return ResponseEntity.badRequest().body(error.getMessage());
+    }
+
+    @ExceptionHandler(IOException.class)
+    public ResponseEntity<String> failedImport(IOException error) {
+        logger.error("Import failed", error);
+        return ResponseEntity.internalServerError().body("Import failed: " + error.getMessage());
     }
 }

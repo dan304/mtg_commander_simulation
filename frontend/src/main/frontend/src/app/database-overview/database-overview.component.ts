@@ -131,6 +131,24 @@ export class DatabaseOverviewComponent implements OnInit {
     });
   }
 
+  startCardArtSync(): void {
+    this.importInProgress = true;
+    this.importMessage = '';
+    this.importError = '';
+    this.importService.syncCardArt().subscribe({
+      next: result => {
+        this.importMessage = `Card art sync: ${result.downloaded} downloaded, ${result.reused} reused, `
+          + `${result.skipped} skipped, ${result.unmatched} unmatched, ${result.failed} failed, `
+          + `${result.persisted} paths saved.`;
+        this.importInProgress = false;
+      },
+      error: error => {
+        this.importError = this.getErrorMessage(error);
+        this.importInProgress = false;
+      }
+    });
+  }
+
   private getErrorMessage(error: unknown): string {
     if (error instanceof HttpErrorResponse) {
       return typeof error.error === 'string' ? error.error : error.message;

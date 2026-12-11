@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -54,6 +55,16 @@ class CardImportBatchServiceTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Scryfall ID");
         verifyNoInteractions(cards, types);
+    }
+
+    @Test
+    void persistsOnlyPathsThatWereStillEmpty() {
+        when(cards.setImagePathIfEmpty(1L, "one.jpg")).thenReturn(1);
+        when(cards.setImagePathIfEmpty(2L, "two.jpg")).thenReturn(0);
+
+        assertThat(service.persistImagePaths(Map.of(1L, "one.jpg", 2L, "two.jpg"))).isEqualTo(1);
+        verify(cards).setImagePathIfEmpty(1L, "one.jpg");
+        verify(cards).setImagePathIfEmpty(2L, "two.jpg");
     }
 
     private static Card card(String id, String oracleId, CardType type) {

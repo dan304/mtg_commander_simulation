@@ -67,7 +67,8 @@ public record GameStateDto(
             boolean faceDown,
             boolean foretold,
             List<CounterDto> counters,
-            List<CardInstanceDto> attached) {
+            List<CardInstanceDto> attached,
+            String imagePath) {
     }
 
     public record CardTypeDto(String name, String category) {

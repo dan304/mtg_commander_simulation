@@ -153,30 +153,7 @@ public class GameStateService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "The save slot does not contain the expected four players.");
         }
-        if (rules.peaceTimeTurns() > 0 && state.turnNumber() <= rules.peaceTimeTurns()) {
-            for (PlayerStateDto submitted : playerStates) {
-                PlayerGameState existing = playersBySeat.get(submitted.playerId());
-                if (existing != null && submitted.lifePoints() < existing.getLifePoints()) {
-                    throw new ResponseStatusException(HttpStatus.CONFLICT,
-                            "Life loss is blocked by peace time.");
-                }
-                if (existing != null) {
-                    Set<Long> submittedBattlefieldIds = submitted.battlefield() == null
-                            ? Set.of()
-                            : submitted.battlefield().stream()
-                                    .map(CardInstanceDto::gameInstanceId)
-                                    .filter(java.util.Objects::nonNull)
-                                    .collect(java.util.stream.Collectors.toSet());
-                    for (GameCardInstance battlefieldCard : existing.getBattlefield()) {
-                        if (battlefieldCard.getId() != null
-                                && !submittedBattlefieldIds.contains(battlefieldCard.getId())) {
-                            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                                    "Removal and destructive effects are blocked by peace time.");
-                        }
-                    }
-                }
-            }
-        }
+        validatePeaceTime(rules, state, playerStates, playersBySeat);
 
         Map<Long, GameCardInstance> existingInstances = collectInstances(session.getPlayers());
         Set<Long> originalIds = new HashSet<>(existingInstances.keySet());
@@ -353,6 +330,34 @@ public class GameStateService {
         return toDto(session);
     }
 
+    private void validatePeaceTime(GameRulesDto rules, GameStateDto state, List<PlayerStateDto> playerStates,
+            Map<Integer, PlayerGameState> playersBySeat) {
+        if (rules.peaceTimeTurns() > 0 && state.turnNumber() <= rules.peaceTimeTurns()) {
+            for (PlayerStateDto submitted : playerStates) {
+                PlayerGameState existing = playersBySeat.get(submitted.playerId());
+                if (existing != null && submitted.lifePoints() < existing.getLifePoints()) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,
+                            "Life loss is blocked by peace time.");
+                }
+                if (existing != null) {
+                    Set<Long> submittedBattlefieldIds = submitted.battlefield() == null
+                            ? Set.of()
+                            : submitted.battlefield().stream()
+                                    .map(CardInstanceDto::gameInstanceId)
+                                    .filter(java.util.Objects::nonNull)
+                                    .collect(java.util.stream.Collectors.toSet());
+                    for (GameCardInstance battlefieldCard : existing.getBattlefield()) {
+                        if (battlefieldCard.getId() != null
+                                && !submittedBattlefieldIds.contains(battlefieldCard.getId())) {
+                            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                                    "Removal and destructive effects are blocked by peace time.");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /**
      * Overwrites the "Latest" session with the given state, regardless of which slot the state was loaded from.
      * Cards that do not belong to the Latest session yet are stored as new instances; instances of the
@@ -479,7 +484,7 @@ public class GameStateService {
                 dto.commanderManaTax(), dto.planeswalkerLoyalty(), dto.powerIncreaseFromText(),
                 dto.toughnessIncreaseFromText(), dto.inExile(), dto.inGraveyard(), dto.canBePlayedFromExile(),
                 dto.canBePlayedFromGraveyard(), dto.inExilePlayable(), dto.faceDown(), dto.foretold(), dto.counters(),
-                adopt(dto.attached(), latestIds, converted));
+                adopt(dto.attached(), latestIds, converted), dto.imagePath());
         if (id != null) {
             converted.put(id, result);
         }
@@ -834,7 +839,8 @@ public class GameStateService {
                 instance.isFaceDown(),
                 instance.isForetold(),
                 counters,
-                attached);
+                attached,
+                card == null ? null : CardArtPaths.safeFilename(card.getImagePath()));
     }
 
     private static String typeLineFrom(List<CardTypeDto> types, String fallback) {
