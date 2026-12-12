@@ -9,7 +9,8 @@ import org.springframework.boot.autoconfigure.domain.EntityScan;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import com.mtg.commander.service.PlayerService;
 
-@SpringBootApplication(scanBasePackages = {"com.mtg.commander.webapp", "com.mtg.commander.service"})
+@SpringBootApplication(scanBasePackages = {"com.mtg.commander.webapp", "com.mtg.commander.service",
+        "com.mtg.commander.config"})
 @EntityScan(basePackages = {"com.mtg.commander.model"})
 @EnableJpaRepositories(basePackages = {"com.mtg.commander.repository"})
 public class CommanderSimulatorApplication extends SpringBootServletInitializer implements CommandLineRunner {

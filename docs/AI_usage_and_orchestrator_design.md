@@ -3,11 +3,13 @@
 ## Goal
 
 Send the text from **Message** to a local Ollama model for the selected AI seat. Show its response as a **Move** in the existing administration queue. No game mechanics or game-state context will be sent to the model.
+We expect to be able to send messages to different locally installed models, qwen 3.6, qwen4, gemma4, whichever is currently assigned as the model for the target player.
 
 ## Implementation tasks
 
 1. **Add Ollama configuration and client**
    - Configure the local Ollama URL, model name and connection/request timeouts.
+   - if possible, we want the admin to choose for each player (in the deck assignement view), which model of AI from ollamas local installed list should be contacted for each player
    - Send the message unchanged to Ollama’s non-streaming [`/api/generate`](https://docs.ollama.com/api/generate) endpoint.
    - Validate the response; report unavailable models, timeouts, malformed responses and empty or oversized text. Do not silently truncate responses.
 
@@ -20,7 +22,7 @@ Send the text from **Message** to a local Ollama model for the selected AI seat.
 3. **Implement the admin endpoint**
    - Implement the existing frontend’s `POST /api/admin/ai/messages` contract: `{ targetSeat, message }`.
    - Keep existing human-admin session and CSRF protection.
-   - Return success only after the response is stored in the queue; return actionable errors otherwise. Avoid automatic retries that could create duplicate moves.
+   - Return HTTP 202 after a pending queue item is stored; expose completion or actionable failure through the queue. Avoid automatic retries that could create duplicate moves.
 
 4. **Complete the administration UI**
    - Update `active-game-administration.component.ts` to show sending, success and failure states while preserving the draft on failure.
@@ -32,9 +34,11 @@ Send the text from **Message** to a local Ollama model for the selected AI seat.
    - Test the authenticated endpoint, CSRF enforcement and frontend success/error states. Extend the existing queue integration tests.
    - Document local Ollama setup, model configuration, limitations and a manual end-to-end check.
 
-**Initial conversation behavior:** each textarea submission is a separate prompt; prior exchanges are not automatically included as context. The admin can send another message and receive another queue entry. No implementation changes were made yet.
+**Initial conversation behavior:** each textarea submission is a separate prompt; prior exchanges are not automatically included as context. Requests can run concurrently and complete out of order. See [AI messaging setup](./AI_Messaging_Setup.md) for configuration, timeouts and recovery.
 
+-------------------------------------------------
 
+Expansion on the orchestrator, full on capabilities for an AI agent to play full turns with all information necessary available
 
 # Commander AI Orchestrator Design Document (Revised Version)
 

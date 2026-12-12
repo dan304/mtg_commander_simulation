@@ -11,15 +11,29 @@
     <article class="message" *ngFor="let item of queue?.items; trackBy: trackItem">
       <header>
         <button type="button" class="status-button" (click)="acknowledge(item)"
-                [disabled]="item.acknowledged || pending.has(item.id)"
-                [attr.aria-label]="item.acknowledged ? 'Acknowledged' : 'Acknowledge outstanding message'"
-                [title]="item.acknowledged ? 'Acknowledged or replied to' : 'Outstanding: click to acknowledge'">
-          <i class="fa-solid" [ngClass]="item.acknowledged ? 'fa-circle-check acknowledged' : 'fa-triangle-exclamation outstanding'" aria-hidden="true"></i>
+                [disabled]="item.acknowledged || pending.has(item.id) || item.status === 'PENDING'"
+                [attr.aria-label]="item.acknowledged ? 'Acknowledged' : item.status === 'PENDING' ? 'Waiting for AI response' : 'Acknowledge outstanding message'"
+                [title]="item.acknowledged ? 'Acknowledged or replied to' : item.status === 'PENDING' ? 'AI is processing this message' : 'Outstanding: click to acknowledge'">
+          <i class="fa-solid"
+             [ngClass]="item.acknowledged ? 'fa-circle-check acknowledged' : item.status === 'PENDING' ? 'fa-spinner fa-spin pending' : 'fa-triangle-exclamation outstanding'"
+             aria-hidden="true"></i>
         </button>
         <strong>Player {{item.senderSeat}} &middot; {{item.kind === 'MOVE' ? 'Move' : 'Decision'}}</strong>
+        <span *ngIf="item.status === 'PENDING'" class="status-badge pending">Waiting...</span>
+        <span *ngIf="item.status === 'FAILED'" class="status-badge failed">Failed</span>
       </header>
       <small>{{item.createdAt | date:'short'}}</small>
-      <ng-container *ngIf="item.move as move">
+
+      <ng-container *ngIf="item.status !== 'COMPLETED' && item.move as move">
+        <p class="admin-message"><em>Admin sent:</em> {{move.comment}}</p>
+      </ng-container>
+      <p *ngIf="item.status === 'PENDING'" class="waiting-text"><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i> Waiting for AI response...</p>
+      <p *ngIf="item.status === 'FAILED'" role="alert">
+        AI response failed<span *ngIf="item.errorMessage">: {{item.errorMessage}}</span>.
+        Check the AI service and send the message again.
+      </p>
+
+      <ng-container *ngIf="item.status === 'COMPLETED' && item.move as move">
         <ul *ngIf="move.cards.length">
           <li *ngFor="let card of move.cards">
             {{card.cardName}}<span *ngIf="card.targets.length"> &rarr; {{card.targets.join(', ')}}</span>
@@ -27,6 +41,7 @@
         </ul>
         <p>{{move.comment}}</p>
       </ng-container>
+
       <ng-container *ngIf="item.decision as decision">
         <p><strong>Choice:</strong> {{decision.choice}}</p>
         <p><strong>Reasoning:</strong> {{decision.reasoning}}</p>
@@ -37,7 +52,8 @@
         <p>{{reply.message}}</p>
         <small>Saved; not delivered</small>
       </div>
-      <details>
+
+      <details *ngIf="item.status !== 'PENDING'">
         <summary>Reply / inform players</summary>
         <fieldset>
           <legend>Intended AI recipients</legend>

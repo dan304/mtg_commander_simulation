@@ -21,6 +21,11 @@ export class DeckAssignmentPageComponent implements OnInit {
   readOnly = false;
   deckIdToEdit: number | null = null;
   seats: PlayerSeat[] = [];
+  ollamaModels: string[] = [];
+  modelsLoading = false;
+  modelListError = '';
+  savingModels = new Set<number>();
+  savingHumans = new Set<number>();
   keyDialog: { seat: number; apiKey: string; copied: boolean } | null = null;
 
   constructor(
@@ -32,16 +37,57 @@ export class DeckAssignmentPageComponent implements OnInit {
     return this.seats.find(entry => entry.seat === seat)?.human ?? true;
   }
 
+  modelForSeat(seat: number): string {
+    return this.seats.find(entry => entry.seat === seat)?.ollamaModel ?? '';
+  }
+
+  loadModels(): void {
+    this.modelsLoading = true;
+    this.modelListError = '';
+    this.seatApi.listOllamaModels().subscribe({
+      next: models => {
+        this.ollamaModels = models;
+        this.modelsLoading = false;
+      },
+      error: error => {
+        this.modelListError = this.getErrorMessage(error, 'Could not load installed Ollama models.');
+        this.modelsLoading = false;
+      }
+    });
+  }
+
+  onModelChange(seat: number, event: Event): void {
+    const select = event.target as HTMLSelectElement;
+    const previous = this.modelForSeat(seat);
+    this.savingModels.add(seat);
+    this.errorMessage = '';
+    this.seatApi.setOllamaModel(seat, select.value || null).subscribe({
+      next: updated => {
+        this.seats = this.seats.map(entry => entry.seat === seat
+          ? { ...entry, ollamaModel: updated.ollamaModel } : entry);
+        this.savingModels.delete(seat);
+      },
+      error: error => {
+        select.value = previous;
+        this.savingModels.delete(seat);
+        this.errorMessage = this.getErrorMessage(error, 'Could not save the Ollama model.');
+      }
+    });
+  }
+
   onHumanChange(seat: number, event: Event): void {
     const checkbox = event.target as HTMLInputElement;
     const human = checkbox.checked;
     this.errorMessage = '';
+    this.savingHumans.add(seat);
     this.seatApi.setHuman(seat, human).subscribe({
       next: updated => {
-        this.seats = this.seats.map(entry => entry.seat === seat ? updated : entry);
+        this.seats = this.seats.map(entry => entry.seat === seat ? { ...entry, human: updated.human } : entry);
+        this.savingHumans.delete(seat);
       },
       error: error => {
         checkbox.checked = !human;
+        this.savingHumans.delete(seat);
         this.errorMessage = this.getErrorMessage(error, 'Could not save the human flag.');
       }
     });
@@ -99,6 +145,7 @@ export class DeckAssignmentPageComponent implements OnInit {
         this.assignments = assignments;
         this.seats = seats;
         this.isLoading = false;
+        this.loadModels();
       },
       error: error => {
         this.errorMessage = this.getErrorMessage(error, 'Could not load prepared decks and player assignments.');

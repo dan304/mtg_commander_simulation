@@ -58,6 +58,28 @@ class PlayerSeatServiceTest {
     }
 
     @Test
+    void modelIsIndependentPerSeatAndCanBeResetToDefault() {
+        assertThat(service.getOllamaModel(2)).isNull();
+        assertThat(service.setOllamaModel(2, " qwen3:8b ").ollamaModel()).isEqualTo("qwen3:8b");
+        assertThat(service.getOllamaModel(2)).isEqualTo("qwen3:8b");
+        assertThat(service.getOllamaModel(1)).isNull();
+        assertThat(service.setHuman(2, false).ollamaModel()).isEqualTo("qwen3:8b");
+        assertThat(service.setOllamaModel(2, null).ollamaModel()).isNull();
+        service.setOllamaModel(2, "  ");
+        assertThat(service.getOllamaModel(2)).isNull();
+    }
+
+    @Test
+    void invalidModelAssignmentIsRejected() {
+        assertThatThrownBy(() -> service.setOllamaModel(2, "x".repeat(256)))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> service.setOllamaModel(0, "qwen"))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> service.getOllamaModel(5))
+                .isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
     void unknownSeatIsRejected() {
         assertThatThrownBy(() -> service.getApiKey(5)).isInstanceOf(ResponseStatusException.class);
     }

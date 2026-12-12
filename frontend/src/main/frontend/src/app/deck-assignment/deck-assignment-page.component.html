@@ -13,6 +13,12 @@
   @if (statusMessage) {
     <p class="message status" role="status">{{statusMessage}}</p>
   }
+  @if (modelListError) {
+    <p class="message error" role="alert">
+      {{modelListError}}
+      <button type="button" class="secondary-button" (click)="loadModels()">Retry models</button>
+    </p>
+  }
 
   @if (!isLoading && assignments.length > 0) {
     <section class="assignment-list" aria-label="Player deck assignments">
@@ -43,10 +49,24 @@
               <input
                 type="checkbox"
                 [checked]="isHuman(assignment.playerId)"
-                [disabled]="isSaving"
+                [disabled]="isSaving || savingHumans.has(assignment.playerId) || savingModels.has(assignment.playerId)"
                 (change)="onHumanChange(assignment.playerId, $event)" />
               Human
             </label>
+            <label [for]="'model-player-' + assignment.playerId">Ollama model</label>
+            <select
+              [id]="'model-player-' + assignment.playerId"
+              [ngModel]="modelForSeat(assignment.playerId)"
+              [disabled]="modelsLoading || savingModels.has(assignment.playerId) || savingHumans.has(assignment.playerId)"
+              (change)="onModelChange(assignment.playerId, $event)">
+              <option value="">Configured default</option>
+              @if (modelForSeat(assignment.playerId) && !ollamaModels.includes(modelForSeat(assignment.playerId))) {
+                <option [value]="modelForSeat(assignment.playerId)">{{modelForSeat(assignment.playerId)}} (not listed)</option>
+              }
+              @for (model of ollamaModels; track model) {
+                <option [value]="model">{{model}}</option>
+              }
+            </select>
             <button type="button" class="secondary-button" (click)="regenerateKey(assignment.playerId)">
               ApiKey neu generieren
             </button>

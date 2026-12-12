@@ -27,6 +27,8 @@ export interface AiQueueItem {
   move: AiMove | null;
   decision: AiDecision | null;
   acknowledged: boolean;
+  status: 'PENDING' | 'COMPLETED' | 'FAILED';
+  errorMessage?: string | null;
   createdAt: string;
   replies: AiQueueReply[];
 }

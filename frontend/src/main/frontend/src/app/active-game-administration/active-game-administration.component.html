@@ -18,7 +18,6 @@
 
   <section class="panel" aria-labelledby="message-heading">
     <h2 id="message-heading">Message an AI player</h2>
-    <p>Delivery is not implemented yet. Send currently posts to a future endpoint and cannot reach an AI.</p>
     <p *ngIf="loadError" role="alert">{{loadError}} <button type="button" (click)="loadAdministration()">Retry</button></p>
     <p *ngIf="!loadError && aiSeats.length === 0">No AI seats are configured. Configure them in Deck Assignment.</p>
     <label for="template">Message template</label>
@@ -28,12 +27,12 @@
     </select>
     <p class="hint">Selecting a template replaces the current draft. Replace placeholders in braces before sending.</p>
     <label for="target-seat">Target AI player</label>
-    <select id="target-seat" [(ngModel)]="targetSeat">
+    <select id="target-seat" [(ngModel)]="targetSeat" (ngModelChange)="markDraftEdited()">
       <option [ngValue]="null">Select an AI player</option>
       <option *ngFor="let seat of aiSeats" [ngValue]="seat.seat">Player {{seat.seat}}</option>
     </select>
     <label for="message">Message</label>
-    <textarea id="message" rows="10" [(ngModel)]="message"></textarea>
+    <textarea id="message" rows="10" [(ngModel)]="message" (ngModelChange)="markDraftEdited()"></textarea>
     <button type="button" (click)="send()" [disabled]="sending || targetSeat === null || !message.trim()">
       {{sending ? 'Sending...' : 'Send'}}
     </button>

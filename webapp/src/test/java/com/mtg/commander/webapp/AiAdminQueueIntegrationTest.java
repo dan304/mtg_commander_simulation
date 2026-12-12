@@ -5,20 +5,28 @@ import com.mtg.commander.model.GameSession;
 import com.mtg.commander.repository.GameSessionRepository;
 import com.mtg.commander.service.ActiveGameService;
 import com.mtg.commander.service.PlayerSeatService;
+import com.mtg.commander.service.OllamaClient;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.hamcrest.Matchers.hasSize;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.when;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -34,6 +42,7 @@ class AiAdminQueueIntegrationTest {
     @Autowired PlayerSeatService seats;
     @Autowired ActiveGameService activeGames;
     @Autowired GameSessionRepository games;
+    @MockBean OllamaClient ollama;
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -91,6 +100,7 @@ class AiAdminQueueIntegrationTest {
                     .andExpect(jsonPath("$.items[0].decision.choice").value("TreasureToken"))
                     .andExpect(jsonPath("$.items[1].move.cards[0].targets[0]").value("Player 3"))
                     .andExpect(jsonPath("$.items[1].senderSeat").value(2))
+                    .andExpect(jsonPath("$.items[1].status").value("COMPLETED"))
                     .andExpect(jsonPath("$.items[1].acknowledged").value(false));
             mvc.perform(post("/api/admin/ai/queue/" + moveId + "/replies").session(session)
                     .contentType(APPLICATION_JSON).content("{\"recipientSeats\":[2],\"message\":\"Okay\"}"))
@@ -127,5 +137,77 @@ class AiAdminQueueIntegrationTest {
             games.deleteById(first.getId());
             games.deleteById(second.getId());
         }
+    }
+
+    @Test
+    void slowAndFastMessagesPersistIndependently() throws Exception {
+        GameSession game = new GameSession();
+        game.setSlotKey("queue-async-" + UUID.randomUUID().toString().substring(0, 8));
+        game = games.saveAndFlush(game);
+        CountDownLatch slowStarted = new CountDownLatch(1);
+        CountDownLatch releaseSlow = new CountDownLatch(1);
+        try {
+        activeGames.activate(game);
+        seats.setHuman(2, false);
+        seats.setHuman(3, false);
+        when(ollama.generate(anyString(), eq("slow prompt"))).thenAnswer(invocation -> {
+            slowStarted.countDown();
+            if (!releaseSlow.await(10, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("Slow request was not released");
+            }
+            return "slow response";
+        });
+        when(ollama.generate(anyString(), eq("fast prompt"))).thenReturn("fast response");
+        var login = mvc.perform(post("/api/admin/login").contentType(APPLICATION_JSON)
+                .content("{\"password\":\"queue-test-password\"}")).andExpect(status().isOk()).andReturn();
+        var session = (MockHttpSession) login.getRequest().getSession();
+        Cookie xsrf = login.getResponse().getCookie("XSRF-TOKEN");
+        var slowSubmission = mvc.perform(post("/api/admin/ai/messages").session(session)
+                .cookie(xsrf).header("X-XSRF-TOKEN", xsrf.getValue()).contentType(APPLICATION_JSON)
+                .content("{\"targetSeat\":2,\"message\":\"slow prompt\"}"))
+                .andExpect(status().isAccepted()).andReturn();
+        assertTrue(slowStarted.await(3, TimeUnit.SECONDS));
+        long slowId = mapper.readTree(slowSubmission.getResponse().getContentAsString()).get("queueItemId").asLong();
+        mvc.perform(post("/api/admin/ai/queue/" + slowId + "/acknowledge").session(session)
+                .cookie(xsrf).header("X-XSRF-TOKEN", xsrf.getValue())).andExpect(status().isConflict());
+        mvc.perform(post("/api/admin/ai/messages").session(session)
+                .cookie(xsrf).header("X-XSRF-TOKEN", xsrf.getValue()).contentType(APPLICATION_JSON)
+                .content("{\"targetSeat\":3,\"message\":\"fast prompt\"}")).andExpect(status().isAccepted());
+        eventually(() ->
+                mvc.perform(get("/api/admin/ai/queue").session(session))
+                        .andExpect(jsonPath("$.items[0].status").value("COMPLETED"))
+                        .andExpect(jsonPath("$.items[0].move.comment").value("fast response"))
+                        .andExpect(jsonPath("$.items[1].status").value("PENDING")));
+        releaseSlow.countDown();
+        eventually(() ->
+                mvc.perform(get("/api/admin/ai/queue").session(session))
+                        .andExpect(jsonPath("$.items[1].status").value("COMPLETED"))
+                        .andExpect(jsonPath("$.items[1].senderSeat").value(2))
+                        .andExpect(jsonPath("$.items[1].move.comment").value("slow response")));
+        } finally {
+            releaseSlow.countDown();
+            activeGames.clearActiveGame();
+            games.deleteById(game.getId());
+        }
+    }
+
+    private static void eventually(CheckedAssertion assertion) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (true) {
+            try {
+                assertion.run();
+                return;
+            } catch (AssertionError error) {
+                if (System.nanoTime() >= deadline) {
+                    throw error;
+                }
+                Thread.sleep(25);
+            }
+        }
+    }
+
+    @FunctionalInterface
+    private interface CheckedAssertion {
+        void run() throws Exception;
     }
 }

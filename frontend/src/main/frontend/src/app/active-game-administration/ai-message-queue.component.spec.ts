@@ -1,5 +1,5 @@
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { AiAdminQueue, AiQueueItem } from '../../entities/AiAdminQueue';
 import { ActiveGameAdministrationApiService } from '../../services/ActiveGameAdministrationApiService';
 import { AiMessageQueueComponent } from './ai-message-queue.component';
@@ -15,7 +15,7 @@ describe('AiMessageQueueComponent', () => {
     item = {
       id: 8, senderSeat: 2, kind: 'DECISION', move: null,
       decision: { choice: 'TreasureToken', reasoning: 'Need mana' },
-      acknowledged: false, createdAt: '2026-01-01T00:00:00Z', replies: []
+      acknowledged: false, status: 'COMPLETED', createdAt: '2026-01-01T00:00:00Z', replies: []
     };
     api.listQueue.and.returnValue(of({ slotKey: 'save-a', items: [item] }));
     component = new AiMessageQueueComponent(api);
@@ -70,6 +70,51 @@ describe('AiMessageQueueComponent', () => {
     expect(component.queue).toEqual(queue);
     expect(component.loadError).toBe('');
     component.ngOnDestroy();
+  }));
+
+  it('refreshes after a submission even if an earlier queue request is in flight', fakeAsync(() => {
+    const oldRequest = new Subject<AiAdminQueue>();
+    const latestQueue: AiAdminQueue = { slotKey: 'save-a', items: [item] };
+    api.listQueue.and.returnValues(oldRequest, of(latestQueue));
+    component.ngOnInit();
+    tick(0);
+    component.refresh();
+    oldRequest.next({ slotKey: 'stale', items: [] });
+    expect(api.listQueue).toHaveBeenCalledTimes(2);
+    expect(component.queue).toEqual(latestQueue);
+    component.ngOnDestroy();
+  }));
+
+  it('renders pending and failed messages with useful failure details', fakeAsync(() => {
+    const pending: AiQueueItem = {
+      ...item, id: 9, kind: 'MOVE', decision: null, status: 'PENDING',
+      move: { cards: [], comment: 'Please play' }
+    };
+    const failed: AiQueueItem = {
+      ...pending, id: 10, status: 'FAILED', errorMessage: 'Model unavailable'
+    };
+    const failedWithoutError: AiQueueItem = {
+      ...pending, id: 11, status: 'FAILED', errorMessage: null
+    };
+    api.listQueue.and.returnValue(of({ slotKey: 'save-a', items: [pending, failed, failedWithoutError] }));
+    TestBed.configureTestingModule({
+      imports: [ActiveGameAdministrationModule],
+      providers: [{ provide: ActiveGameAdministrationApiService, useValue: api }]
+    });
+    const fixture = TestBed.createComponent(AiMessageQueueComponent);
+    fixture.detectChanges();
+    tick(0);
+    fixture.detectChanges();
+    const messages = fixture.nativeElement.querySelectorAll('.message') as NodeListOf<HTMLElement>;
+    expect(messages[0].textContent).toContain('Waiting for AI response');
+    expect(messages[0].textContent).toContain('Please play');
+    expect(messages[0].querySelector<HTMLButtonElement>('.status-button')!.disabled).toBeTrue();
+    expect(messages[0].querySelector('details')).toBeNull();
+    expect(messages[1].textContent).toContain('Model unavailable');
+    expect(messages[1].textContent).toContain('send the message again');
+    expect(messages[2].textContent).toContain('AI response failed');
+    expect(messages[2].textContent).toContain('send the message again');
+    fixture.destroy();
   }));
 
   it('renders the decision, acknowledgment control and saved reply thread', fakeAsync(() => {

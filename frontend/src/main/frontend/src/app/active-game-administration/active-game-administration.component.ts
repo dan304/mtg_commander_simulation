@@ -1,9 +1,10 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, OnInit } from '@angular/core';
-import { switchMap } from 'rxjs';
+import { Component, OnInit, ViewChild } from '@angular/core';
+import { finalize, switchMap } from 'rxjs';
 import { AdminMessageTemplate } from '../../entities/AdminMessageTemplate';
 import { ActiveGameAdministrationApiService, ActiveGameSummary } from '../../services/ActiveGameAdministrationApiService';
 import { PlayerSeat, PlayerSeatApiService } from '../../services/PlayerSeatApiService';
+import { AiMessageQueueComponent } from './ai-message-queue.component';
 
 @Component({
   selector: 'app-active-game-administration',
@@ -12,6 +13,8 @@ import { PlayerSeat, PlayerSeatApiService } from '../../services/PlayerSeatApiSe
   standalone: false
 })
 export class ActiveGameAdministrationComponent implements OnInit {
+  @ViewChild(AiMessageQueueComponent) queueComponent?: AiMessageQueueComponent;
+
   templates: AdminMessageTemplate[] = [];
   aiSeats: PlayerSeat[] = [];
   selectedTemplateId: number | null = null;
@@ -24,6 +27,7 @@ export class ActiveGameAdministrationComponent implements OnInit {
   sendStatus = '';
   sending = false;
   administrationReady = false;
+  private draftRevision = 0;
 
   constructor(
     private readonly api: ActiveGameAdministrationApiService,
@@ -69,28 +73,41 @@ export class ActiveGameAdministrationComponent implements OnInit {
     const template = this.templates.find(item => item.id === this.selectedTemplateId);
     if (template) {
       this.message = template.content;
+      this.markDraftEdited();
     }
   }
 
+  markDraftEdited(): void {
+    this.draftRevision++;
+  }
+
   send(): void {
-    if (this.sending || this.targetSeat === null || !this.message.trim() ||
+    if (this.sending) {
+      return;
+    }
+    if (this.targetSeat === null || !this.message.trim() ||
         !this.aiSeats.some(seat => seat.seat === this.targetSeat)) {
       this.sendError = 'Select an AI player and enter a message before sending.';
       return;
     }
-    this.sending = true;
     this.sendError = '';
     this.sendStatus = '';
-    this.api.sendMessage(this.targetSeat, this.message).subscribe({
+    const draftMessage = this.message;
+    const targetSeat = this.targetSeat;
+    const draftRevision = this.draftRevision;
+    this.sending = true;
+    this.api.sendMessage(targetSeat, draftMessage).pipe(
+      finalize(() => this.sending = false)
+    ).subscribe({
       next: () => {
-        this.sending = false;
-        this.sendStatus = 'The endpoint accepted the request; AI delivery has not been verified.';
+        if (this.draftRevision === draftRevision && this.message === draftMessage && this.targetSeat === targetSeat) {
+          this.message = '';
+        }
+        this.sendStatus = `Message accepted for Player ${targetSeat}. See the queue for its status.`;
+        this.queueComponent?.refresh();
       },
       error: error => {
-        this.sending = false;
-        this.sendError = error instanceof HttpErrorResponse && error.status === 404
-          ? 'Message delivery is not implemented yet. Your message was not sent.'
-          : this.errorMessage(error, 'Could not send the message. Delivery was not confirmed.');
+        this.sendError = this.errorMessage(error, 'Could not send the message. Check the active game and retry.');
       }
     });
   }

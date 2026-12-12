@@ -39,6 +39,22 @@ public class PlayerSeatService {
     }
 
     @Transactional
+    public PlayerSeatDto setOllamaModel(int seatNumber, String model) {
+        PlayerSeat seat = requireSeat(seatNumber);
+        String normalized = model == null ? null : model.trim();
+        if (normalized != null && normalized.length() > 255) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Model name is too long.");
+        }
+        seat.setOllamaModel(normalized == null || normalized.isEmpty() ? null : normalized);
+        return toDto(seats.save(seat));
+    }
+
+    @Transactional
+    public String getOllamaModel(int seatNumber) {
+        return requireSeat(seatNumber).getOllamaModel();
+    }
+
+    @Transactional
     public String getApiKey(int seatNumber) {
         return requireSeat(seatNumber).getApiKey();
     }
@@ -87,6 +103,6 @@ public class PlayerSeatService {
     }
 
     private static PlayerSeatDto toDto(PlayerSeat seat) {
-        return new PlayerSeatDto(seat.getSeatNumber(), seat.isHuman());
+        return new PlayerSeatDto(seat.getSeatNumber(), seat.isHuman(), seat.getOllamaModel());
     }
 }

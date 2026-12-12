@@ -17,6 +17,29 @@
 .status-button:disabled { opacity: 1; cursor: default; }
 .outstanding { color: #b66c00; }
 .acknowledged { color: #16803c; }
+.pending { color: #0066cc; }
+.failed { color: #cc0000; }
+.status-badge {
+  font-size: 0.75rem;
+  padding: 0.15rem 0.4rem;
+  border-radius: 3px;
+  margin-left: 0.5rem;
+}
+.status-badge.pending { background: #e6f2ff; color: #0066cc; }
+.status-badge.failed { background: #ffe6e6; color: #cc0000; }
+.admin-message {
+  background: var(--theme-surface);
+  padding: 0.5rem;
+  border-radius: 4px;
+  margin: 0.5rem 0;
+}
+.waiting-text {
+  color: var(--theme-text-muted);
+  font-style: italic;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
 .reply { margin: 0.5rem 0 0.5rem 1rem; background: var(--theme-surface); font-size: 0.9rem; }
 .reply p { margin: 0.4rem 0; }
 fieldset { margin: 0.5rem 0; border: 1px solid var(--theme-border); }

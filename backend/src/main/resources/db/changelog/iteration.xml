@@ -1031,4 +1031,24 @@
             <column name="id"/>
         </createIndex>
     </changeSet>
+
+    <changeSet id="ai-admin-queue-status" author="developer">
+        <addColumn tableName="ai_admin_queue_items">
+            <column name="status" type="VARCHAR(20)" defaultValue="COMPLETED">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <sql>ALTER TABLE ai_admin_queue_items ADD CONSTRAINT ai_admin_queue_status_check
+             CHECK (status IN ('PENDING', 'COMPLETED', 'FAILED'))</sql>
+    </changeSet>
+    <changeSet id="player-seats-ollama-model" author="developer">
+        <addColumn tableName="player_seats">
+            <column name="ollama_model" type="VARCHAR(255)"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="ai-admin-queue-error-message" author="developer">
+        <addColumn tableName="ai_admin_queue_items">
+            <column name="error_message" type="VARCHAR(1000)"/>
+        </addColumn>
+    </changeSet>
 </databaseChangeLog>

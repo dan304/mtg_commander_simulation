@@ -100,8 +100,12 @@ public class AiAdminQueueService {
 
     private AiAdminQueueItem activeItem(long id) {
         Long gameId = activeGames.getActiveGame().getId();
-        return items.findByIdAndGameSessionId(id, gameId)
+        AiAdminQueueItem item = items.findByIdAndGameSessionId(id, gameId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Queue item not found in the active game."));
+        if (AiAdminQueueItem.STATUS_PENDING.equals(item.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The AI response is still pending.");
+        }
+        return item;
     }
 
     private static void validateSubmission(AiAdminQueueDtos.Submission body) {
@@ -132,7 +136,7 @@ public class AiAdminQueueService {
 
     private static AiAdminQueueDtos.Item toItem(AiAdminQueueItem item, List<AiAdminQueueReply> replies) {
         return new AiAdminQueueDtos.Item(item.getId(), item.getSenderSeat(), item.getKind(), item.getMove(),
-                item.getDecision(), item.isAcknowledged(), item.getCreatedAt(),
+                item.getDecision(), item.isAcknowledged(), item.getStatus(), item.getErrorMessage(), item.getCreatedAt(),
                 replies.stream().map(AiAdminQueueService::toReply).toList());
     }
 

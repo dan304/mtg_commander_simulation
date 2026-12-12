@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, Input, OnDestroy, OnInit } from '@angular/core';
 import { EMPTY, merge, Subject, Subscription, timer } from 'rxjs';
-import { catchError, exhaustMap, filter } from 'rxjs/operators';
+import { catchError, filter, switchMap } from 'rxjs/operators';
 import { AiAdminQueue, AiQueueItem } from '../../entities/AiAdminQueue';
 import { ActiveGameAdministrationApiService } from '../../services/ActiveGameAdministrationApiService';
 import { PlayerSeat } from '../../services/PlayerSeatApiService';
@@ -32,7 +32,7 @@ export class AiMessageQueueComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.subscription = merge(timer(0, 10000).pipe(filter(() => !this.loadError)), this.refreshRequests).pipe(
-      exhaustMap(() => this.api.listQueue().pipe(
+      switchMap(() => this.api.listQueue().pipe(
         catchError(error => {
           this.queue = null;
           this.loadError = error instanceof HttpErrorResponse && error.status === 404

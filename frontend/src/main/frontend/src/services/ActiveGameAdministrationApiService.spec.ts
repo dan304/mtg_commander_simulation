@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { ActiveGameAdministrationApiService } from './ActiveGameAdministrationApiService';
 
 describe('ActiveGameAdministrationApiService', () => {
-  it('posts the selected seat and edited message as JSON to the future admin endpoint', () => {
+  it('posts the selected seat and message and accepts a queued response', () => {
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
     const service = TestBed.inject(ActiveGameAdministrationApiService);
     const http = TestBed.inject(HttpTestingController);
@@ -17,7 +17,7 @@ describe('ActiveGameAdministrationApiService', () => {
     expect(request.request.method).toBe('POST');
     expect(request.request.body).toEqual({ targetSeat: 3, message: 'Edited message' });
     expect(request.request.withCredentials).toBeTrue();
-    request.flush({});
+    request.flush({ queueItemId: 1, kind: 'MOVE' }, { status: 202, statusText: 'Accepted' });
     http.verify();
   });
 });

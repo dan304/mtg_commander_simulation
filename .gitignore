@@ -12,3 +12,4 @@
 target/
 /frontend/src/main/frontend/dist/
 /commander_db_dump.sql
+/art-images/

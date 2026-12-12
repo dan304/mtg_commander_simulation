@@ -1,8 +1,10 @@
 package com.mtg.commander.webapp;
 
+import com.mtg.commander.model.AiAdminQueueItem;
 import com.mtg.commander.service.PlayerSeatService;
 import com.mtg.commander.service.AiGameInformationService;
 import com.mtg.commander.service.AiMulliganService;
+import com.mtg.commander.service.AiMessageService;
 import com.mtg.commander.repository.AdminMessageTemplateRepository;
 import com.mtg.commander.dto.AiGameDtos;
 import jakarta.servlet.Filter;
@@ -42,7 +44,8 @@ class AdminSecurityTest {
     @EnableWebMvc
     @Import({SecurityConfig.class, ClockConfig.class, AdminAuthController.class,
             PlayerSeatController.class, AiGameController.class, AdminMulliganController.class,
-            AiMulliganController.class, AdminMessageTemplateController.class, AdminActiveGameController.class})
+            AiMulliganController.class, AdminMessageTemplateController.class, AdminActiveGameController.class,
+            AdminAiMessageController.class})
     static class TestConfig {
         @Bean
         PlayerSeatService playerSeatService() {
@@ -65,6 +68,11 @@ class AdminSecurityTest {
         }
 
         @Bean
+        AiMessageService aiMessageService() {
+            return mock(AiMessageService.class);
+        }
+
+        @Bean
         static org.springframework.context.support.PropertySourcesPlaceholderConfigurer placeholders() {
             return new org.springframework.context.support.PropertySourcesPlaceholderConfigurer();
         }
@@ -78,6 +86,8 @@ class AdminSecurityTest {
     private PlayerSeatService seats;
     @Autowired
     private AiGameInformationService gameInformation;
+    @Autowired
+    private AiMessageService aiMessageService;
 
     private MockMvc mvc;
 
@@ -172,5 +182,79 @@ class AdminSecurityTest {
         mvc.perform(post("/api/ai/v1/me/mulligan").header("X-Api-Key", "seat-key"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.request.seat").value(2))
                 .andExpect(jsonPath("$.cards").isEmpty());
+    }
+
+    @Test
+    void aiMessageEndpointRejectsUnauthenticatedRequests() throws Exception {
+        // CSRF protection rejects unauthenticated state-changing requests first.
+        mvc.perform(post("/api/admin/ai/messages").contentType(APPLICATION_JSON)
+                .content("{\"targetSeat\":2,\"message\":\"hello\"}"))
+                .andExpect(status().isForbidden());
+
+        // An AI key also cannot bypass CSRF protection on the admin endpoint.
+        mvc.perform(post("/api/admin/ai/messages").header("X-Api-Key", "seat-key")
+                .contentType(APPLICATION_JSON).content("{\"targetSeat\":2,\"message\":\"hello\"}"))
+                .andExpect(status().isForbidden());
+
+        MvcResult login = mvc.perform(post("/api/admin/login").contentType(APPLICATION_JSON)
+                .content("{\"password\":\"secret\"}")).andExpect(status().isOk()).andReturn();
+        Cookie xsrf = login.getResponse().getCookie("XSRF-TOKEN");
+        mvc.perform(post("/api/admin/ai/messages").header("X-Api-Key", "seat-key")
+                .cookie(xsrf).header("X-XSRF-TOKEN", xsrf.getValue())
+                .contentType(APPLICATION_JSON).content("{\"targetSeat\":2,\"message\":\"hello\"}"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void aiMessageEndpointRequiresCsrfTokenForStateChange() throws Exception {
+        MvcResult login = mvc.perform(post("/api/admin/login").contentType(APPLICATION_JSON)
+                .content("{\"password\":\"secret\"}")).andExpect(status().isOk()).andReturn();
+        MockHttpSession human = (MockHttpSession) login.getRequest().getSession();
+        Cookie xsrf = login.getResponse().getCookie("XSRF-TOKEN");
+
+        // Without CSRF token, should be forbidden (state-changing POST)
+        mvc.perform(post("/api/admin/ai/messages").session(human).contentType(APPLICATION_JSON)
+                .content("{\"targetSeat\":2,\"message\":\"hello\"}"))
+                .andExpect(status().isForbidden());
+
+        // With CSRF token, should proceed to service layer
+        AiAdminQueueItem mockItem = new AiAdminQueueItem();
+        mockItem.setId(1L);
+        mockItem.setKind("MOVE");
+        when(aiMessageService.sendMessage(2, "hello")).thenReturn(mockItem);
+
+        mvc.perform(post("/api/admin/ai/messages").session(human)
+                .cookie(xsrf).header("X-XSRF-TOKEN", xsrf.getValue())
+                .contentType(APPLICATION_JSON).content("{\"targetSeat\":2,\"message\":\"hello\"}"))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.queueItemId").value(1))
+                .andExpect(jsonPath("$.kind").value("MOVE"));
+    }
+
+    @Test
+    void aiMessageEndpointValidatesRequestBody() throws Exception {
+        MvcResult login = mvc.perform(post("/api/admin/login").contentType(APPLICATION_JSON)
+                .content("{\"password\":\"secret\"}")).andExpect(status().isOk()).andReturn();
+        MockHttpSession human = (MockHttpSession) login.getRequest().getSession();
+        Cookie xsrf = login.getResponse().getCookie("XSRF-TOKEN");
+
+        // Missing targetSeat
+        mvc.perform(post("/api/admin/ai/messages").session(human)
+                .cookie(xsrf).header("X-XSRF-TOKEN", xsrf.getValue())
+                .contentType(APPLICATION_JSON).content("{\"message\":\"hello\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("targetSeat is required."));
+
+        // Missing message
+        mvc.perform(post("/api/admin/ai/messages").session(human)
+                .cookie(xsrf).header("X-XSRF-TOKEN", xsrf.getValue())
+                .contentType(APPLICATION_JSON).content("{\"targetSeat\":2}"))
+                .andExpect(status().isBadRequest());
+
+        // Blank message
+        mvc.perform(post("/api/admin/ai/messages").session(human)
+                .cookie(xsrf).header("X-XSRF-TOKEN", xsrf.getValue())
+                .contentType(APPLICATION_JSON).content("{\"targetSeat\":2,\"message\":\"   \"}"))
+                .andExpect(status().isBadRequest());
     }
 }

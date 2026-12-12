@@ -5,6 +5,7 @@ import { AdminApiService } from './AdminApiService';
 export interface PlayerSeat {
   seat: number;
   human: boolean;
+  ollamaModel?: string | null;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -17,6 +18,14 @@ export class PlayerSeatApiService {
 
   setHuman(seat: number, human: boolean): Observable<PlayerSeat> {
     return this.admin.put<PlayerSeat>(`/seats/${seat}/human`, { human });
+  }
+
+  listOllamaModels(): Observable<string[]> {
+    return this.admin.get<string[]>('/seats/ollama-models');
+  }
+
+  setOllamaModel(seat: number, ollamaModel: string | null): Observable<PlayerSeat> {
+    return this.admin.put<PlayerSeat>(`/seats/${seat}/ollama-model`, { ollamaModel });
   }
 
   getApiKey(seat: number): Observable<{ apiKey: string }> {

@@ -14,6 +14,6 @@ public final class AiAdminQueueDtos {
     public record ReplyBody(List<Integer> recipientSeats, String message) {}
     public record Reply(Long id, List<Integer> recipientSeats, String message, Instant createdAt) {}
     public record Item(Long id, int senderSeat, String kind, Move move, Decision decision,
-                       boolean acknowledged, Instant createdAt, List<Reply> replies) {}
+                       boolean acknowledged, String status, String errorMessage, Instant createdAt, List<Reply> replies) {}
     public record Queue(String slotKey, List<Item> items) {}
 }

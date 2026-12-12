@@ -19,6 +19,10 @@ import java.time.Instant;
 @Setter
 @Table(name = "ai_admin_queue_items")
 public class AiAdminQueueItem {
+    public static final String STATUS_PENDING = "PENDING";
+    public static final String STATUS_COMPLETED = "COMPLETED";
+    public static final String STATUS_FAILED = "FAILED";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -36,6 +40,11 @@ public class AiAdminQueueItem {
     private AiAdminQueueDtos.Decision decision;
     @Column(nullable = false)
     private boolean acknowledged;
+    @Column(nullable = false, length = 20)
+    private String status = STATUS_COMPLETED;
+    @Column(name = "error_message", length = 1000)
+    private String errorMessage;
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
+
 }

@@ -10,6 +10,7 @@ import java.util.Optional;
 
 public interface AiAdminQueueItemRepository extends JpaRepository<AiAdminQueueItem, Long> {
     List<AiAdminQueueItem> findByGameSessionIdOrderByIdDesc(Long gameSessionId);
+    List<AiAdminQueueItem> findByStatus(String status);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<AiAdminQueueItem> findByIdAndGameSessionId(Long id, Long gameSessionId);

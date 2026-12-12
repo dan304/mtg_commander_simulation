@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { ActiveGameAdministrationApiService } from '../../services/ActiveGameAdministrationApiService';
 import { PlayerSeatApiService } from '../../services/PlayerSeatApiService';
 import { ActiveGameAdministrationComponent } from './active-game-administration.component';
@@ -30,15 +30,81 @@ describe('ActiveGameAdministrationComponent', () => {
     expect(component.templates[0].content).toBe('Player {player}, draw.');
   });
 
-  it('posts the edited message to the selected seat and reports an unavailable endpoint', () => {
+  it('posts the edited message and reports an error without losing the draft', () => {
     component.targetSeat = 2;
     component.message = 'Edited draft';
     api.sendMessage.and.returnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
     component.send();
     expect(api.sendMessage).toHaveBeenCalledOnceWith(2, 'Edited draft');
-    expect(component.sendError).toContain('not implemented');
+    expect(component.sendError).toContain('Could not send');
     expect(component.message).toBe('Edited draft');
     expect(component.sending).toBeFalse();
+  });
+
+  it('prevents duplicate submissions while accepting new messages after the request completes', () => {
+    const request = new Subject<unknown>();
+    api.sendMessage.and.returnValues(request, of({ queueItemId: 2 }));
+    component.queueComponent = jasmine.createSpyObj('queue', ['refresh']);
+    component.targetSeat = 2;
+    component.message = 'First';
+    component.send();
+    expect(component.sending).toBeTrue();
+    component.send();
+    expect(api.sendMessage).toHaveBeenCalledTimes(1);
+    request.next({ queueItemId: 1 });
+    request.complete();
+    expect(component.sending).toBeFalse();
+    expect(component.message).toBe('');
+    expect(component.sendStatus).toContain('accepted');
+    expect(component.queueComponent!.refresh).toHaveBeenCalledTimes(1);
+    component.message = 'Second';
+    component.send();
+    expect(api.sendMessage).toHaveBeenCalledTimes(2);
+    expect(api.sendMessage).toHaveBeenCalledWith(2, 'Second');
+    expect(component.queueComponent!.refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it('preserves edits made during an accepted request', () => {
+    const request = new Subject<unknown>();
+    api.sendMessage.and.returnValue(request);
+    component.targetSeat = 2;
+    component.message = 'Original';
+    component.send();
+    component.message = 'New draft';
+    request.next({});
+    request.complete();
+    expect(component.message).toBe('New draft');
+    expect(component.sending).toBeFalse();
+  });
+
+  it('preserves a draft edited back to its original value while sending', () => {
+    const request = new Subject<unknown>();
+    api.sendMessage.and.returnValue(request);
+    component.targetSeat = 2;
+    component.message = 'Original';
+    component.send();
+    component.message = 'Edited';
+    component.markDraftEdited();
+    component.message = 'Original';
+    component.markDraftEdited();
+    request.next({});
+    request.complete();
+    expect(component.message).toBe('Original');
+  });
+
+  it('preserves edits made during a failed request and permits retry', () => {
+    const request = new Subject<unknown>();
+    api.sendMessage.and.returnValues(request, of({}));
+    component.targetSeat = 2;
+    component.message = 'Original';
+    component.send();
+    component.message = 'New draft';
+    request.error(new Error('offline'));
+    expect(component.message).toBe('New draft');
+    expect(component.sendError).toContain('offline');
+    expect(component.sending).toBeFalse();
+    component.send();
+    expect(api.sendMessage).toHaveBeenCalledWith(2, 'New draft');
   });
 
   it('does not send to a human or an empty message', () => {

@@ -19,6 +19,9 @@ public class PlayerSeat {
     @Column(name = "api_key", nullable = false, unique = true)
     private String apiKey;
 
+    @Column(name = "ollama_model")
+    private String ollamaModel;
+
     protected PlayerSeat() {
     }
 
@@ -45,5 +48,13 @@ public class PlayerSeat {
 
     public void setApiKey(String apiKey) {
         this.apiKey = apiKey;
+    }
+
+    public String getOllamaModel() {
+        return ollamaModel;
+    }
+
+    public void setOllamaModel(String ollamaModel) {
+        this.ollamaModel = ollamaModel;
     }
 }
