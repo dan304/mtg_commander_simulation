@@ -1,8 +1,8 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable } from '@angular/core';
-import { Observable, catchError, switchMap, throwError } from 'rxjs';
+import { Observable, catchError, throwError } from 'rxjs';
 
-/** Calls /api/admin routes with the human session cookie and CSRF token, prompting for a login on 401. */
+/** Calls /api/admin routes with the human session cookie and CSRF token. Login is triggered explicitly via login button only. */
 @Injectable({ providedIn: 'root' })
 export class AdminApiService {
   readonly baseUrl = 'http://localhost:8082/api/admin';
@@ -21,24 +21,30 @@ export class AdminApiService {
     return this.withLogin(() => this.http.post<T>(`${this.baseUrl}${path}`, body, this.options()));
   }
 
+  delete<T>(path: string): Observable<T> {
+    return this.withLogin(() => this.http.delete<T>(`${this.baseUrl}${path}`, this.options()));
+  }
+
   private options(): { withCredentials: true; headers: { 'X-XSRF-TOKEN': string } } {
     const match = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/);
     return { withCredentials: true, headers: { 'X-XSRF-TOKEN': match ? decodeURIComponent(match[1]) : '' } };
   }
 
   private withLogin<T>(call: () => Observable<T>): Observable<T> {
-    return call().pipe(
-      catchError(error => error?.status === 401
-        ? this.login().pipe(switchMap(() => call()))
-        : throwError(() => error))
-    );
+    // Simply propagate the call - no automatic login prompt
+    // Login should only be triggered explicitly via the login button
+    return call();
   }
 
-  private login(): Observable<unknown> {
-    const password = window.prompt('Admin password (see the backend log if app.admin.password is not set)');
-    if (password === null) {
-      return throwError(() => new Error('Admin login was cancelled.'));
-    }
-    return this.http.post(`${this.baseUrl}/login`, { password }, { withCredentials: true });
+  /** Explicit login method - only called when user clicks the login button */
+  login(password: string): Observable<unknown> {
+    return this.http.post(`${this.baseUrl}/login`, { password }, { withCredentials: true }).pipe(
+      catchError(error => {
+        if (error?.status === 401) {
+          return throwError(() => new Error('Invalid admin password.'));
+        }
+        return throwError(() => error);
+      })
+    );
   }
 }

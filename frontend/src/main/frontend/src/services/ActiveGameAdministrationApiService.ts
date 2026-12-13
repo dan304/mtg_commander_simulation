@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { AdminMessageTemplate } from '../entities/AdminMessageTemplate';
 import { AiAdminQueue, AiQueueReply } from '../entities/AiAdminQueue';
+import { AiConversationSummary, UpdateSummaryRequest } from '../entities/AiConversationSummary';
 import { AdminApiService } from './AdminApiService';
 
 export interface ActiveGameSummary {
@@ -38,5 +39,22 @@ export class ActiveGameAdministrationApiService {
 
   replyToQueueItem(id: number, recipientSeats: number[], message: string): Observable<AiQueueReply> {
     return this.admin.post<AiQueueReply>(`/ai/queue/${id}/replies`, { recipientSeats, message });
+  }
+
+  deleteAllQueueItems(): Observable<void> {
+    return this.admin.delete<void>('/ai/queue');
+  }
+
+  getSummary(seat: number): Observable<AiConversationSummary> {
+    return this.admin.get<AiConversationSummary>(`/ai/summary/${seat}`);
+  }
+
+  updateSummary(seat: number, summaryText: string): Observable<void> {
+    const request: UpdateSummaryRequest = { summaryText };
+    return this.admin.put<void>(`/ai/summary/${seat}`, request);
+  }
+
+  generateSummary(seat: number): Observable<void> {
+    return this.admin.post<void>(`/ai/summary/${seat}/generate`);
   }
 }

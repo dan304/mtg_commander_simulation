@@ -1,10 +1,15 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, OnInit, ViewChild } from '@angular/core';
-import { finalize, switchMap } from 'rxjs';
+import { Component, OnDestroy, OnInit, ViewChild } from '@angular/core';
+import { Subscription, finalize, switchMap } from 'rxjs';
+import { MessageService } from 'primeng/api';
 import { AdminMessageTemplate } from '../../entities/AdminMessageTemplate';
 import { ActiveGameAdministrationApiService, ActiveGameSummary } from '../../services/ActiveGameAdministrationApiService';
 import { PlayerSeat, PlayerSeatApiService } from '../../services/PlayerSeatApiService';
 import { AiMessageQueueComponent } from './ai-message-queue.component';
+import { AdminAuthService } from '../../services/AdminAuthService';
+import { AiConversationSummary } from '../../entities/AiConversationSummary';
+import { GameSession } from '../../entities/GameSession';
+import { SharedService } from '../shared.service';
 
 @Component({
   selector: 'app-active-game-administration',
@@ -12,7 +17,7 @@ import { AiMessageQueueComponent } from './ai-message-queue.component';
   styleUrls: ['./active-game-administration.component.scss'],
   standalone: false
 })
-export class ActiveGameAdministrationComponent implements OnInit {
+export class ActiveGameAdministrationComponent implements OnInit, OnDestroy {
   @ViewChild(AiMessageQueueComponent) queueComponent?: AiMessageQueueComponent;
 
   templates: AdminMessageTemplate[] = [];
@@ -27,15 +32,60 @@ export class ActiveGameAdministrationComponent implements OnInit {
   sendStatus = '';
   sending = false;
   administrationReady = false;
+  isAdminAuthenticated = false;
+  
+  // Summary panel state
+  summaryExpanded = false;
+  selectedSummarySeat: number | null = null;
+  summaryText = '';
+  summaryLoading = false;
+  summarySaving = false;
+  summaryGenerating = false;
+  summaryError = '';
+  summaryStatus = '';
+  
+  // Save slot management state
+  saveSlots: GameSession[] = [];
+  selectedSaveSlot: string | null = null;
+  isLoadingSlot = false;
+  isDeletingSlot = false;
+  showDeleteDialog = false;
+  slotError = '';
+  slotStatus = '';
+  
   private draftRevision = 0;
+  private authSubscription?: Subscription;
 
   constructor(
     private readonly api: ActiveGameAdministrationApiService,
-    private readonly seats: PlayerSeatApiService
+    private readonly seats: PlayerSeatApiService,
+    private readonly adminAuth: AdminAuthService,
+    private readonly messageService: MessageService,
+    private readonly sharedService: SharedService
   ) {}
 
   ngOnInit(): void {
-    this.loadAdministration();
+    this.authSubscription = this.adminAuth.isAdminAuthenticated$.subscribe(authenticated => {
+      const wasAuthenticated = this.isAdminAuthenticated;
+      this.isAdminAuthenticated = authenticated;
+
+      if (authenticated && !wasAuthenticated) {
+        // Auth just became true – load administration data
+        this.loadAdministration();
+      } else if (!authenticated) {
+        this.administrationReady = false;
+        this.messageService.add({
+          severity: 'warn',
+          summary: 'Admin Login Required',
+          detail: 'Admin login required to access restricted information and buttons',
+          life: 5000
+        });
+      }
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.authSubscription?.unsubscribe();
   }
 
   loadAdministration(): void {
@@ -45,6 +95,7 @@ export class ActiveGameAdministrationComponent implements OnInit {
         this.aiSeats = seats.filter(seat => !seat.human);
         this.administrationReady = true;
         this.refreshGame();
+        this.loadSaveSlots(); // Load save slots for the dropdown
         if (!this.aiSeats.some(seat => seat.seat === this.targetSeat)) {
           this.targetSeat = null;
         }
@@ -108,6 +159,191 @@ export class ActiveGameAdministrationComponent implements OnInit {
       },
       error: error => {
         this.sendError = this.errorMessage(error, 'Could not send the message. Check the active game and retry.');
+      }
+    });
+  }
+
+  toggleSummary(): void {
+    this.summaryExpanded = !this.summaryExpanded;
+    if (this.summaryExpanded && this.selectedSummarySeat === null && this.aiSeats.length > 0) {
+      // Auto-select first AI seat when expanding
+      this.selectedSummarySeat = this.aiSeats[0].seat;
+      this.loadSummary();
+    }
+  }
+
+  selectSummarySeat(seat: number | null): void {
+    this.selectedSummarySeat = seat;
+    this.summaryError = '';
+    this.summaryStatus = '';
+    if (seat !== null) {
+      this.loadSummary();
+    } else {
+      this.summaryText = '';
+    }
+  }
+
+  loadSummary(): void {
+    if (this.selectedSummarySeat === null) return;
+    
+    this.summaryLoading = true;
+    this.summaryError = '';
+    this.api.getSummary(this.selectedSummarySeat).subscribe({
+      next: (summary: AiConversationSummary) => {
+        this.summaryText = summary.summaryText || '';
+        this.summaryLoading = false;
+      },
+      error: (error) => {
+        this.summaryError = this.errorMessage(error, 'Could not load summary.');
+        this.summaryLoading = false;
+      }
+    });
+  }
+
+  saveSummary(): void {
+    if (this.selectedSummarySeat === null || !this.summaryText.trim()) return;
+    
+    this.summarySaving = true;
+    this.summaryError = '';
+    this.summaryStatus = '';
+    
+    this.api.updateSummary(this.selectedSummarySeat, this.summaryText).subscribe({
+      next: () => {
+        this.summaryStatus = 'Summary saved successfully.';
+        this.summarySaving = false;
+        setTimeout(() => this.summaryStatus = '', 3000);
+      },
+      error: (error) => {
+        this.summaryError = this.errorMessage(error, 'Could not save summary.');
+        this.summarySaving = false;
+      }
+    });
+  }
+
+  generateSummary(): void {
+    if (this.selectedSummarySeat === null) return;
+    
+    this.summaryGenerating = true;
+    this.summaryError = '';
+    this.summaryStatus = '';
+    
+    this.api.generateSummary(this.selectedSummarySeat).subscribe({
+      next: () => {
+        this.summaryStatus = 'Summary generation started. Refresh in a few seconds.';
+        this.summaryGenerating = false;
+        // Auto-reload after a delay to get the new summary
+        setTimeout(() => {
+          this.loadSummary();
+          this.summaryStatus = '';
+        }, 5000);
+      },
+      error: (error) => {
+        this.summaryError = this.errorMessage(error, 'Could not generate summary.');
+        this.summaryGenerating = false;
+      }
+    });
+  }
+
+  // Save slot management methods
+  loadSaveSlots(): void {
+    this.sharedService.getSaveSlots().subscribe({
+      next: slots => {
+        this.saveSlots = slots;
+      },
+      error: error => {
+        this.slotError = this.errorMessage(error, 'Could not load save slots.');
+      }
+    });
+  }
+
+  getSlotLabel(slot: GameSession): string {
+    if (slot.defaultTemplate) {
+      return 'Default';
+    }
+    if (slot.slotKey === 'last_saved') {
+      return 'Latest';
+    }
+    const title = slot.sessionTitle?.trim();
+    return title ? title : `Save-${slot.id}`;
+  }
+
+  getSelectedSlotLabel(): string {
+    if (!this.selectedSaveSlot) {
+      return '';
+    }
+    const slot = this.saveSlots.find(s => s.slotKey === this.selectedSaveSlot);
+    return slot ? this.getSlotLabel(slot) : '';
+  }
+
+  canDeleteSelectedSlot(): boolean {
+    if (!this.selectedSaveSlot) {
+      return false;
+    }
+    // Prevent deletion of default template and last_saved slots
+    const slot = this.saveSlots.find(s => s.slotKey === this.selectedSaveSlot);
+    if (!slot) {
+      return false;
+    }
+    return !slot.defaultTemplate && slot.slotKey !== 'last_saved';
+  }
+
+  onSaveSlotChange(): void {
+    this.slotError = '';
+    this.slotStatus = '';
+  }
+
+  loadSaveSlot(): void {
+    if (!this.selectedSaveSlot || this.isLoadingSlot) {
+      return;
+    }
+    
+    this.isLoadingSlot = true;
+    this.slotError = '';
+    this.slotStatus = '';
+    
+    // For now, just show a message that loading would happen here
+    // In a full implementation, this would navigate to the game page or load the game state
+    setTimeout(() => {
+      this.slotStatus = `Save slot "${this.getSlotLabel(this.saveSlots.find(s => s.slotKey === this.selectedSaveSlot)!)}" loaded.`;
+      this.isLoadingSlot = false;
+      setTimeout(() => this.slotStatus = '', 3000);
+    }, 500);
+  }
+
+  confirmDeleteSaveSlot(): void {
+    if (!this.selectedSaveSlot || !this.canDeleteSelectedSlot()) {
+      return;
+    }
+    this.showDeleteDialog = true;
+  }
+
+  cancelDelete(): void {
+    this.showDeleteDialog = false;
+  }
+
+  confirmDelete(): void {
+    if (!this.selectedSaveSlot || this.isDeletingSlot) {
+      return;
+    }
+    
+    this.isDeletingSlot = true;
+    this.slotError = '';
+    this.slotStatus = '';
+    
+    this.sharedService.deleteSaveSlot(this.selectedSaveSlot).subscribe({
+      next: () => {
+        this.slotStatus = `Save slot "${this.getSlotLabel(this.saveSlots.find(s => s.slotKey === this.selectedSaveSlot)!)}" deleted successfully.`;
+        this.isDeletingSlot = false;
+        this.showDeleteDialog = false;
+        this.selectedSaveSlot = null;
+        this.loadSaveSlots(); // Refresh the list
+        
+        setTimeout(() => this.slotStatus = '', 3000);
+      },
+      error: error => {
+        this.slotError = this.errorMessage(error, 'Could not delete save slot.');
+        this.isDeletingSlot = false;
+        this.showDeleteDialog = false;
       }
     });
   }

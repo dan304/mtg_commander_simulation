@@ -8,4 +8,6 @@ import java.util.List;
 
 public interface AiAdminQueueReplyRepository extends JpaRepository<AiAdminQueueReply, Long> {
     List<AiAdminQueueReply> findByQueueItemIdInOrderByIdAsc(Collection<Long> ids);
+    
+    void deleteByQueueItemIdIn(Collection<Long> queueItemIds);
 }

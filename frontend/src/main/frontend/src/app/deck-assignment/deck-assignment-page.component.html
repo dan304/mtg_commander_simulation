@@ -57,7 +57,7 @@
             <select
               [id]="'model-player-' + assignment.playerId"
               [ngModel]="modelForSeat(assignment.playerId)"
-              [disabled]="modelsLoading || savingModels.has(assignment.playerId) || savingHumans.has(assignment.playerId)"
+              [disabled]="isHuman(assignment.playerId) || modelsLoading || savingModels.has(assignment.playerId) || savingHumans.has(assignment.playerId)"
               (change)="onModelChange(assignment.playerId, $event)">
               <option value="">Configured default</option>
               @if (modelForSeat(assignment.playerId) && !ollamaModels.includes(modelForSeat(assignment.playerId))) {

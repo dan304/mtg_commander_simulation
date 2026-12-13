@@ -39,13 +39,14 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource(
             @Value("${app.human-origins:http://localhost:4201,http://localhost:8082}") String origins) {
-        CorsConfiguration admin = new CorsConfiguration();
-        admin.setAllowedOrigins(Arrays.stream(origins.split(",")).map(String::trim).toList());
-        admin.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
-        admin.setAllowedHeaders(List.of("Content-Type", "X-XSRF-TOKEN"));
-        admin.setAllowCredentials(true);
+        CorsConfiguration config = new CorsConfiguration();
+        config.setAllowedOrigins(Arrays.stream(origins.split(",")).map(String::trim).toList());
+        config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+        config.setAllowedHeaders(List.of("Content-Type", "X-XSRF-TOKEN"));
+        config.setAllowCredentials(true);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-        source.registerCorsConfiguration("/api/admin/**", admin);
+        // Apply CORS to all API endpoints, not just admin routes
+        source.registerCorsConfiguration("/api/**", config);
         return source;
     }
 

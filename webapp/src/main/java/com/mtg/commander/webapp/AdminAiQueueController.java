@@ -3,6 +3,7 @@ package com.mtg.commander.webapp;
 import com.mtg.commander.dto.AiAdminQueueDtos;
 import com.mtg.commander.service.AiAdminQueueService;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -36,5 +37,11 @@ public class AdminAiQueueController {
     public AiAdminQueueDtos.Reply reply(@PathVariable long id,
                                         @RequestBody(required = false) AiAdminQueueDtos.ReplyBody body) {
         return queue.reply(id, body);
+    }
+
+    @DeleteMapping
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteAll() {
+        queue.deleteAll();
     }
 }

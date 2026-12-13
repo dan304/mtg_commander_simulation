@@ -1051,4 +1051,36 @@
             <column name="error_message" type="VARCHAR(1000)"/>
         </addColumn>
     </changeSet>
+
+    <!-- ===================================================================== -->
+    <!-- AI Conversation Memory and Summarization                             -->
+    <!-- ===================================================================== -->
+
+    <changeSet id="ai_conversation_summaries" author="developer">
+        <createTable tableName="ai_conversation_summaries">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" primaryKeyName="ai_conversation_summaries_pkey" nullable="false"/>
+            </column>
+            <column name="game_session_id" type="BIGINT">
+                <constraints nullable="false" unique="true" uniqueConstraintName="uq_ai_conv_summary_game_seat"/>
+            </column>
+            <column name="seat" type="INTEGER">
+                <constraints nullable="false"/>
+            </column>
+            <column name="summary_text" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated_at" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="summarized_message_count" type="INTEGER">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createIndex tableName="ai_conversation_summaries" indexName="idx_ai_conv_summary_game_seat">
+            <column name="game_session_id"/>
+            <column name="seat"/>
+        </createIndex>
+    </changeSet>
+
 </databaseChangeLog>

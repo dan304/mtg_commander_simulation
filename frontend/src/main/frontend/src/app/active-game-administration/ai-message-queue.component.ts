@@ -24,6 +24,7 @@ export class AiMessageQueueComponent implements OnInit, OnDestroy {
   errors: Record<number, string> = {};
   pending = new Set<number>();
   private drafts = new Map<number, ReplyDraft>();
+  private expandedMessages = new Map<number, { admin: boolean; ai: boolean }>();
   private lastSlotKey: string | null = null;
   private readonly refreshRequests = new Subject<void>();
   private subscription?: Subscription;
@@ -114,6 +115,48 @@ export class AiMessageQueueComponent implements OnInit, OnDestroy {
       error: () => {
         this.pending.delete(item.id);
         this.errors[item.id] = 'Could not save this reply. Check the active game and recipients, then retry.';
+      }
+    });
+  }
+
+  // Expand/collapse methods for admin message and AI response
+  toggleAdminMessage(itemId: number): void {
+    const state = this.expandedMessages.get(itemId) || { admin: false, ai: true };
+    state.admin = !state.admin;
+    this.expandedMessages.set(itemId, state);
+  }
+
+  toggleAiResponse(itemId: number): void {
+    const state = this.expandedMessages.get(itemId) || { admin: false, ai: true };
+    state.ai = !state.ai;
+    this.expandedMessages.set(itemId, state);
+  }
+
+  isExpanded(itemId: number, type: 'admin' | 'ai'): boolean {
+    const state = this.expandedMessages.get(itemId);
+    if (!state) {
+      // Default: admin collapsed, AI expanded
+      return type === 'ai';
+    }
+    return state[type];
+  }
+
+  confirmDeleteAll(): void {
+    // Simple confirmation using window.confirm for now
+    const confirmed = window.confirm('Are you sure you wish to delete all messages of this queue?');
+    if (confirmed) {
+      this.deleteAllMessages();
+    }
+  }
+
+  private deleteAllMessages(): void {
+    this.api.deleteAllQueueItems().subscribe({
+      next: () => {
+        this.refresh();
+      },
+      error: () => {
+        // Handle error silently or add to a different error display mechanism
+        console.error('Could not delete queue messages. Check the active game and retry.');
       }
     });
   }

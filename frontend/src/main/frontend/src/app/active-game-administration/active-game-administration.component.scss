@@ -1,20 +1,24 @@
 .administration {
-  max-width: 1600px;
+  max-width: 94%;
   margin: 0 auto;
   padding: 1.5rem;
 }
 
 .workspace {
   display: grid;
-  grid-template-columns: minmax(0, 30fr) minmax(0, 70fr);
+  grid-template-columns: minmax(0, 35fr) minmax(0, 65fr);
   gap: 1rem;
   align-items: start;
 }
 
-.main-content { min-width: 0; }
+.main-content {
+    min-width: 0;
+    width: 100%;
+}
+
 .main-content .panel:first-child { margin-top: 0; }
 
-@media (max-width: 800px) {
+@media (max-width: 60%) {
   .workspace { grid-template-columns: minmax(0, 1fr); }
 }
 
@@ -46,3 +50,181 @@ select, textarea {
 textarea { resize: vertical; }
 button { margin-top: 0.75rem; padding: 0.5rem 0.8rem; cursor: pointer; }
 .hint { color: var(--theme-text-muted); }
+
+.queue-placeholder {
+  width: 35%;
+  margin-right: 2rem;
+  padding: 1rem;
+  border: 1px solid var(--theme-border);
+  border-radius: 6px;
+  background: var(--theme-surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 200px;
+}
+
+.queue-placeholder p {
+  color: var(--theme-text-muted);
+  font-size: 1rem;
+  text-align: center;
+  margin: 0;
+}
+
+.queue-placeholder i {
+  margin-right: 0.5rem;
+}
+
+/* AI Conversation Summary Panel Styling */
+.summary-section {
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--theme-border);
+}
+
+.summary-section h3 {
+  margin: 0 0 1rem 0;
+  font-size: 1.1rem;
+  color: var(--theme-text);
+}
+
+.toggle-summary-btn {
+  margin: 0.75rem 0;
+  padding: 0.4rem 0.8rem;
+  background: var(--theme-surface-muted);
+  border: 1px solid var(--theme-border);
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+
+.toggle-summary-btn:hover {
+  background: var(--theme-surface);
+}
+
+.summary-content {
+  margin-top: 1rem;
+  padding: 12px;
+  background-color: #fff8d6;
+  border: 1px solid #e4d18c;
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+}
+
+.summary-content textarea {
+  margin-bottom: 0.75rem;
+  background-color: #fffef7;
+  border: 1px solid #e4d18c;
+}
+
+.summary-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.summary-actions button {
+  margin-top: 0;
+  flex: 1;
+}
+
+.generate-btn {
+  background-color: #f0e68c;
+  border-color: #d4af37;
+}
+
+.generate-btn:hover:not(:disabled) {
+  background-color: #eee8aa;
+}
+
+.summary-content .hint {
+  margin-top: 0.5rem;
+  font-size: 0.85rem;
+  color: #8b7355;
+}
+
+/* Save slot management styling */
+.save-slot-management {
+  margin: 1.5rem 0;
+  padding: 1rem;
+  background: var(--theme-surface-muted);
+  border: 1px solid var(--theme-border);
+  border-radius: 4px;
+}
+
+.save-slot-label {
+  display: block;
+  margin-bottom: 0.75rem;
+}
+
+.save-slot-label select {
+  margin-top: 0.25rem;
+}
+
+.save-slot-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.save-slot-actions button {
+  margin-top: 0;
+  flex: 1;
+}
+
+.error-message {
+  color: #d32f2f;
+  margin-top: 0.5rem;
+  font-size: 0.9rem;
+}
+
+.status-message {
+  color: #388e3c;
+  margin-top: 0.5rem;
+  font-size: 0.9rem;
+}
+
+/* Dialog styling */
+.dialog-backdrop {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+
+.dialog {
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+  border-radius: 6px;
+  padding: 1.5rem;
+  max-width: 500px;
+  width: 90%;
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+}
+
+.dialog p {
+  margin: 0 0 1rem 0;
+}
+
+.dialog .warning {
+  color: #d32f2f;
+  font-weight: 600;
+  margin-bottom: 1.5rem;
+}
+
+.dialog-buttons {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: flex-end;
+}
+
+.dialog-buttons button {
+  margin-top: 0;
+  min-width: 100px;
+}

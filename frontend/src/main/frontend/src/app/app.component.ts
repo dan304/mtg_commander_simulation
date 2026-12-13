@@ -4,6 +4,8 @@ import { Observable, catchError, map, of } from 'rxjs';
 import { APP_VERSION } from './shared/header-footer/header-footer.component';
 import { Router } from '@angular/router';
 import { GameMenuService } from './game-menu.service';
+import { AdminAuthService } from '../services/AdminAuthService';
+import { AdminApiService } from '../services/AdminApiService';
 
 @Component({
   selector: 'app-root',
@@ -17,12 +19,16 @@ export class AppComponent {
   adminMenuOpen = false;
   gameMenuOpen = false;
   navigationError = '';
+  isAdminAuthenticated$: Observable<boolean>;
 
-  constructor(http: HttpClient, private readonly router: Router, readonly gameMenu: GameMenuService) {
+  constructor(private readonly http: HttpClient, private readonly router: Router, readonly gameMenu: GameMenuService, 
+              private readonly adminAuth: AdminAuthService, private readonly adminApi: AdminApiService) {
     this.version = http.get<{version: string}>('http://localhost:8082/api/version').pipe(
       map(response => `version ${response.version}`),
       catchError(() => of(APP_VERSION))
     );
+    
+    this.isAdminAuthenticated$ = adminAuth.isAdminAuthenticated$;
   }
 
   flipAllCards(): void {
@@ -71,5 +77,39 @@ export class AppComponent {
 
   toggleTheme(): void {
     this.isDarkMode = !this.isDarkMode;
+  }
+
+  loginAsAdmin(): void {
+    // Prompt for password only when user explicitly clicks the login button
+    const password = window.prompt('Admin password (see the backend log if app.admin.password is not set)');
+    if (password === null) {
+      return; // User cancelled
+    }
+    
+    this.adminApi.login(password).subscribe({
+      next: () => { 
+        this.adminAuth.setAuthenticated(true);
+        window.location.reload(); // Reload to update UI state
+      },
+      error: (error) => {
+        if (error?.status === 401) {
+          this.navigationError = 'Invalid admin password.';
+        } else {
+          this.navigationError = 'Could not authenticate as admin.';
+        }
+      }
+    });
+  }
+
+  logoutAsAdmin(): void {
+    this.adminApi.post('/logout').subscribe({
+      next: () => {
+        this.adminAuth.setAuthenticated(false);
+        window.location.reload(); // Reload to update UI state
+      },
+      error: () => {
+        this.navigationError = 'Could not logout.';
+      }
+    });
   }
 }

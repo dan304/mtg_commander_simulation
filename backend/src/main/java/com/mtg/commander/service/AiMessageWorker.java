@@ -22,14 +22,17 @@ public class AiMessageWorker {
     private final PlayerSeatService seats;
     private final AiAdminQueueItemRepository items;
     private final TransactionTemplate transactions;
+    private final AiConversationService conversationService;
 
     public AiMessageWorker(OllamaClient ollama, ActiveGameService activeGames, PlayerSeatService seats,
-                           AiAdminQueueItemRepository items, TransactionTemplate transactions) {
+                           AiAdminQueueItemRepository items, TransactionTemplate transactions,
+                           AiConversationService conversationService) {
         this.ollama = ollama;
         this.activeGames = activeGames;
         this.seats = seats;
         this.items = items;
         this.transactions = transactions;
+        this.conversationService = conversationService;
     }
 
     @Async("aiMessageExecutor")

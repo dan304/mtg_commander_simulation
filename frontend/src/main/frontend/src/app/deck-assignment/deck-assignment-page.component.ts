@@ -155,9 +155,7 @@ export class DeckAssignmentPageComponent implements OnInit {
   }
 
   get canSave(): boolean {
-    return !this.isLoading && !this.isSaving && this.assignments.length === 4 &&
-      this.assignments.every(assignment =>
-        this.decks.some(deck => deck.id === assignment.preparedDeckId));
+    return !this.isLoading && !this.isSaving && this.assignments.length === 4;
   }
 
   save(): void {

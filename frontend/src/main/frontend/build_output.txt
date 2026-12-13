@@ -1,0 +1,24 @@
+﻿node.exe : - Generating browser application bundles (phase: setup)...
+In C:\Users\danie\AppData\Roaming\npm\ng.ps1:24 Zeichen:5
++     & "node$exe"  "$basedir/node_modules/@angular/cli/bin/ng.js" $arg ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (- Generating br...hase: setup)...:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ÔêÜ Browser application bundle generation complete.
+ÔêÜ Browser application bundle generation complete.
+- Copying assets...
+ÔêÜ Copying assets complete.
+- Generating index html...
+ÔêÜ Index html generation complete.
+
+Initial chunk files | Names         |  Raw size
+vendor.js           | vendor        |   3.04 MB | 
+main.js             | main          | 916.92 kB | 
+styles.css          | styles        | 116.41 kB | 
+polyfills.js        | polyfills     | 116.11 kB | 
+runtime.js          | runtime       |   5.73 kB | 
+
+                    | Initial total |   4.19 MB
+
+Build at: 2026-12-12T02:48:54.514Z - Hash: 1c455965d814b2e9 - Time: 2958ms

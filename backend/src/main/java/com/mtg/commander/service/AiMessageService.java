@@ -25,10 +25,12 @@ public class AiMessageService {
     private final TransactionTemplate transactions;
     private final Clock clock;
     private final String defaultModel;
+    private final AiConversationService conversationService;
 
     public AiMessageService(ActiveGameService activeGames, PlayerSeatService seats, AiMessageWorker worker,
                             AiAdminQueueItemRepository items, TransactionTemplate transactions, Clock clock,
-                            @Value("${app.ollama.model:qwen3:8b}") String defaultModel) {
+                            @Value("${app.ollama.model:qwen3:8b}") String defaultModel,
+                            AiConversationService conversationService) {
         this.activeGames = activeGames;
         this.seats = seats;
         this.worker = worker;
@@ -36,6 +38,7 @@ public class AiMessageService {
         this.transactions = transactions;
         this.clock = clock;
         this.defaultModel = defaultModel;
+        this.conversationService = conversationService;
     }
 
     public AiAdminQueueItem sendMessage(int targetSeat, String message) {
@@ -47,13 +50,18 @@ public class AiMessageService {
                     "Message must be nonblank and at most " + MAX_MESSAGE_LENGTH + " characters.");
         }
         GameSession game = activeGames.getActiveGame();
-        if (seats.listSeats().stream().noneMatch(seat -> seat.seat() == targetSeat && !seat.human())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The target seat is not AI-controlled.");
-        }
-        String assignedModel = seats.getOllamaModel(targetSeat);
-        String model = assignedModel == null || assignedModel.isBlank() ? defaultModel : assignedModel;
-        if (model == null || model.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "No Ollama model is configured.");
+        
+        // Check if target is human - if so, skip Ollama and just queue the message
+        boolean isHumanTarget = seats.listSeats().stream()
+                .anyMatch(seat -> seat.seat() == targetSeat && seat.human());
+        
+        String model = null;
+        if (!isHumanTarget) {
+            String assignedModel = seats.getOllamaModel(targetSeat);
+            model = assignedModel == null || assignedModel.isBlank() ? defaultModel : assignedModel;
+            if (model == null || model.isBlank()) {
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "No Ollama model is configured.");
+            }
         }
 
         AiAdminQueueItem pending = transactions.execute(status -> {
@@ -62,19 +70,28 @@ public class AiMessageService {
             item.setSenderSeat(targetSeat);
             item.setKind("MOVE");
             item.setMove(new AiAdminQueueDtos.Move(List.of(), message));
-            item.setStatus(AiAdminQueueItem.STATUS_PENDING);
+            // For human targets, mark as COMPLETED immediately (no AI processing needed)
+            item.setStatus(isHumanTarget ? AiAdminQueueItem.STATUS_COMPLETED : AiAdminQueueItem.STATUS_PENDING);
             item.setCreatedAt(clock.instant());
             return items.save(item);
         });
         if (pending == null) {
             throw new IllegalStateException("Could not create the pending AI message.");
         }
-        try {
-            worker.process(pending.getId(), game.getId(), targetSeat, model, message);
-        } catch (TaskRejectedException exception) {
-            worker.fail(pending.getId(), "The AI message queue is full. Please try again later.");
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "The AI message queue is full. Please try again later.", exception);
+        
+        // Only process with Ollama worker if target is AI-controlled
+        if (!isHumanTarget) {
+            try {
+                // Assemble prompt with conversation memory and trigger summarization if needed
+                String fullPrompt = conversationService.assemblePrompt(game.getId(), targetSeat, message);
+                conversationService.triggerSummarizationIfNeeded(game.getId(), targetSeat);
+                
+                worker.process(pending.getId(), game.getId(), targetSeat, model, fullPrompt);
+            } catch (TaskRejectedException exception) {
+                worker.fail(pending.getId(), "The AI message queue is full. Please try again later.");
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                        "The AI message queue is full. Please try again later.", exception);
+            }
         }
         return pending;
     }

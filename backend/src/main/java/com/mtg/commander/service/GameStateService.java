@@ -99,6 +99,41 @@ public class GameStateService {
     }
 
     @Transactional
+    public void deleteSlot(String requestedSlot) {
+        String slot = validateSlot(requestedSlot);
+        
+        // Prevent deletion of default template and last_saved slots
+        if (PlayerService.DEFAULT_SLOT.equals(slot) || PlayerService.LAST_SAVED_SLOT.equals(slot)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, 
+                    "The default template and latest save cannot be deleted.");
+        }
+        
+        GameSession session = gameSessionRepository.findBySlotKey(slot)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, 
+                        "Save slot not found: " + slot));
+        
+        // Prevent deletion of default template (additional check)
+        if (session.isDefaultTemplate()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, 
+                    "The default starting template cannot be deleted.");
+        }
+        
+        // If this is the active game, clear the active game status
+        if (session.isActiveGame()) {
+            activeGameService.clearActiveGame();
+        }
+        
+        // Delete all card instances associated with this session
+        Set<Long> instanceIds = collectInstances(session.getPlayers()).keySet();
+        if (!instanceIds.isEmpty()) {
+            gameCardInstanceRepository.deleteAllById(instanceIds);
+        }
+        
+        // Delete the session
+        gameSessionRepository.delete(session);
+    }
+
+    @Transactional
     public GameStateDto save(String requestedSlot, GameStateDto state) {
         String slot = validateSlot(requestedSlot);
         if (state == null) {

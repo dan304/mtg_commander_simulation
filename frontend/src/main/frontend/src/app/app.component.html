@@ -42,6 +42,25 @@
       </div>
     }
   </div>
+  @if (isAdminAuthenticated$ | async) {
+    <button
+      type="button"
+      class="admin-auth-button"
+      [attr.aria-label]="'Logout from admin'"
+      [attr.title]="'Logout from admin'"
+      (click)="logoutAsAdmin()">
+      <i class="pi pi-sign-out" aria-hidden="true"></i>
+    </button>
+  } @else {
+    <button
+      type="button"
+      class="admin-auth-button"
+      [attr.aria-label]="'Login as admin'"
+      [attr.title]="'Login as admin'"
+      (click)="loginAsAdmin()">
+      <i class="pi pi-lock" aria-hidden="true"></i>
+    </button>
+  }
   <button
     type="button"
     class="theme-toggle"

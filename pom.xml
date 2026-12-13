@@ -13,7 +13,7 @@
 
     <groupId>com.mtg.commander</groupId>
     <artifactId>commander-simulator-parent</artifactId>
-    <version>0.8.6</version>
+    <version>0.8.9</version>
     <packaging>pom</packaging>
 
     <name>Commander Simulator</name>

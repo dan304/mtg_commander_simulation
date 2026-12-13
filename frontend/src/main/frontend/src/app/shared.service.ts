@@ -15,4 +15,8 @@ export class SharedService {
   getSaveSlots(): Observable<GameSession[]> {
     return this.http.get<GameSession[]>(this.baseUrl + '/slots');
   }
+
+  deleteSaveSlot(slotKey: string): Observable<void> {
+    return this.http.delete<void>(`${this.baseUrl}/${encodeURIComponent(slotKey)}`);
+  }
 }

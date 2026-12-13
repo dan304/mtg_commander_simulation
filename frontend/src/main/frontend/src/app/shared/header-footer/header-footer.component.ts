@@ -2,7 +2,7 @@ import { Component } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, catchError, map, of } from 'rxjs';
 
-export const APP_VERSION = 'version 0.8.6';
+export const APP_VERSION = 'version 0.8.9';
 
 @Component({
   selector: 'app-header-footer',

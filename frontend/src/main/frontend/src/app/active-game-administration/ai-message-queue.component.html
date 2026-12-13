@@ -1,7 +1,13 @@
 <section class="queue" aria-labelledby="queue-heading">
   <div class="queue-heading">
     <h2 id="queue-heading">Moves &amp; decisions</h2>
-    <button type="button" (click)="refresh()" aria-label="Refresh queue"><i class="fa-solid fa-rotate" aria-hidden="true"></i></button>
+    <div class="queue-actions">
+      <button type="button" (click)="refresh()" aria-label="Refresh queue"><i class="fa-solid fa-rotate" aria-hidden="true"></i></button>
+      <button type="button" class="delete-all-button" (click)="confirmDeleteAll()" 
+              aria-label="Delete full queue" title="Delete full queue">
+        <i class="fa-solid fa-trash" aria-hidden="true"></i>
+      </button>
+    </div>
   </div>
   <p class="hint">Saved replies are not delivered to AI players yet. Decisions do not create or execute leases.</p>
   <p *ngIf="queue">Active save: {{queue.slotKey}}</p>
@@ -18,29 +24,63 @@
              [ngClass]="item.acknowledged ? 'fa-circle-check acknowledged' : item.status === 'PENDING' ? 'fa-spinner fa-spin pending' : 'fa-triangle-exclamation outstanding'"
              aria-hidden="true"></i>
         </button>
-        <strong>Player {{item.senderSeat}} &middot; {{item.kind === 'MOVE' ? 'Move' : 'Decision'}}</strong>
+        <strong>Player {{item.senderSeat}} &middot; {{item.kind === 'MOVE' ? 'Move' : 'Decision'}} | Turn {{item.turnNumber}}</strong>
         <span *ngIf="item.status === 'PENDING'" class="status-badge pending">Waiting...</span>
         <span *ngIf="item.status === 'FAILED'" class="status-badge failed">Failed</span>
       </header>
       <small>{{item.createdAt | date:'short'}}</small>
 
-      <ng-container *ngIf="item.status !== 'COMPLETED' && item.move as move">
-        <p class="admin-message"><em>Admin sent:</em> {{move.comment}}</p>
-      </ng-container>
+      <!-- Admin Message Section -->
+      <div class="admin-message-section" *ngIf="item.move as move">
+        <div class="message-header">
+          <em>Admin sent:</em>
+          <button type="button" class="toggle-button" 
+                  (click)="toggleAdminMessage(item.id)"
+                  [attr.aria-label]="isExpanded(item.id, 'admin') ? 'Collapse admin message' : 'Expand admin message'"
+                  [title]="isExpanded(item.id, 'admin') ? 'Collapse to 2 lines' : 'Expand to show full message'">
+            <i class="fa-solid" 
+               [ngClass]="isExpanded(item.id, 'admin') ? 'fa-compress-alt' : 'fa-expand-alt'"
+               aria-hidden="true"></i>
+          </button>
+        </div>
+        <textarea class="admin-message-textarea" 
+                  [class.expanded]="isExpanded(item.id, 'admin')"
+                  rows="2" 
+                  readonly>{{move.comment}}</textarea>
+      </div>
+
+      <!-- AI Response Section -->
+      <div class="ai-response-section" *ngIf="item.status === 'COMPLETED' && item.move as move">
+        <div class="response-header">
+          <strong>AI Response:</strong>
+          <button type="button" class="toggle-button" 
+                  (click)="toggleAiResponse(item.id)"
+                  [attr.aria-label]="isExpanded(item.id, 'ai') ? 'Collapse AI response' : 'Expand AI response'"
+                  [title]="isExpanded(item.id, 'ai') ? 'Collapse to 2 lines' : 'Expand to show full response'">
+            <i class="fa-solid" 
+               [ngClass]="isExpanded(item.id, 'ai') ? 'fa-compress-alt' : 'fa-expand-alt'"
+               aria-hidden="true"></i>
+          </button>
+        </div>
+        <div class="ai-response-box" [class.expanded]="isExpanded(item.id, 'ai')">
+          <ul *ngIf="move.cards.length">
+            <li *ngFor="let card of move.cards">
+              {{card.cardName}}<span *ngIf="card.targets.length"> &rarr; {{card.targets.join(', ')}}</span>
+            </li>
+          </ul>
+          <textarea class="ai-response-textarea" 
+                    [class.expanded]="isExpanded(item.id, 'ai')"
+                    rows="2" 
+                    readonly>{{move.comment}}</textarea>
+        </div>
+      </div>
+
+      <!-- Status Messages -->
       <p *ngIf="item.status === 'PENDING'" class="waiting-text"><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i> Waiting for AI response...</p>
       <p *ngIf="item.status === 'FAILED'" role="alert">
         AI response failed<span *ngIf="item.errorMessage">: {{item.errorMessage}}</span>.
         Check the AI service and send the message again.
       </p>
-
-      <ng-container *ngIf="item.status === 'COMPLETED' && item.move as move">
-        <ul *ngIf="move.cards.length">
-          <li *ngFor="let card of move.cards">
-            {{card.cardName}}<span *ngIf="card.targets.length"> &rarr; {{card.targets.join(', ')}}</span>
-          </li>
-        </ul>
-        <p>{{move.comment}}</p>
-      </ng-container>
 
       <ng-container *ngIf="item.decision as decision">
         <p><strong>Choice:</strong> {{decision.choice}}</p>

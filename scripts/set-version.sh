@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Change this value for the next release, or pass a version as the first argument.
-VERSION="0.8.7"
+VERSION="0.8.9"
 VERSION="${1:-$VERSION}"
 
 if [ "$#" -gt 1 ]; then

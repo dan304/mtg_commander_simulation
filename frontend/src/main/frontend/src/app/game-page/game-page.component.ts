@@ -19,6 +19,7 @@ import type {
 import type { TokenStackActionEvent } from '../shared/card-detail-viewer/card-detail-viewer.component';
 import type { NewSaveConfiguration } from './game-header-footer/game-header-footer.component';
 import { GameMenuService } from '../game-menu.service';
+import { ActiveGameAdministrationApiService } from '../../services/ActiveGameAdministrationApiService';
 
 type PlayerInteraction = 'draw' | 'poison' | 'commander-damage' | 'life' | 'hand' | 'scry' | 'surveil';
 type TopCardDestination = 'top' | 'bottom' | 'graveyard';
@@ -75,7 +76,8 @@ export class GamePageComponent implements OnInit, OnDestroy {
   constructor(
     private readonly gameStateApi: GameStateApiService,
     private sharedService: SharedService,
-    readonly gameMenu: GameMenuService
+    readonly gameMenu: GameMenuService,
+    private readonly adminApi: ActiveGameAdministrationApiService
   ) {}
 
   toggleExpanded(player: Player): void {
@@ -130,8 +132,20 @@ export class GamePageComponent implements OnInit, OnDestroy {
           return;
         }
         this.saveSlots = [template, ...slots.filter(slot => !slot.defaultTemplate)];
+        
+        // Priority: 1) Active game, 2) Last saved slot, 3) Default template
         const activeGame = this.saveSlots.find(slot => slot.activeGame && !slot.defaultTemplate);
-        this.saveSlot = activeGame?.slotKey ?? template.slotKey;
+        const lastSaved = this.saveSlots.find(slot => slot.slotKey === 'last_saved' && !slot.defaultTemplate);
+        
+        if (activeGame) {
+          this.saveSlot = activeGame.slotKey;
+        } else if (lastSaved) {
+          // Load the last saved slot by default - this will also activate it on the backend
+          this.saveSlot = lastSaved.slotKey;
+        } else {
+          this.saveSlot = template.slotKey;
+        }
+        
         this.isLoadingGame = false;
         this.loadGame();
       },
@@ -180,6 +194,28 @@ export class GamePageComponent implements OnInit, OnDestroy {
     this.isLoadingGame = true;
     this.gameStateError = '';
     this.gameStateStatus = '';
+    
+    // Clear the message queue for the current active game before starting a fresh game
+    this.adminApi.deleteAllQueueItems().subscribe({
+      next: () => {
+        // Queue cleared successfully, now load the fresh game template
+        this.loadFreshGameTemplate(template);
+      },
+      error: (error) => {
+        // If there's no active game or queue is already empty, that's fine - continue with fresh game
+        // Only show error if it's a different type of failure
+        if (error instanceof HttpErrorResponse && error.status !== 404) {
+          this.gameStateError = this.getRequestError(error, 'Could not clear the message queue.');
+          this.isLoadingGame = false;
+          return;
+        }
+        // Continue with fresh game even if queue clearing failed
+        this.loadFreshGameTemplate(template);
+      }
+    });
+  }
+  
+  private loadFreshGameTemplate(template: GameSession): void {
     this.gameStateApi.load(template.slotKey).subscribe({
       next: dto => {
         const state = this.gameStateApi.hydrate(dto);

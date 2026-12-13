@@ -10,6 +10,7 @@ import com.mtg.commander.service.PlayerGameStateService;
 import com.mtg.commander.dto.BattlefieldFeatureDtos;
 import com.mtg.commander.service.BattlefieldFeatureService;
 import org.springframework.web.bind.annotation.CrossOrigin;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -83,5 +84,10 @@ public class GameController {
     public BattlefieldFeatureDtos.StackActionResult actOnStack(@PathVariable String slot,
             @RequestBody BattlefieldFeatureDtos.StackActionRequest request) {
         return battlefieldFeatures.actOnStack(slot, request);
+    }
+
+    @DeleteMapping("/{slot}")
+    public void deleteSaveSlot(@PathVariable String slot) {
+        gameStateService.deleteSlot(slot);
     }
 }

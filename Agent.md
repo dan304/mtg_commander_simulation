@@ -99,6 +99,38 @@ import com.mtg.commander.repository.PlayerRepository;
 private final PlayerRepository playerRepository;
 ```
 
+### Naming Conventions (CRITICAL)
+**Never use underscores in variable names or method names. Use camelCase for all regular identifiers.**
+
+#### Rules:
+1. **Variables and methods**: Always use camelCase (e.g., `isAdminAuthenticated`, `checkAuth()`, `playerName`)
+2. **Constants only**: Underscores are allowed ONLY in constant names (e.g., `final static String EXAMPLE_OF_CONSTANT`, `const EXAMPLE_2_OF_CONSTANT: string = 'value'`)
+3. **Database identifiers**: Underscores are allowed ONLY in PostgreSQL table/column names (e.g., `player_id`, `art_url`)
+4. **No exceptions**: Do not use underscores for private fields, local variables, parameters, or method names
+
+#### Examples:
+```typescript
+// ❌ WRONG - Never do this:
+private readonly _isAdminAuthenticated = new BehaviorSubject<boolean>(false);
+const _userName = 'John';
+function _calculateTotal() { }
+
+// ✅ CORRECT - Clean and readable:
+private readonly isAdminAuthenticatedSubject = new BehaviorSubject<boolean>(false);
+const userName = 'John';
+function calculateTotal() { }
+```
+
+```java
+// ❌ WRONG - Never do this:
+private final String _playerName;
+public void _updateGameState() { }
+
+// ✅ CORRECT - Clean and readable:
+private final String playerName;
+public void updateGameState() { }
+```
+
 This improves code scanning, reduces visual clutter, and makes the codebase more maintainable.
 
 ### Database Access Guidelines (CRITICAL)
@@ -240,6 +272,7 @@ scripts/start-all.sh  # Starts everything with logging to backend.log and fronte
 5. **Use Liquibase** for all schema changes, never manual SQL
 6. **Test frontend compilation** with the provided script before committing
 7. **Respect the AI authorization model** - don't bypass lease-based access controls
+8. **Verify backend endpoints exist for all frontend API calls** - A common failure mode is having a service method implemented but forgetting to expose it via a `@DeleteMapping` or other controller annotation (e.g., queue deletion was broken because the endpoint was missing despite `queue.deleteAll()` existing in the service layer)
 
 ## Useful Commands
 ```bash

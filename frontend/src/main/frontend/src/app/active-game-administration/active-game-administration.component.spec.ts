@@ -1,23 +1,29 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { of, Subject, throwError } from 'rxjs';
+import { MessageService } from 'primeng/api';
 import { ActiveGameAdministrationApiService } from '../../services/ActiveGameAdministrationApiService';
 import { PlayerSeatApiService } from '../../services/PlayerSeatApiService';
+import { AdminAuthService } from '../../services/AdminAuthService';
 import { ActiveGameAdministrationComponent } from './active-game-administration.component';
 
 describe('ActiveGameAdministrationComponent', () => {
   let api: jasmine.SpyObj<ActiveGameAdministrationApiService>;
   let seats: jasmine.SpyObj<PlayerSeatApiService>;
+  let adminAuth: jasmine.SpyObj<AdminAuthService>;
+  let messageService: jasmine.SpyObj<MessageService>;
   let component: ActiveGameAdministrationComponent;
 
   beforeEach(() => {
     api = jasmine.createSpyObj('api', ['listTemplates', 'getActiveGame', 'sendMessage']);
     seats = jasmine.createSpyObj('seats', ['listSeats']);
+    adminAuth = jasmine.createSpyObj('adminAuth', ['checkAuth'], { isAdminAuthenticated$: of(true), isAdminAuthenticated: true });
+    messageService = jasmine.createSpyObj('messageService', ['add']);
     seats.listSeats.and.returnValue(of([{ seat: 1, human: true }, { seat: 2, human: false }]));
     api.listTemplates.and.returnValue(of([{ id: 1, title: 'Draw', content: 'Player {player}, draw.' }]));
     api.getActiveGame.and.returnValue(of({
       slotKey: 'save', turnNumber: 1, currentPhase: 'UPKEEP', currentPlayerId: 2, version: 3
     }));
-    component = new ActiveGameAdministrationComponent(api, seats);
+    component = new ActiveGameAdministrationComponent(api, seats, adminAuth, messageService);
     component.ngOnInit();
   });
 

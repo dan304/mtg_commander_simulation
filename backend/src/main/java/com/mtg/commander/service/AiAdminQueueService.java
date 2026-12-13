@@ -65,14 +65,27 @@ public class AiAdminQueueService {
         Map<Long, List<AiAdminQueueReply>> byItem = found.isEmpty() ? Map.of()
                 : replies.findByQueueItemIdInOrderByIdAsc(found.stream().map(AiAdminQueueItem::getId).toList())
                         .stream().collect(Collectors.groupingBy(AiAdminQueueReply::getQueueItemId));
-        return new AiAdminQueueDtos.Queue(game.getSlotKey(), found.stream()
-                .map(item -> toItem(item, byItem.getOrDefault(item.getId(), List.of()))).toList());
+        return new AiAdminQueueDtos.Queue(game.getSlotKey(), game.getTurnNumber(), found.stream()
+                .map(item -> toItem(item, byItem.getOrDefault(item.getId(), List.of()), game.getTurnNumber())).toList());
     }
 
     @Transactional
     public void acknowledge(long id) {
         AiAdminQueueItem item = activeItem(id);
         item.setAcknowledged(true);
+    }
+
+    @Transactional
+    public void deleteAll() {
+        GameSession game = activeGames.getActiveGame();
+        // Delete all replies first (due to foreign key constraints)
+        List<AiAdminQueueItem> itemsToDelete = items.findByGameSessionIdOrderByIdDesc(game.getId());
+        if (!itemsToDelete.isEmpty()) {
+            List<Long> itemIds = itemsToDelete.stream().map(AiAdminQueueItem::getId).toList();
+            replies.deleteByQueueItemIdIn(itemIds);
+        }
+        // Delete all queue items
+        items.deleteAll(itemsToDelete);
     }
 
     @Transactional
@@ -134,10 +147,10 @@ public class AiAdminQueueService {
         return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
     }
 
-    private static AiAdminQueueDtos.Item toItem(AiAdminQueueItem item, List<AiAdminQueueReply> replies) {
+    private static AiAdminQueueDtos.Item toItem(AiAdminQueueItem item, List<AiAdminQueueReply> replies, int turnNumber) {
         return new AiAdminQueueDtos.Item(item.getId(), item.getSenderSeat(), item.getKind(), item.getMove(),
                 item.getDecision(), item.isAcknowledged(), item.getStatus(), item.getErrorMessage(), item.getCreatedAt(),
-                replies.stream().map(AiAdminQueueService::toReply).toList());
+                replies.stream().map(AiAdminQueueService::toReply).toList(), turnNumber);
     }
 
     private static AiAdminQueueDtos.Reply toReply(AiAdminQueueReply reply) {

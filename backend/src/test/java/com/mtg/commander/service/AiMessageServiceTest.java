@@ -47,6 +47,7 @@ class AiMessageServiceTest {
         @Bean PlayerSeatService seats() { return mock(PlayerSeatService.class); }
         @Bean OllamaClient ollama() { return mock(OllamaClient.class); }
         @Bean AiAdminQueueItemRepository items() { return mock(AiAdminQueueItemRepository.class); }
+        @Bean AiConversationService conversationService() { return mock(AiConversationService.class); }
         @Bean Clock clock() { return Clock.systemUTC(); }
         @Bean TransactionTemplate transactions() {
             PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
@@ -61,13 +62,14 @@ class AiMessageServiceTest {
     @Autowired PlayerSeatService seats;
     @Autowired OllamaClient ollama;
     @Autowired AiAdminQueueItemRepository items;
+    @Autowired AiConversationService conversationService;
     @Autowired TransactionTemplate transactions;
     private final ConcurrentHashMap<Long, AiAdminQueueItem> stored = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<Long, CountDownLatch> completions = new ConcurrentHashMap<>();
 
     @BeforeEach
     void setUp() {
-        reset(activeGames, seats, ollama, items);
+        reset(activeGames, seats, ollama, items, conversationService);
         stored.clear();
         completions.clear();
         GameSession game = new GameSession();
@@ -184,7 +186,7 @@ class AiMessageServiceTest {
         doThrow(new TaskRejectedException("full")).when(rejectedWorker)
                 .process(any(), any(), anyInt(), any(), any());
         AiMessageService rejecting = new AiMessageService(activeGames, seats, rejectedWorker, items,
-                transactions, Clock.systemUTC(), "default");
+                transactions, Clock.systemUTC(), "default", conversationService);
         assertThatThrownBy(() -> rejecting.sendMessage(2, "hello"))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("queue is full");
         verify(rejectedWorker).fail(1L, "The AI message queue is full. Please try again later.");

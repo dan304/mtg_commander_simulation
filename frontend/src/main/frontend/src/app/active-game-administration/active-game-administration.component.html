@@ -1,7 +1,27 @@
 <main class="administration">
   <h1>Active Game Administration</h1>
+  
+  @if (!isAdminAuthenticated) {
+    <p-toast></p-toast>
+    <div class="workspace">
+      <section class="queue-placeholder" aria-labelledby="queue-locked-heading">
+        <p id="queue-locked-heading"><i class="fa-solid fa-lock" aria-hidden="true"></i> Queue is only visible to Admin</p>
+      </section>
+      <div class="main-content">
+        <section class="panel" aria-labelledby="auth-required-heading">
+          <h2 id="auth-required-heading">Authentication Required</h2>
+          <p>You must be logged in as an administrator to access this page.</p>
+          <p>Please use the login button in the header to authenticate.</p>
+        </section>
+      </div>
+    </div>
+  } @else {
+  <p-toast></p-toast>
   <div class="workspace">
-    <app-ai-message-queue *ngIf="administrationReady" [aiSeats]="aiSeats"></app-ai-message-queue>
+    <app-ai-message-queue class="message-queue" *ngIf="administrationReady" [aiSeats]="aiSeats"></app-ai-message-queue>
+    <section class="queue-placeholder" *ngIf="!administrationReady" aria-labelledby="queue-loading-heading">
+      <p id="queue-loading-heading"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Loading queue…</p>
+    </section>
     <div class="main-content">
   <section class="panel" aria-labelledby="game-heading">
     <h2 id="game-heading">Saved active game</h2>
@@ -13,7 +33,78 @@
         &middot; <strong>Version:</strong> {{current.version}}</p>
     </div>
     <p *ngIf="gameError" role="alert">{{gameError}}</p>
+    
+    <!-- Save slot management dropdown -->
+    <div class="save-slot-management">
+      <label for="save-slot-select" class="save-slot-label">
+        Select save slot:
+        <select id="save-slot-select" [(ngModel)]="selectedSaveSlot" (ngModelChange)="onSaveSlotChange()">
+          <option [value]="null">-- Select a save slot --</option>
+          <option *ngFor="let slot of saveSlots" [value]="slot.slotKey">
+            {{getSlotLabel(slot)}}
+          </option>
+        </select>
+      </label>
+      
+      <div class="save-slot-actions">
+        <button type="button" 
+                (click)="loadSaveSlot()" 
+                [disabled]="!selectedSaveSlot || isLoadingSlot">
+          {{isLoadingSlot ? 'Loading...' : 'Load'}}
+        </button>
+        <button type="button" 
+                (click)="confirmDeleteSaveSlot()" 
+                [disabled]="!selectedSaveSlot || isDeletingSlot || !canDeleteSelectedSlot()">
+          {{isDeletingSlot ? 'Deleting...' : 'Delete'}}
+        </button>
+      </div>
+      
+      <p *ngIf="slotError" class="error-message" role="alert">{{slotError}}</p>
+      <p *ngIf="slotStatus" class="status-message" role="status">{{slotStatus}}</p>
+    </div>
+    
     <button type="button" (click)="refreshGame()">Refresh game information</button>
+
+    <!-- AI Conversation Summary Panel -->
+    <div class="summary-section">
+      <h3>Commander AI Summary</h3>
+      
+      <!-- Player selector dropdown -->
+      <label for="summary-seat">Select AI Player:</label>
+      <select id="summary-seat" [(ngModel)]="selectedSummarySeat" (ngModelChange)="selectSummarySeat($event)">
+        <option [ngValue]="null">Select an AI player</option>
+        <option *ngFor="let seat of aiSeats" [ngValue]="seat.seat">Player {{seat.seat}}</option>
+      </select>
+
+      <!-- Toggle button -->
+      <button type="button" class="toggle-summary-btn" (click)="toggleSummary()">
+        {{summaryExpanded ? '▼ Hide Summary' : '▶ Show Summary'}}
+      </button>
+
+      <!-- Collapsible summary content -->
+      <div *ngIf="summaryExpanded && selectedSummarySeat !== null" class="summary-content">
+        <p *ngIf="summaryLoading" role="status">Loading summary...</p>
+        <p *ngIf="summaryError" role="alert">{{summaryError}}</p>
+        <p *ngIf="summaryStatus" role="status">{{summaryStatus}}</p>
+
+        <textarea 
+          id="summary-text"
+          rows="8" 
+          [(ngModel)]="summaryText"
+          placeholder="AI memory summary will appear here..."></textarea>
+
+        <div class="summary-actions">
+          <button type="button" (click)="saveSummary()" [disabled]="summarySaving || !summaryText.trim()">
+            {{summarySaving ? 'Saving...' : 'Save Summary'}}
+          </button>
+          <button type="button" class="generate-btn" (click)="generateSummary()" [disabled]="summaryGenerating">
+            {{summaryGenerating ? 'Generating...' : 'Generate New Summary'}}
+          </button>
+        </div>
+
+        <p class="hint">The summary contains long-term strategic memory for this AI player. It is automatically updated when the conversation grows large.</p>
+      </div>
+    </div>
   </section>
 
   <section class="panel" aria-labelledby="message-heading">
@@ -41,4 +132,21 @@
   </section>
     </div>
   </div>
+  
+  <!-- Delete confirmation dialog -->
+  @if (showDeleteDialog) {
+    <div class="dialog-backdrop" (click)="cancelDelete()">
+      <div class="dialog" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+        <p>Are you sure you want to delete save slot "{{getSelectedSlotLabel()}}"?</p>
+        <p class="warning">This action cannot be undone. All game data in this save will be permanently deleted.</p>
+        <div class="dialog-buttons">
+          <button type="button" (click)="confirmDelete()" [disabled]="isDeletingSlot">
+            {{isDeletingSlot ? 'Deleting...' : 'Yes, Delete'}}
+          </button>
+          <button type="button" (click)="cancelDelete()" [disabled]="isDeletingSlot">Cancel</button>
+        </div>
+      </div>
+    </div>
+  }
+  }
 </main>

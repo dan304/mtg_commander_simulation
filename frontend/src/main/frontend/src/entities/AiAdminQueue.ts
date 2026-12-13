@@ -31,9 +31,11 @@ export interface AiQueueItem {
   errorMessage?: string | null;
   createdAt: string;
   replies: AiQueueReply[];
+  turnNumber: number;
 }
 
 export interface AiAdminQueue {
   slotKey: string;
+  currentTurn: number;
   items: AiQueueItem[];
 }
