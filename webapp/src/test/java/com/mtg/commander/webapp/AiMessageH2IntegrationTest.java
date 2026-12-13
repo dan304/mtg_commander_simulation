@@ -3,17 +3,23 @@ package com.mtg.commander.webapp;
 import com.mtg.commander.dto.AiAdminQueueDtos;
 import com.mtg.commander.model.AiAdminQueueItem;
 import com.mtg.commander.model.GameSession;
+import com.mtg.commander.repository.AiAdminQueueItemRepository;
+import com.mtg.commander.repository.AiAdminQueueReplyRepository;
 import com.mtg.commander.repository.GameSessionRepository;
 import com.mtg.commander.service.ActiveGameService;
 import com.mtg.commander.service.AiAdminQueueService;
 import com.mtg.commander.service.AiMessageService;
 import com.mtg.commander.service.OllamaClient;
 import com.mtg.commander.service.PlayerSeatService;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.List;
@@ -22,9 +28,20 @@ import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.http.MediaType.APPLICATION_JSON;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
+@AutoConfigureMockMvc
 @TestPropertySource(properties = {
+        "app.admin.password=queue-test-password",
         "spring.datasource.url=jdbc:h2:mem:aimessaging;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
         "spring.datasource.driver-class-name=org.h2.Driver",
         "spring.datasource.username=sa",
@@ -34,12 +51,63 @@ import static org.mockito.Mockito.when;
         "spring.liquibase.enabled=false"
 })
 class AiMessageH2IntegrationTest {
+    @Autowired MockMvc mvc;
+    @Autowired AiAdminQueueItemRepository queueItems;
+    @Autowired AiAdminQueueReplyRepository replies;
     @Autowired GameSessionRepository games;
     @Autowired ActiveGameService activeGames;
     @Autowired PlayerSeatService seats;
     @Autowired AiAdminQueueService queue;
     @Autowired AiMessageService messages;
     @MockBean OllamaClient ollama;
+
+    @Test
+    void deletesOnlyActiveGameQueueIncludingReplies() throws Exception {
+        GameSession first = new GameSession();
+        first.setSlotKey("h2-delete-first");
+        first = games.saveAndFlush(first);
+        GameSession second = new GameSession();
+        second.setSlotKey("h2-delete-second");
+        second = games.saveAndFlush(second);
+        try {
+            activeGames.activate(second);
+            seats.setHuman(2, false);
+            queue.submit(2, new AiAdminQueueDtos.Submission(second.getSlotKey(), "MOVE",
+                    new AiAdminQueueDtos.Move(List.of(), "other game"), null));
+            activeGames.activate(first);
+            long id = queue.submit(2, new AiAdminQueueDtos.Submission(first.getSlotKey(), "MOVE",
+                    new AiAdminQueueDtos.Move(List.of(), "delete me"), null)).id();
+            queue.reply(id, new AiAdminQueueDtos.ReplyBody(List.of(2), "reply"));
+            queue.submit(2, new AiAdminQueueDtos.Submission(first.getSlotKey(), "DECISION",
+                    null, new AiAdminQueueDtos.Decision("choice", "reason")));
+            long pendingId = queue.submit(2, new AiAdminQueueDtos.Submission(first.getSlotKey(), "MOVE",
+                    new AiAdminQueueDtos.Move(List.of(), "pending"), null)).id();
+            AiAdminQueueItem pending = queueItems.findById(pendingId).orElseThrow();
+            pending.setStatus(AiAdminQueueItem.STATUS_PENDING);
+            queueItems.saveAndFlush(pending);
+
+            var login = mvc.perform(post("/api/admin/login").contentType(APPLICATION_JSON)
+                    .content("{\"password\":\"queue-test-password\"}")).andExpect(status().isOk()).andReturn();
+            var session = (MockHttpSession) login.getRequest().getSession();
+            Cookie xsrf = login.getResponse().getCookie("XSRF-TOKEN");
+            mvc.perform(delete("/api/admin/ai/queue").session(session)).andExpect(status().isForbidden());
+            mvc.perform(delete("/api/admin/ai/queue").session(session)
+                    .cookie(xsrf).header("X-XSRF-TOKEN", xsrf.getValue())).andExpect(status().isNoContent());
+            mvc.perform(get("/api/admin/ai/queue").session(session))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.items", hasSize(0)));
+            assertThat(replies.findByQueueItemIdInOrderByIdAsc(List.of(id))).isEmpty();
+            assertThat(queueItems.findById(pendingId)).isEmpty();
+            mvc.perform(delete("/api/admin/ai/queue").session(session)
+                    .cookie(xsrf).header("X-XSRF-TOKEN", xsrf.getValue())).andExpect(status().isNoContent());
+            activeGames.activate(games.findById(second.getId()).orElseThrow());
+            mvc.perform(get("/api/admin/ai/queue").session(session))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.items", hasSize(1)));
+        } finally {
+            activeGames.clearActiveGame();
+            games.deleteById(first.getId());
+            games.deleteById(second.getId());
+        }
+    }
 
     @Test
     void persistsExistingSubmissionsAndConcurrentResponses() throws Exception {
@@ -57,7 +125,7 @@ class AiMessageH2IntegrationTest {
 
         CountDownLatch slowStarted = new CountDownLatch(1);
         CountDownLatch releaseSlow = new CountDownLatch(1);
-        when(ollama.generate("slow", "first")).thenAnswer(invocation -> {
+        when(ollama.generate(eq("slow"), argThat(prompt -> prompt != null && prompt.contains("Admin: first")))).thenAnswer(invocation -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
             slowStarted.countDown();
             if (!releaseSlow.await(10, TimeUnit.SECONDS)) {
@@ -65,7 +133,8 @@ class AiMessageH2IntegrationTest {
             }
             return "first response";
         });
-        when(ollama.generate("fast", "second")).thenReturn("second response");
+        when(ollama.generate(eq("fast"), argThat(prompt -> prompt != null && prompt.contains("Admin: second"))))
+                .thenReturn("second response");
         try {
             messages.sendMessage(2, "first");
             assertThat(slowStarted.await(3, TimeUnit.SECONDS)).isTrue();

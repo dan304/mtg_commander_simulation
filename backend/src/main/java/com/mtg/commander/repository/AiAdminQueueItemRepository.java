@@ -17,4 +17,7 @@ public interface AiAdminQueueItemRepository extends JpaRepository<AiAdminQueueIt
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<AiAdminQueueItem> findByIdAndGameSessionId(Long id, Long gameSessionId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<AiAdminQueueItem> findByAccessRequestId(Long accessRequestId);
 }

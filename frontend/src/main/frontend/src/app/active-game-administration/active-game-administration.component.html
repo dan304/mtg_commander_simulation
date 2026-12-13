@@ -47,15 +47,17 @@
       </label>
       
       <div class="save-slot-actions">
-        <button type="button" 
+        <button pButton type="button" class="game-action-button"
                 (click)="loadSaveSlot()" 
                 [disabled]="!selectedSaveSlot || isLoadingSlot">
-          {{isLoadingSlot ? 'Loading...' : 'Load'}}
+          <span class="pi pi-folder-open" aria-hidden="true"></span>
+          <span pButtonLabel>{{isLoadingSlot ? 'Loading...' : 'Load'}}</span>
         </button>
-        <button type="button" 
+        <button pButton type="button" class="game-action-button" severity="danger" [outlined]="true"
                 (click)="confirmDeleteSaveSlot()" 
                 [disabled]="!selectedSaveSlot || isDeletingSlot || !canDeleteSelectedSlot()">
-          {{isDeletingSlot ? 'Deleting...' : 'Delete'}}
+          <span class="pi pi-trash" aria-hidden="true"></span>
+          <span pButtonLabel>{{isDeletingSlot ? 'Deleting...' : 'Delete'}}</span>
         </button>
       </div>
       
@@ -63,7 +65,10 @@
       <p *ngIf="slotStatus" class="status-message" role="status">{{slotStatus}}</p>
     </div>
     
-    <button type="button" (click)="refreshGame()">Refresh game information</button>
+    <button pButton type="button" class="game-action-button" severity="secondary" [outlined]="true" (click)="refreshGame()">
+      <span class="pi pi-refresh" aria-hidden="true"></span>
+      <span pButtonLabel>Refresh game information</span>
+    </button>
 
     <!-- AI Conversation Summary Panel -->
     <div class="summary-section">
@@ -106,6 +111,10 @@
       </div>
     </div>
   </section>
+
+  <app-orchestrator-decisions *ngIf="administrationReady" [slotKey]="game?.slotKey ?? null"
+      [aiSeats]="aiSeats" [queue]="queueComponent?.queue ?? null"
+      (queueRefresh)="queueComponent?.refresh()"></app-orchestrator-decisions>
 
   <section class="panel" aria-labelledby="message-heading">
     <h2 id="message-heading">Message an AI player</h2>

@@ -2,8 +2,11 @@
   <button
     type="button"
     class="area-toggle"
+    [class.disabled]="!canToggleExpanded()"
     [attr.aria-expanded]="expanded"
-    (click)="expanded = !expanded">
+    [attr.aria-disabled]="!canToggleExpanded()"
+    [disabled]="!canToggleExpanded()"
+    (click)="toggleExpanded()">
     <span>{{areaTitle}} ({{cards.length}})</span>
     <span aria-hidden="true">{{expanded ? '-' : '+'}}</span>
   </button>
@@ -17,8 +20,10 @@
         placeholder="Search cards by name"
         (input)="updateSearch($event)">
         <div
+          #cardStrip
           class="card-strip"
           [class.drag-over]="isDragOver"
+          (wheel)="onCardStripWheel($event)"
           (dragover)="allowCardDrop($event)"
           (dragenter)="enterCardDropArea($event)"
           (dragleave)="leaveCardDropArea()"

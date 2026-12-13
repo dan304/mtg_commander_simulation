@@ -13,6 +13,18 @@ export interface ActiveGameSummary {
   version: number;
 }
 
+export interface OrchestratorDecision {
+  id: number;
+  gameSessionId: number;
+  playerSeat: number;
+  decisionType: string;
+  decisionReason: string;
+  status: 'PENDING' | 'WAITING';
+  createdAt: string;
+  expiresAt: string | null;
+  messageQueueItemId: number | null;
+}
+
 @Injectable({ providedIn: 'root' })
 export class ActiveGameAdministrationApiService {
   constructor(private readonly admin: AdminApiService) {}
@@ -43,6 +55,23 @@ export class ActiveGameAdministrationApiService {
 
   deleteAllQueueItems(): Observable<void> {
     return this.admin.delete<void>('/ai/queue');
+  }
+
+  listDecisions(slotKey: string): Observable<OrchestratorDecision[]> {
+    return this.admin.get<OrchestratorDecision[]>(`/orchestrator/decisions/pending?slotKey=${encodeURIComponent(slotKey)}`);
+  }
+
+  createDecision(slotKey: string, playerSeat: number, decisionType: string, decisionReason: string): Observable<{ decisionId: number }> {
+    return this.admin.post<{ decisionId: number }>(`/orchestrator/decisions?slotKey=${encodeURIComponent(slotKey)}`,
+      { playerSeat, decisionType, decisionReason });
+  }
+
+  routeDecision(id: number): Observable<void> {
+    return this.admin.post<void>(`/orchestrator/decisions/${id}/route`);
+  }
+
+  resolveDecision(id: number, result: 'APPROVED' | 'REJECTED', rejectionReason: string | null): Observable<void> {
+    return this.admin.post<void>(`/orchestrator/decisions/${id}/resolve`, { result, rejectionReason, decisionText: null });
   }
 
   getSummary(seat: number): Observable<AiConversationSummary> {

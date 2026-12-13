@@ -6,6 +6,8 @@ import com.mtg.commander.model.AiAdminQueueItem;
 import com.mtg.commander.model.GameSession;
 import com.mtg.commander.repository.AiAdminQueueItemRepository;
 import com.mtg.commander.repository.AiAdminQueueReplyRepository;
+import com.mtg.commander.repository.DecisionQueueRepository;
+import com.mtg.commander.repository.AccessRequestRepository;
 import org.junit.jupiter.api.Test;
 
 import java.time.Clock;
@@ -23,7 +25,8 @@ class AiAdminQueueServiceTest {
         PlayerSeatService seats = mock(PlayerSeatService.class);
         AiAdminQueueItemRepository items = mock(AiAdminQueueItemRepository.class);
         AiAdminQueueReplyRepository replies = mock(AiAdminQueueReplyRepository.class);
-        AiAdminQueueService service = new AiAdminQueueService(games, seats, items, replies, Clock.systemUTC());
+        AiAdminQueueService service = new AiAdminQueueService(games, seats, items, replies,
+                mock(DecisionQueueRepository.class), mock(AccessRequestRepository.class), Clock.systemUTC());
         GameSession game = new GameSession();
         game.setId(1L);
         game.setSlotKey("save");

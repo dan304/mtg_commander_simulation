@@ -52,7 +52,8 @@ public class AdminAiSummaryController {
     public SummaryResponse getSummary(@PathVariable int seat) {
         Long gameSessionId = activeGames.getActiveGame().getId();
         
-        Optional<AiConversationSummary> summaryOpt = summaryRepository.findByGameSessionIdAndSeat(gameSessionId, seat);
+        Optional<AiConversationSummary> summaryOpt = summaryRepository.findByGameSessionIdAndSeat(gameSessionId, seat)
+                .filter(AiConversationSummary::isSeatScoped);
         
         if (summaryOpt.isEmpty()) {
             return new SummaryResponse(gameSessionId, seat, "", null, 0);

@@ -30,6 +30,8 @@ import java.util.List;
 public class SecurityConfig {
     private static final String ADMIN_PATH = "/api/admin/";
     private static final String LOGIN_PATH = "/api/admin/login";
+    private static final String ORCHESTRATOR_PATH = "/api/orchestrator/";
+    private static final String ACTIONS_PATH = "/api/actions/";
 
     @Bean
     public PasswordEncoder passwordEncoder() {
@@ -59,7 +61,9 @@ public class SecurityConfig {
                 .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
                 // Legacy human UI routes outside /api/admin are unchanged; the login itself has no session yet.
                 .requireCsrfProtectionMatcher(request ->
-                        request.getRequestURI().startsWith(ADMIN_PATH)
+                        (request.getRequestURI().startsWith(ADMIN_PATH)
+                                || request.getRequestURI().startsWith(ORCHESTRATOR_PATH)
+                                || request.getRequestURI().startsWith(ACTIONS_PATH))
                                 && !request.getRequestURI().equals(LOGIN_PATH)
                                 && !HttpMethod.GET.matches(request.getMethod())
                                 && !HttpMethod.HEAD.matches(request.getMethod())
@@ -67,9 +71,9 @@ public class SecurityConfig {
             .exceptionHandling(handling -> handling
                 .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
             .authorizeHttpRequests(authz -> authz
-                .requestMatchers(HttpMethod.OPTIONS, "/api/admin/**").permitAll()
+                .requestMatchers(HttpMethod.OPTIONS, "/api/admin/**", "/api/orchestrator/**", "/api/actions/**").permitAll()
                 .requestMatchers(LOGIN_PATH).permitAll()
-                .requestMatchers("/api/admin/**").hasRole("HUMAN")
+                .requestMatchers("/api/admin/**", "/api/orchestrator/**", "/api/actions/**").hasRole("HUMAN")
                 .anyRequest().permitAll()
             );
         return http.build();

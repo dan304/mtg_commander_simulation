@@ -1,10 +1,7 @@
 package com.mtg.commander.service;
 
-import com.mtg.commander.model.AiAdminQueueItem;
-import com.mtg.commander.model.AiAdminQueueReply;
+import com.mtg.commander.dto.OrchestratorDtos.ConversationItem;
 import com.mtg.commander.model.AiConversationSummary;
-import com.mtg.commander.repository.AiAdminQueueItemRepository;
-import com.mtg.commander.repository.AiAdminQueueReplyRepository;
 import com.mtg.commander.repository.AiConversationSummaryRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -14,7 +11,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
-import java.util.stream.Collectors;
 
 @Service
 public class AiConversationService {
@@ -23,21 +19,18 @@ public class AiConversationService {
     // Thresholds for triggering summarization
     private static final int MAX_CHARACTERS_BEFORE_SUMMARY = 8000;
     private static final int MAX_MESSAGES_BEFORE_SUMMARY = 10;
-    private static final int RECENT_ITEMS_TO_KEEP = 20;
+    private static final int RECENT_MESSAGES_TO_KEEP = 20;
     
-    private final AiAdminQueueItemRepository queueItemRepository;
-    private final AiAdminQueueReplyRepository replyRepository;
+    private final AiConversationHistoryService history;
     private final AiConversationSummaryRepository summaryRepository;
     private final Clock clock;
     private final AiSummaryWorker summaryWorker;
     
-    public AiConversationService(AiAdminQueueItemRepository queueItemRepository,
-                                  AiAdminQueueReplyRepository replyRepository,
+    public AiConversationService(AiConversationHistoryService history,
                                   AiConversationSummaryRepository summaryRepository,
                                   Clock clock,
                                   AiSummaryWorker summaryWorker) {
-        this.queueItemRepository = queueItemRepository;
-        this.replyRepository = replyRepository;
+        this.history = history;
         this.summaryRepository = summaryRepository;
         this.clock = clock;
         this.summaryWorker = summaryWorker;
@@ -57,30 +50,19 @@ public class AiConversationService {
         prompt.append("Provide strategic advice based on the conversation history and long-term memory.\n\n");
         
         // Section 2: Long-Term Summary (if exists)
-        Optional<AiConversationSummary> summaryOpt = summaryRepository.findByGameSessionIdAndSeat(gameSessionId, seat);
+        Optional<AiConversationSummary> summaryOpt = summaryRepository.findByGameSessionIdAndSeat(gameSessionId, seat)
+                .filter(AiConversationSummary::isSeatScoped);
         if (summaryOpt.isPresent()) {
             prompt.append("Long-Term Memory:\n");
             prompt.append(summaryOpt.get().getSummaryText()).append("\n\n");
         }
         
         // Section 3: Recent Conversation from queue items and replies
-        List<AiAdminQueueItem> recentItems = getRecentConversationForSeat(gameSessionId, seat, RECENT_ITEMS_TO_KEEP);
+        List<ConversationItem> recentItems = recentConversation(gameSessionId, seat);
         if (!recentItems.isEmpty()) {
             prompt.append("Recent Conversation:\n");
-            
-            for (AiAdminQueueItem item : recentItems) {
-                // Admin message (from queue item's move.comment)
-                if (item.getMove() != null && item.getMove().comment() != null && !item.getMove().comment().isBlank()) {
-                    prompt.append("Admin: ").append(item.getMove().comment()).append("\n");
-                }
-                
-                // AI response (from replies to this queue item)
-                List<AiAdminQueueReply> replies = replyRepository.findByQueueItemIdInOrderByIdAsc(List.of(item.getId()));
-                for (AiAdminQueueReply reply : replies) {
-                    if (reply.getRecipientSeats() != null && reply.getRecipientSeats().contains(seat)) {
-                        prompt.append("You: ").append(reply.getMessage()).append("\n");
-                    }
-                }
+            for (ConversationItem item : recentItems) {
+                prompt.append(item.sender()).append(": ").append(item.message()).append("\n");
             }
             prompt.append("\n");
         }
@@ -92,28 +74,9 @@ public class AiConversationService {
         return prompt.toString();
     }
     
-    /**
-     * Get recent conversation items for a specific seat.
-     */
-    private List<AiAdminQueueItem> getRecentConversationForSeat(Long gameSessionId, int seat, int limit) {
-        // Get all completed queue items for this game session
-        List<AiAdminQueueItem> allItems = queueItemRepository.findByGameSessionIdOrderByIdDesc(gameSessionId);
-        
-        // Filter to only include items that have replies for this seat or are from this seat
-        return allItems.stream()
-                .filter(item -> {
-                    // Check if item has replies for this seat
-                    List<AiAdminQueueReply> replies = replyRepository.findByQueueItemIdInOrderByIdAsc(List.of(item.getId()));
-                    boolean hasReplyForSeat = replies.stream()
-                            .anyMatch(reply -> reply.getRecipientSeats() != null && reply.getRecipientSeats().contains(seat));
-                    
-                    // Or if the item was sent to this seat
-                    boolean isFromSeat = item.getSenderSeat() == seat;
-                    
-                    return hasReplyForSeat || isFromSeat;
-                })
-                .limit(limit)
-                .collect(Collectors.toList());
+    @Transactional(readOnly = true)
+    public List<ConversationItem> recentConversation(Long gameSessionId, int seat) {
+        return history.recent(gameSessionId, seat, RECENT_MESSAGES_TO_KEEP);
     }
     
     /**
@@ -121,26 +84,12 @@ public class AiConversationService {
      */
     @Transactional(readOnly = true)
     public boolean shouldSummarize(Long gameSessionId, int seat) {
-        List<AiAdminQueueItem> recentItems = getRecentConversationForSeat(gameSessionId, seat, 100);
-        
-        long charCount = 0;
-        for (AiAdminQueueItem item : recentItems) {
-            if (item.getMove() != null && item.getMove().comment() != null) {
-                charCount += item.getMove().comment().length();
-            }
-            
-            List<AiAdminQueueReply> replies = replyRepository.findByQueueItemIdInOrderByIdAsc(List.of(item.getId()));
-            for (AiAdminQueueReply reply : replies) {
-                if (reply.getRecipientSeats() != null && reply.getRecipientSeats().contains(seat)) {
-                    charCount += reply.getMessage().length();
-                }
-            }
-        }
-        
+        List<ConversationItem> recentItems = history.recent(gameSessionId, seat, 100);
+        long charCount = recentItems.stream().mapToLong(item -> item.message().length()).sum();
         long messageCount = recentItems.size();
         
-        boolean needsSummary = charCount > MAX_CHARACTERS_BEFORE_SUMMARY || 
-                               messageCount >= MAX_MESSAGES_BEFORE_SUMMARY;
+        boolean needsSummary = messageCount > RECENT_MESSAGES_TO_KEEP
+                && (charCount > MAX_CHARACTERS_BEFORE_SUMMARY || messageCount >= MAX_MESSAGES_BEFORE_SUMMARY);
         
         if (needsSummary) {
             LOG.info("Conversation for game {} seat {} exceeds threshold ({} chars, {} messages), triggering summarization",
@@ -170,6 +119,7 @@ public class AiConversationService {
     @Transactional(readOnly = true)
     public String getSummary(Long gameSessionId, int seat) {
         return summaryRepository.findByGameSessionIdAndSeat(gameSessionId, seat)
+                .filter(AiConversationSummary::isSeatScoped)
                 .map(AiConversationSummary::getSummaryText)
                 .orElse("");
     }
@@ -189,6 +139,7 @@ public class AiConversationService {
                 });
         
         summary.setSummaryText(summaryText);
+        summary.setSeatScoped(true);
         summary.setUpdatedAt(clock.instant());
         summaryRepository.save(summary);
         

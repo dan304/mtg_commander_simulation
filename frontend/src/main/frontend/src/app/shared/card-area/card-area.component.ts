@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, Output } from '@angular/core';
+import { Component, EventEmitter, Input, Output, ViewChild, ElementRef } from '@angular/core';
 import { Card } from '../../../entities/Card';
 import { tokenStack } from '../../../entities/TokenStacks';
 import type { PlayCardSubmission } from '../card-play-dialog/card-play-dialog.component';
@@ -39,10 +39,13 @@ export interface CreateTokenEvent {
 export class CardAreaComponent {
   private static nextPlayOptionsId = 0;
 
+  @ViewChild('cardStrip') cardStripRef!: ElementRef<HTMLDivElement>;
+
   @Input() areaTitle = 'Cards';
   @Input() areaKey: CardAreaKey = 'hand';
   @Input() playerId = 0;
   @Input() playerName = '';
+  @Input() isHumanPlayer = true;
   @Input() cards: Card[] = [];
   @Input() playerHand: Card[] = [];
   @Input() playerDeck: Card[] = [];
@@ -133,6 +136,20 @@ export class CardAreaComponent {
     const target = event.target;
     if (target instanceof HTMLInputElement) {
       this.searchTerm = target.value;
+    }
+  }
+
+  canToggleExpanded(): boolean {
+    // Hand areas can only be expanded for human players
+    if (this.areaKey === 'hand' && !this.isHumanPlayer) {
+      return false;
+    }
+    return true;
+  }
+
+  toggleExpanded(): void {
+    if (this.canToggleExpanded()) {
+      this.expanded = !this.expanded;
     }
   }
 
@@ -355,6 +372,30 @@ export class CardAreaComponent {
         area: this.areaKey
       });
     }
+  }
+
+  onCardStripWheel(event: WheelEvent): void {
+    const cardStrip = this.cardStripRef?.nativeElement;
+    if (!cardStrip) {
+      return;
+    }
+
+    // Check if the card strip has horizontal overflow (scrollbar present)
+    const hasHorizontalOverflow = cardStrip.scrollWidth > cardStrip.clientWidth;
+    
+    if (!hasHorizontalOverflow) {
+      return; // No scrolling needed, let default behavior occur
+    }
+
+    // Prevent default vertical scrolling when we're handling horizontal scroll
+    event.preventDefault();
+
+    // Scroll right when scrolling down (positive deltaY), left when scrolling up (negative deltaY)
+    const scrollAmount = Math.abs(event.deltaY) > 0 
+      ? event.deltaY * 0.5  // Scale down for smoother scrolling
+      : 0;
+
+    cardStrip.scrollLeft += scrollAmount;
   }
 
 }

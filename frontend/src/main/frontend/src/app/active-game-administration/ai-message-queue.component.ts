@@ -5,10 +5,17 @@ import { catchError, filter, switchMap } from 'rxjs/operators';
 import { AiAdminQueue, AiQueueItem } from '../../entities/AiAdminQueue';
 import { ActiveGameAdministrationApiService } from '../../services/ActiveGameAdministrationApiService';
 import { PlayerSeat } from '../../services/PlayerSeatApiService';
+import { AiAccessAdminApiService } from '../../services/AiAccessAdminApiService';
 
 interface ReplyDraft {
   message: string;
   recipients: number[];
+}
+
+interface AccessDraft {
+  decision: 'allow' | 'deny' | null;
+  amount: number | null;
+  reason: string;
 }
 
 @Component({
@@ -21,15 +28,18 @@ export class AiMessageQueueComponent implements OnInit, OnDestroy {
   @Input() aiSeats: PlayerSeat[] = [];
   queue: AiAdminQueue | null = null;
   loadError = '';
+  deleteError = '';
   errors: Record<number, string> = {};
   pending = new Set<number>();
   private drafts = new Map<number, ReplyDraft>();
+  private accessDrafts = new Map<number, AccessDraft>();
   private expandedMessages = new Map<number, { admin: boolean; ai: boolean }>();
   private lastSlotKey: string | null = null;
   private readonly refreshRequests = new Subject<void>();
   private subscription?: Subscription;
 
-  constructor(private readonly api: ActiveGameAdministrationApiService) {}
+  constructor(private readonly api: ActiveGameAdministrationApiService,
+              private readonly accessApi: AiAccessAdminApiService) {}
 
   ngOnInit(): void {
     this.subscription = merge(timer(0, 10000).pipe(filter(() => !this.loadError)), this.refreshRequests).pipe(
@@ -45,11 +55,57 @@ export class AiMessageQueueComponent implements OnInit, OnDestroy {
     ).subscribe(queue => {
       if (this.lastSlotKey !== null && this.lastSlotKey !== queue.slotKey) {
         this.drafts.clear();
+        this.accessDrafts.clear();
         this.errors = {};
       }
       this.lastSlotKey = queue.slotKey;
       this.queue = queue;
       this.loadError = '';
+    });
+  }
+
+  accessDraft(item: AiQueueItem): AccessDraft {
+    let draft = this.accessDrafts.get(item.id);
+    if (!draft) {
+      const requested = item.accessRequest?.requestedAmount;
+      draft = { decision: null, amount: requested && requested <= 99 ? requested : null, reason: '' };
+      this.accessDrafts.set(item.id, draft);
+    }
+    return draft;
+  }
+
+  chooseAccess(item: AiQueueItem, decision: 'allow' | 'deny'): void {
+    this.accessDraft(item).decision = decision;
+    delete this.errors[item.id];
+  }
+
+  submitAccess(item: AiQueueItem): void {
+    const request = item.accessRequest;
+    const draft = this.accessDraft(item);
+    if (!request || request.status !== 'PENDING' || this.pending.has(item.id) || !draft.decision) {
+      return;
+    }
+    if (draft.decision === 'allow' && (!Number.isInteger(draft.amount)
+        || draft.amount === null || draft.amount < 1 || draft.amount > 99)) {
+      this.errors[item.id] = 'Enter a whole number between 1 and 99.';
+      return;
+    }
+    this.pending.add(item.id);
+    delete this.errors[item.id];
+    const reason = draft.reason.trim();
+    const result = this.accessApi.decideFromQueue(request.id, draft.decision === 'allow',
+      draft.decision === 'allow' ? draft.amount : null, reason);
+    result.subscribe({
+      next: () => {
+        this.pending.delete(item.id);
+        this.accessDrafts.delete(item.id);
+        this.refresh();
+      },
+      error: () => {
+        this.pending.delete(item.id);
+        this.errors[item.id] = 'Could not submit the access decision. Check the active game and retry.';
+        this.refresh();
+      }
     });
   }
 
@@ -143,20 +199,23 @@ export class AiMessageQueueComponent implements OnInit, OnDestroy {
 
   confirmDeleteAll(): void {
     // Simple confirmation using window.confirm for now
-    const confirmed = window.confirm('Are you sure you wish to delete all messages of this queue?');
+    const confirmed = window.confirm('Delete all queue messages? Pending access requests will remain available in Endpoints Overview.');
     if (confirmed) {
       this.deleteAllMessages();
     }
   }
 
   private deleteAllMessages(): void {
+    this.deleteError = '';
     this.api.deleteAllQueueItems().subscribe({
       next: () => {
         this.refresh();
       },
-      error: () => {
-        // Handle error silently or add to a different error display mechanism
-        console.error('Could not delete queue messages. Check the active game and retry.');
+      error: (error: unknown) => {
+        this.deleteError = error instanceof HttpErrorResponse && error.status === 405
+          ? 'The backend does not support queue deletion. Restart the backend and try again.'
+          : 'Could not delete queue messages. Check the active game and admin session, then retry.';
+        console.error('Could not delete queue messages.', error);
       }
     });
   }

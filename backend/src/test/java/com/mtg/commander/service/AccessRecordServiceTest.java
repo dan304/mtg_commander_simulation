@@ -11,6 +11,8 @@ import com.mtg.commander.model.GameSession;
 import com.mtg.commander.repository.AccessAuditEventRepository;
 import com.mtg.commander.repository.AccessLeaseRepository;
 import com.mtg.commander.repository.AccessRequestRepository;
+import com.mtg.commander.repository.AiAdminQueueItemRepository;
+import com.mtg.commander.repository.AiAdminQueueReplyRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -40,6 +42,8 @@ class AccessRecordServiceTest {
     private AccessRequestRepository requests;
     private AccessLeaseRepository leases;
     private AccessAuditEventRepository audit;
+    private AiAdminQueueItemRepository queueItems;
+    private AiAdminQueueReplyRepository queueReplies;
     private AccessRecordService service;
 
     @BeforeEach
@@ -48,6 +52,8 @@ class AccessRecordServiceTest {
         requests = mock(AccessRequestRepository.class);
         leases = mock(AccessLeaseRepository.class);
         audit = mock(AccessAuditEventRepository.class);
+        queueItems = mock(AiAdminQueueItemRepository.class);
+        queueReplies = mock(AiAdminQueueReplyRepository.class);
         GameSession game = new GameSession();
         game.setTurnNumber(4);
         setId(game, 7L);
@@ -64,7 +70,7 @@ class AccessRecordServiceTest {
             saved.setId(21L);
             return saved;
         });
-        service = new AccessRecordService(activeGame, requests, leases, audit,
+        service = new AccessRecordService(activeGame, requests, leases, audit, queueItems, queueReplies,
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
@@ -151,6 +157,48 @@ class AccessRecordServiceTest {
         assertThat(statusOf(() -> service.approve(11L, "human", List.of(new AccessRecordService.GrantDefinition(
                 AccessScope.HAND_VIEW, 2, 1, "/api/admin", null, Duration.ofMinutes(1), 1))))).isEqualTo(400);
         assertThat(request.getStatus()).isEqualTo(AccessRequestStatus.PENDING);
+    }
+
+    @Test
+    void queueApprovalEnforcesAmountAndPreservesRequestedScopeTargetAndFilter() {
+        AccessRequest request = pendingRequest();
+        request.setCardFilter("Elf");
+        when(requests.findByIdForUpdate(11L)).thenReturn(Optional.of(request));
+        assertThat(statusOf(() -> service.decideFromQueue(11L, true, 0, ""))).isEqualTo(400);
+        assertThat(statusOf(() -> service.decideFromQueue(11L, true, 100, ""))).isEqualTo(400);
+        assertThat(statusOf(() -> service.decideFromQueue(11L, true, null, ""))).isEqualTo(400);
+        verify(leases, org.mockito.Mockito.never()).save(any());
+
+        service.decideFromQueue(11L, true, 3, "Only three");
+        ArgumentCaptor<AccessLease> issued = ArgumentCaptor.forClass(AccessLease.class);
+        verify(leases).save(issued.capture());
+        assertThat(issued.getValue().getScope()).isEqualTo(AccessScope.HAND_VIEW);
+        assertThat(issued.getValue().getTargetSeat()).isEqualTo(2);
+        assertThat(issued.getValue().getAllowedZones()).isEqualTo("HAND");
+        assertThat(issued.getValue().getCardFilter()).isEqualTo("Elf");
+        assertThat(issued.getValue().getMaxAmount()).isEqualTo(3);
+        assertThat(issued.getValue().getMaxUses()).isEqualTo(1);
+        assertThat(issued.getValue().getExpiresAt()).isEqualTo(NOW.plus(Duration.ofMinutes(10)));
+    }
+
+    @Test
+    void queueDecisionRejectsRequestsFromAnotherGame() {
+        AccessRequest request = pendingRequest();
+        request.setGameSessionId(8L);
+        when(requests.findByIdForUpdate(11L)).thenReturn(Optional.of(request));
+        assertThat(statusOf(() -> service.decideFromQueue(11L, false, null, "No"))).isEqualTo(404);
+        assertThat(request.getStatus()).isEqualTo(AccessRequestStatus.PENDING);
+    }
+
+    @Test
+    void queueApprovalAcceptsBothQuantityBoundaries() {
+        for (int amount : List.of(1, 99)) {
+            when(requests.findByIdForUpdate(11L)).thenReturn(Optional.of(pendingRequest()));
+            service.decideFromQueue(11L, true, amount, null);
+        }
+        ArgumentCaptor<AccessLease> issued = ArgumentCaptor.forClass(AccessLease.class);
+        verify(leases, org.mockito.Mockito.times(2)).save(issued.capture());
+        assertThat(issued.getAllValues()).extracting(AccessLease::getMaxAmount).containsExactly(1, 99);
     }
 
     @Test

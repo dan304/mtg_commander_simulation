@@ -53,7 +53,10 @@ public class AiMessageService {
         
         // Check if target is human - if so, skip Ollama and just queue the message
         boolean isHumanTarget = seats.listSeats().stream()
-                .anyMatch(seat -> seat.seat() == targetSeat && seat.human());
+                .filter(seat -> seat.seat() == targetSeat)
+                .findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Target seat is unavailable."))
+                .human();
         
         String model = null;
         if (!isHumanTarget) {
@@ -70,6 +73,7 @@ public class AiMessageService {
             item.setSenderSeat(targetSeat);
             item.setKind("MOVE");
             item.setMove(new AiAdminQueueDtos.Move(List.of(), message));
+            item.setAdminMessage(message);
             // For human targets, mark as COMPLETED immediately (no AI processing needed)
             item.setStatus(isHumanTarget ? AiAdminQueueItem.STATUS_COMPLETED : AiAdminQueueItem.STATUS_PENDING);
             item.setCreatedAt(clock.instant());
@@ -91,6 +95,9 @@ public class AiMessageService {
                 worker.fail(pending.getId(), "The AI message queue is full. Please try again later.");
                 throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                         "The AI message queue is full. Please try again later.", exception);
+            } catch (RuntimeException exception) {
+                worker.fail(pending.getId(), "Could not prepare the AI message. Check the server logs and retry.");
+                throw exception;
             }
         }
         return pending;

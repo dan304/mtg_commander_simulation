@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Duration;
@@ -69,6 +70,18 @@ public class AdminAccessController {
     public record DecisionBody(Boolean approve, String reason, List<GrantBody> grants) {
     }
 
+    public record QueueDecisionBody(Boolean approve, Integer amount, String reason) {
+    }
+
+    @PostMapping("/access-requests/{id}/queue-decision")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void decideFromQueue(@PathVariable long id, @RequestBody QueueDecisionBody body) {
+        if (body == null || body.approve() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "approve must be true or false.");
+        }
+        accessRecords.decideFromQueue(id, body.approve(), body.amount(), body.reason());
+    }
+
     @GetMapping("/access-requests")
     public List<RequestView> listRequests(@RequestParam(defaultValue = "PENDING") String status) {
         List<AccessRequest> found;
@@ -99,7 +112,7 @@ public class AdminAccessController {
         }
         List<AccessRecordService.GrantDefinition> grants = body.grants() == null ? List.of()
                 : body.grants().stream().map(AdminAccessController::toGrant).toList();
-        return accessRecords.approve(id, HUMAN, grants).stream().map(LeaseView::of).toList();
+        return accessRecords.approve(id, HUMAN, grants, body.reason()).stream().map(LeaseView::of).toList();
     }
 
     @GetMapping("/access-leases")

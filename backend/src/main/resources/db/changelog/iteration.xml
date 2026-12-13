@@ -1083,4 +1083,148 @@
         </createIndex>
     </changeSet>
 
+    <!-- ===================================================================== -->
+    <!-- Orchestrator Decision Queue and History                              -->
+    <!-- ===================================================================== -->
+
+    <changeSet id="decision_queue_and_history" author="developer">
+        <!-- Active decision queue - only pending/waiting decisions -->
+        <createTable tableName="decision_queue">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" primaryKeyName="decision_queue_pkey" nullable="false"/>
+            </column>
+            <column name="game_session_id" type="BIGINT">
+                <constraints nullable="false" foreignKeyName="fk_decision_queue_game"
+                             references="game_sessions(id)" deleteCascade="true"/>
+            </column>
+            <column name="player_seat" type="INTEGER">
+                <constraints nullable="false"/>
+            </column>
+            <column name="decision_type" type="VARCHAR(50)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="decision_reason" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="status" type="VARCHAR(20)" defaultValue="PENDING">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_at" type="TIMESTAMP WITH TIME ZONE">
+                <constraints nullable="false"/>
+            </column>
+            <column name="expires_at" type="TIMESTAMP WITH TIME ZONE"/>
+        </createTable>
+        
+        <sql>ALTER TABLE decision_queue ADD CONSTRAINT decision_queue_seat_check 
+             CHECK (player_seat BETWEEN 1 AND 4)</sql>
+        <sql>ALTER TABLE decision_queue ADD CONSTRAINT decision_queue_status_check 
+             CHECK (status IN ('PENDING', 'WAITING', 'RESOLVED'))</sql>
+        <sql>ALTER TABLE decision_queue ADD CONSTRAINT decision_queue_type_check 
+             CHECK (decision_type IN ('PLAYER_ACTION', 'CARD_TRIGGER', 'ADMIN_REQUEST', 'STACK_RESOLUTION', 'PHASE_CHANGE'))</sql>
+        
+        <createIndex tableName="decision_queue" indexName="idx_decision_queue_game_seat">
+            <column name="game_session_id"/>
+            <column name="player_seat"/>
+        </createIndex>
+        <createIndex tableName="decision_queue" indexName="idx_decision_queue_status">
+            <column name="status"/>
+        </createIndex>
+
+        <!-- Decision history - permanent audit trail -->
+        <createTable tableName="decision_history">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" primaryKeyName="decision_history_pkey" nullable="false"/>
+            </column>
+            <column name="game_session_id" type="BIGINT">
+                <constraints nullable="false" foreignKeyName="fk_decision_history_game"
+                             references="game_sessions(id)" deleteCascade="true"/>
+            </column>
+            <column name="turn_number" type="INTEGER">
+                <constraints nullable="false"/>
+            </column>
+            <column name="phase" type="VARCHAR(30)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="player_seat" type="INTEGER">
+                <constraints nullable="false"/>
+            </column>
+            <column name="decision_type" type="VARCHAR(50)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="decision_reason" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="decision_text" type="TEXT"/>
+            <column name="result" type="VARCHAR(20)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="rejection_reason" type="TEXT"/>
+            <column name="created_at" type="TIMESTAMP WITH TIME ZONE">
+                <constraints nullable="false"/>
+            </column>
+            <column name="resolved_at" type="TIMESTAMP WITH TIME ZONE"/>
+        </createTable>
+        
+        <sql>ALTER TABLE decision_history ADD CONSTRAINT decision_history_seat_check 
+             CHECK (player_seat BETWEEN 1 AND 4)</sql>
+        <sql>ALTER TABLE decision_history ADD CONSTRAINT decision_history_result_check 
+             CHECK (result IN ('APPROVED', 'REJECTED', 'TIMEOUT'))</sql>
+        
+        <createIndex tableName="decision_history" indexName="idx_decision_history_game">
+            <column name="game_session_id"/>
+            <column name="id"/>
+        </createIndex>
+        <createIndex tableName="decision_history" indexName="idx_decision_history_player">
+            <column name="game_session_id"/>
+            <column name="player_seat"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="decision-message-queue-link" author="developer">
+        <addColumn tableName="decision_queue">
+            <column name="message_queue_item_id" type="BIGINT"/>
+        </addColumn>
+        <createIndex tableName="decision_queue" indexName="idx_decision_message_queue_item">
+            <column name="message_queue_item_id"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="ai-admin-queue-original-message" author="developer">
+        <addColumn tableName="ai_admin_queue_items">
+            <column name="admin_message" type="TEXT"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="ai-conversation-seat-isolation" author="developer">
+        <dropUniqueConstraint tableName="ai_conversation_summaries" constraintName="uq_ai_conv_summary_game_seat"/>
+        <addUniqueConstraint tableName="ai_conversation_summaries" columnNames="game_session_id,seat"
+                             constraintName="uq_ai_conv_summary_game_seat"/>
+        <addColumn tableName="ai_conversation_summaries">
+            <column name="seat_scoped" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="ai-admin-queue-access-request" author="developer">
+        <addColumn tableName="ai_admin_queue_items">
+            <column name="access_request_id" type="BIGINT"/>
+        </addColumn>
+        <addUniqueConstraint tableName="ai_admin_queue_items" columnNames="access_request_id"
+                             constraintName="uq_ai_admin_queue_access_request"/>
+        <addForeignKeyConstraint baseTableName="ai_admin_queue_items" baseColumnNames="access_request_id"
+                                 referencedTableName="access_requests" referencedColumnNames="id"
+                                 constraintName="fk_ai_admin_queue_access_request" onDelete="CASCADE"/>
+        <sql>ALTER TABLE ai_admin_queue_items DROP CONSTRAINT ai_admin_queue_kind_check</sql>
+        <sql>ALTER TABLE ai_admin_queue_items ADD CONSTRAINT ai_admin_queue_kind_check CHECK (
+            (kind = 'MOVE' AND move IS NOT NULL AND decision IS NULL AND access_request_id IS NULL)
+            OR (kind = 'DECISION' AND decision IS NOT NULL AND move IS NULL AND access_request_id IS NULL)
+            OR (kind = 'ACCESS_REQUEST' AND access_request_id IS NOT NULL AND move IS NULL AND decision IS NULL)
+        )</sql>
+        <sql>INSERT INTO ai_admin_queue_items
+            (game_session_id, sender_seat, kind, acknowledged, created_at, status, access_request_id)
+            SELECT game_session_id, requester_seat, 'ACCESS_REQUEST', FALSE, created_at, 'COMPLETED', id
+            FROM access_requests WHERE status = 'PENDING' AND expires_at &gt; CURRENT_TIMESTAMP</sql>
+    </changeSet>
+
 </databaseChangeLog>

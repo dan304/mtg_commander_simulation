@@ -1,46 +1,49 @@
-# Messaging with AI, prototype task for very basic message exchanges.
-
-## Goal
-
-Send the text from **Message** to a local Ollama model for the selected AI seat. Show its response as a **Move** in the existing administration queue. No game mechanics or game-state context will be sent to the model.
-We expect to be able to send messages to different locally installed models, qwen 3.6, qwen4, gemma4, whichever is currently assigned as the model for the target player.
-
-## Implementation tasks
-
-1. **Add Ollama configuration and client**
-   - Configure the local Ollama URL, model name and connection/request timeouts.
-   - if possible, we want the admin to choose for each player (in the deck assignement view), which model of AI from ollamas local installed list should be contacted for each player
-   - Send the message unchanged to Ollama’s non-streaming [`/api/generate`](https://docs.ollama.com/api/generate) endpoint.
-   - Validate the response; report unavailable models, timeouts, malformed responses and empty or oversized text. Do not silently truncate responses.
-
-2. **Add a basic Java orchestrator service**
-   - Validate that a saved active game exists, the selected seat is AI-controlled, and the message is nonblank and within the supported length.
-   - Capture the active game and seat, call Ollama **without holding a database transaction**, then verify that the active game and seat are still valid.
-   - On success, create one queue item with `kind: MOVE`, the selected sender seat, an empty cards list and the model response as the comment.
-   - Reuse the validation and persistence patterns in `AiAdminQueueService.java`. Do not execute the generated text as a game action.
-
-3. **Implement the admin endpoint**
-   - Implement the existing frontend’s `POST /api/admin/ai/messages` contract: `{ targetSeat, message }`.
-   - Keep existing human-admin session and CSRF protection.
-   - Return HTTP 202 after a pending queue item is stored; expose completion or actionable failure through the queue. Avoid automatic retries that could create duplicate moves.
-
-4. **Complete the administration UI**
-   - Update `active-game-administration.component.ts` to show sending, success and failure states while preserving the draft on failure.
-   - Refresh the moves queue after success rather than requiring the user to wait for its 10-second poll.
-   - Remove the outdated “delivery not implemented” message for this input. Existing queue-thread replies will remain **saved but not delivered** in this initial scope.
-
-5. **Test and document**
-   - Test validation, selected-seat routing, Ollama request/response handling, failures, active-game changes during a request, and queue persistence using a local mock HTTP server.
-   - Test the authenticated endpoint, CSRF enforcement and frontend success/error states. Extend the existing queue integration tests.
-   - Document local Ollama setup, model configuration, limitations and a manual end-to-end check.
-
-**Initial conversation behavior:** each textarea submission is a separate prompt; prior exchanges are not automatically included as context. Requests can run concurrently and complete out of order. See [AI messaging setup](./AI_Messaging_Setup.md) for configuration, timeouts and recovery.
-
--------------------------------------------------
-
 Expansion on the orchestrator, full on capabilities for an AI agent to play full turns with all information necessary available
 
 # Commander AI Orchestrator Design Document (Revised Version)
+
+## Implementation progress
+
+Only verified, narrowly scoped items are checked. The orchestrator is **not yet ready for use**.
+
+- [x] Define game-scoped decision queue and history entities and a schema migration.
+- [x] Permit multiple pending decisions per seat; preserve decision creation time when recording a rejection.
+- [x] Keep pending decisions isolated when switching between saved games.
+- [x] Require a human admin session and CSRF protection for the new orchestrator and action HTTP routes.
+- [x] Validate the action-request player key and resolve its seat rather than assuming seat 1.
+- [x] Assemble the requested seat's hand without including another seat's hand; identify the decision owner separately from the active turn player.
+- [x] Deliver an explicitly selected AI decision asynchronously, with retry after a model failure and recovery of interrupted deliveries.
+- [x] Use seat-scoped conversation entries and summaries in AI prompts; do not include another seat's private message when sharing an admin reply.
+- [x] Provide admin controls for creating and routing AI decisions and recording supported responses without claiming to execute game actions.
+- [x] Show individual access requests in the administration queue, including unexpired pending requests from before the migration.
+- [x] Draft an allow/deny decision and optional reason locally; submit it separately with a server-validated 1-99 quantity and a scoped, single-use lease.
+- [ ] Route decisions to human players and AI models, persist their responses, and resume interrupted chains.
+- [ ] Complete public game context, recent events, conversation history, and reliable playable-card and mana information.
+- [ ] Implement action proposal validation, admin review, rejection feedback, and execution of approved actions.
+- [ ] Integrate batched, parameter-bound lease requests into the administration queue and send decisions only on explicit submission.
+- [ ] Enforce the orchestrator-only, self-scoped tool boundary end to end; keep player API keys away from AI models and participants.
+- [ ] Preserve decision chains across save/load and verify the full multi-player MVP scenario.
+
+The existing implementation and completion summary documents describe intended functionality and contain
+claims that have not yet been verified. Unsupported decision delivery and action execution currently
+return an explicit error rather than claiming success.
+
+Older conversation summaries are retained in the database but excluded from prompts and the summary
+editor because their source messages may not have been seat-scoped. A new summary can be generated once
+enough seat-scoped history exists, or the administrator can enter a replacement. Applying the new schema migration
+is required; PostgreSQL migration testing remains outstanding.
+
+Human players use their own player area and interaction menu on `/cmdgame`; ordinary moves remain
+drag-and-drop and do not require a separate announcement. Future orchestrator-backed interactions
+use the seat associated with that menu and the clicked on option (scry, draw cards, etc...) and resolve its player identity internally, without asking the
+human player to enter an API key. The interaction menu will be expanded in a later step.
+
+Single-request approvals from the queue grant one use for ten minutes. The request's scope, target,
+zone and filter are bound server-side; a hand-view lease reveals the whole hand rather than limiting
+the number of cards. An approval or denial is saved for the requesting seat's next prompt, but does
+not automatically wake the AI. Clearing the queue removes notifications, not the underlying access
+requests; outstanding requests remain available in Endpoints Overview. Batched requests, automatic
+delivery, and the orchestrator-only tool boundary remain unimplemented.
 
 ## Purpose
 
@@ -101,6 +104,15 @@ Therefore:
 - The human administrator remains the final authority on game rules and card effects.
 - Human and AI controlled player slots participate through the same decision system.
 - AI players merely propose actions and strategic decisions.
+
+---
+
+# Additoíonal Idea for frontend / Admin UI:
+ I want the lease/access system implemented into the existing message/decision queue. When a player sends an access request for one endpoint, the access request  should appear as a message with light green background in the message queue. 
+ The Admin should be able to have a panel of actions attached under such a request message , to click on an allow (green) or a deny button (red) , optionally have a one line textfield under these there to add reasonnig, mostly to deny an access request ... And of course an Arrow Icon -only Button to send the response back to the AI, clicking allow or disallow by itself will never send the admin response back. Also a number field (2 digits max, 1-99 ) next to the buttons, in case the AI requested the correct access to the action, (e.g. draw cards) , but did not request the correct amount (e.g. should be allowed to draw 3 cards, tried to request using the action for 6, a.k.a blatant cheating) . To counteract such detailed cheating, access leases to protected api endpoints need to also optionally be bound to specific parameters that specify the amount of times an action is taken (e.g. draw 3 , sry 5, surveil 2, explore 6, discard cards from opponent hand 4. you get the idea) .
+
+Also, these access request messages could combine access request to multiple different actions in one and the same message from the AI player. If that is the case, the request for each action must be able to be decided with a pair of allow / deny buttons and a number field each, 
+so styled in several lines under each other - but only one reasonnig textfield is needed for a message, no matter how many different actions are requested. The orchestrator therefore has to be able to handle an array of requests , and grant a dynamic array of responses from different action api enmdpoints in the same message, after all, the AI player needs to decide their next move based on all the information that these actions provide at once.
 
 ---
 
@@ -391,7 +403,7 @@ Creature becomes exiled.
 
 Backend updates public state.
 
-A Path to Exile follow-up decision is generated.
+By the administrator disccovered: a Path to Exile follow-up decision is needed , admin writes  message about this including a new decision and sends this to Player 3.
 
 Decision ownership temporarily moves to Player 3.
 
@@ -401,23 +413,23 @@ Administrator validates.
 
 Backend updates battlefield.
 
-Another trigger is discovered.
+Another trigger is discovered by the Admin, Admin writes a decision type message to Player 1 about being able to generate a token, or draw 1 card.
 
-Player 1 receives a new decision.
+Player 1 receives that new decision message.
 
 Player 1 chooses:
 
 Draw a card.
 
-Administrator approves.
+Administrator approves that decision response from Player 1.
 
-Private hand information updates.
+Private hand information updates for Player 1 after card draw.
 
 Recent event log updates.
 
 Decision ownership returns to Player 2.
 
-Player 2 re-evaluates the board and chooses either another action or combat.
+Player 2 re-evaluates the board and chooses either another action or go ahead to next phase, combat phase.
 
 Turn continues.
 
@@ -607,11 +619,12 @@ Response:
 "blue": 3,
 "black": 1,
 "red": 0,
-"green": 0
+"green": 0,
+"colourless": 1
 }
 Threat Assessment Cache
 
-Potentially AI-maintained.
+Potentially AI-maintained, updated when prompted at start of turn by admin message template.
 
 GET /api/player/me/threat-assessment
 

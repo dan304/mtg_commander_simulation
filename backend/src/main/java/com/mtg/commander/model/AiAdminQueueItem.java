@@ -44,6 +44,10 @@ public class AiAdminQueueItem {
     private String status = STATUS_COMPLETED;
     @Column(name = "error_message", length = 1000)
     private String errorMessage;
+    @Column(name = "admin_message", columnDefinition = "text")
+    private String adminMessage;
+    @Column(name = "access_request_id", unique = true)
+    private Long accessRequestId;
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 

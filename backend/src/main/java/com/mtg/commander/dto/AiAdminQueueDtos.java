@@ -13,7 +13,11 @@ public final class AiAdminQueueDtos {
     public record Receipt(Long id) {}
     public record ReplyBody(List<Integer> recipientSeats, String message) {}
     public record Reply(Long id, List<Integer> recipientSeats, String message, Instant createdAt) {}
+    public record AccessRequestView(Long id, int targetSeat, String scope, String sourceCardName,
+                                    String reason, int requestedAmount, String cardFilter, String status,
+                                    int turnNumber, Instant expiresAt, String decisionReason) {}
     public record Item(Long id, int senderSeat, String kind, Move move, Decision decision,
-                       boolean acknowledged, String status, String errorMessage, Instant createdAt, List<Reply> replies, int turnNumber) {}
+                       boolean acknowledged, String status, String errorMessage, Instant createdAt, List<Reply> replies,
+                       int turnNumber, String adminMessage, AccessRequestView accessRequest) {}
     public record Queue(String slotKey, int currentTurn, List<Item> items) {}
 }

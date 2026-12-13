@@ -5,8 +5,13 @@ import com.mtg.commander.service.PlayerSeatService;
 import com.mtg.commander.service.AiGameInformationService;
 import com.mtg.commander.service.AiMulliganService;
 import com.mtg.commander.service.AiMessageService;
+import com.mtg.commander.service.OrchestratorService;
+import com.mtg.commander.service.DecisionRoutingService;
+import com.mtg.commander.service.ActionProposalService;
+import com.mtg.commander.service.AccessRecordService;
 import com.mtg.commander.repository.AdminMessageTemplateRepository;
 import com.mtg.commander.dto.AiGameDtos;
+import com.mtg.commander.dto.OrchestratorDtos;
 import jakarta.servlet.Filter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,6 +33,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -45,7 +51,8 @@ class AdminSecurityTest {
     @Import({SecurityConfig.class, ClockConfig.class, AdminAuthController.class,
             PlayerSeatController.class, AiGameController.class, AdminMulliganController.class,
             AiMulliganController.class, AdminMessageTemplateController.class, AdminActiveGameController.class,
-            AdminAiMessageController.class})
+            AdminAiMessageController.class, OrchestratorController.class, ActionProposalController.class,
+            AdminAccessController.class})
     static class TestConfig {
         @Bean
         PlayerSeatService playerSeatService() {
@@ -73,6 +80,26 @@ class AdminSecurityTest {
         }
 
         @Bean
+        OrchestratorService orchestratorService() {
+            return mock(OrchestratorService.class);
+        }
+
+        @Bean
+        DecisionRoutingService decisionRoutingService() {
+            return mock(DecisionRoutingService.class);
+        }
+
+        @Bean
+        ActionProposalService actionProposalService() {
+            return mock(ActionProposalService.class);
+        }
+
+        @Bean
+        AccessRecordService accessRecordService() {
+            return mock(AccessRecordService.class);
+        }
+
+        @Bean
         static org.springframework.context.support.PropertySourcesPlaceholderConfigurer placeholders() {
             return new org.springframework.context.support.PropertySourcesPlaceholderConfigurer();
         }
@@ -88,6 +115,12 @@ class AdminSecurityTest {
     private AiGameInformationService gameInformation;
     @Autowired
     private AiMessageService aiMessageService;
+    @Autowired
+    private ActionProposalService actionProposals;
+    @Autowired
+    private OrchestratorService orchestrator;
+    @Autowired
+    private AccessRecordService accessRecords;
 
     private MockMvc mvc;
 
@@ -109,6 +142,67 @@ class AdminSecurityTest {
         mvc.perform(get("/api/admin/message-templates").header("X-Api-Key", "seat-key"))
                 .andExpect(status().isUnauthorized());
         mvc.perform(get("/api/admin/active-game")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void accessDecisionsRequireAdminSessionAndCsrf() throws Exception {
+        String decision = "{\"approve\":true,\"reason\":\"Three only\",\"amount\":3}";
+        MvcResult login = mvc.perform(post("/api/admin/login").contentType(APPLICATION_JSON)
+                .content("{\"password\":\"secret\"}")).andExpect(status().isOk()).andReturn();
+        MockHttpSession human = (MockHttpSession) login.getRequest().getSession();
+        Cookie xsrf = login.getResponse().getCookie("XSRF-TOKEN");
+        mvc.perform(post("/api/admin/ai/access-requests/12/queue-decision").session(human)
+                        .contentType(APPLICATION_JSON).content(decision))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/admin/ai/access-requests/12/queue-decision").cookie(xsrf)
+                        .header("X-XSRF-TOKEN", xsrf.getValue()).contentType(APPLICATION_JSON).content(decision))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/admin/ai/access-requests/12/queue-decision").session(human).cookie(xsrf)
+                        .header("X-XSRF-TOKEN", xsrf.getValue()).contentType(APPLICATION_JSON).content(decision))
+                .andExpect(status().isNoContent());
+        verify(accessRecords).decideFromQueue(12L, true, 3, "Three only");
+    }
+
+    @Test
+    void orchestratorAndActionRoutesRequireAdminSessionAndCsrf() throws Exception {
+        mvc.perform(get("/api/orchestrator/decisions/pending")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/orchestrator/decisions/pending").header("X-Api-Key", "seat-key"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/admin/orchestrator/decisions/pending").header("X-Api-Key", "seat-key"))
+                .andExpect(status().isUnauthorized());
+        MvcResult login = mvc.perform(post("/api/admin/login").contentType(APPLICATION_JSON)
+                .content("{\"password\":\"secret\"}")).andExpect(status().isOk()).andReturn();
+        MockHttpSession human = (MockHttpSession) login.getRequest().getSession();
+        Cookie xsrf = login.getResponse().getCookie("XSRF-TOKEN");
+        mvc.perform(post("/api/orchestrator/decisions/1/route").session(human))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/admin/orchestrator/decisions/1/route").session(human))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/admin/orchestrator/decisions/1/route").session(human).cookie(xsrf)
+                        .header("X-XSRF-TOKEN", xsrf.getValue()))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/admin/orchestrator/decisions/pending").session(human).param("slotKey", "save"))
+                .andExpect(status().isOk());
+        verify(orchestrator).getAllPendingDecisions("save");
+        mvc.perform(post("/api/actions/proposals/1/approve").session(human))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/actions/proposals/1/approve").cookie(xsrf)
+                        .header("X-XSRF-TOKEN", xsrf.getValue()))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/actions/proposals/1/approve").session(human).cookie(xsrf)
+                        .header("X-XSRF-TOKEN", xsrf.getValue()))
+                .andExpect(status().isNoContent());
+        mvc.perform(post("/api/actions/request-cast-spell").session(human).cookie(xsrf)
+                        .header("X-XSRF-TOKEN", xsrf.getValue()).header("X-Api-Key", "invalid")
+                        .contentType(APPLICATION_JSON).content("{\"cardName\":\"Test\"}"))
+                .andExpect(status().isUnauthorized());
+        when(seats.findSeatByApiKey("seat-three")).thenReturn(Optional.of(3));
+        mvc.perform(post("/api/actions/request-cast-spell").session(human).cookie(xsrf)
+                        .header("X-XSRF-TOKEN", xsrf.getValue()).header("X-Api-Key", "seat-three")
+                        .contentType(APPLICATION_JSON).content("{\"cardName\":\"Test\"}"))
+                .andExpect(status().isCreated());
+        verify(actionProposals).proposeCastSpell(3,
+                new OrchestratorDtos.ProposeCastSpellRequest("Test", null, null));
     }
 
     @Test

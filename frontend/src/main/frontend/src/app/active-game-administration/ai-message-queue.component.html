@@ -9,14 +9,16 @@
       </button>
     </div>
   </div>
-  <p class="hint">Saved replies are not delivered to AI players yet. Decisions do not create or execute leases.</p>
+  <p class="hint">Saved replies appear in future prompts for their recipients; they do not trigger a response. Access decisions are sent only with the arrow button.</p>
   <p *ngIf="queue">Active save: {{queue.slotKey}}</p>
   <p *ngIf="loadError" role="alert">{{loadError}}</p>
+  <p *ngIf="deleteError" role="alert">{{deleteError}}</p>
   <p *ngIf="queue && queue.items.length === 0">No moves or decisions received.</p>
   <div class="message-list" aria-label="AI message queue">
-    <article class="message" *ngFor="let item of queue?.items; trackBy: trackItem">
+    <article class="message" [class.access-request]="item.kind === 'ACCESS_REQUEST'"
+             *ngFor="let item of queue?.items; trackBy: trackItem">
       <header>
-        <button type="button" class="status-button" (click)="acknowledge(item)"
+        <button *ngIf="item.kind !== 'ACCESS_REQUEST'" type="button" class="status-button" (click)="acknowledge(item)"
                 [disabled]="item.acknowledged || pending.has(item.id) || item.status === 'PENDING'"
                 [attr.aria-label]="item.acknowledged ? 'Acknowledged' : item.status === 'PENDING' ? 'Waiting for AI response' : 'Acknowledge outstanding message'"
                 [title]="item.acknowledged ? 'Acknowledged or replied to' : item.status === 'PENDING' ? 'AI is processing this message' : 'Outstanding: click to acknowledge'">
@@ -24,11 +26,40 @@
              [ngClass]="item.acknowledged ? 'fa-circle-check acknowledged' : item.status === 'PENDING' ? 'fa-spinner fa-spin pending' : 'fa-triangle-exclamation outstanding'"
              aria-hidden="true"></i>
         </button>
-        <strong>Player {{item.senderSeat}} &middot; {{item.kind === 'MOVE' ? 'Move' : 'Decision'}} | Turn {{item.turnNumber}}</strong>
+        <strong>Player {{item.senderSeat}} &middot; {{item.kind === 'MOVE' ? 'Move' : item.kind === 'DECISION' ? 'Decision' : 'Access request'}}
+          | Turn {{item.accessRequest?.turnNumber ?? item.turnNumber}}</strong>
         <span *ngIf="item.status === 'PENDING'" class="status-badge pending">Waiting...</span>
         <span *ngIf="item.status === 'FAILED'" class="status-badge failed">Failed</span>
       </header>
       <small>{{item.createdAt | date:'short'}}</small>
+
+      <ng-container *ngIf="item.accessRequest as request">
+        <p><strong>{{request.scope}}</strong> &middot; Player {{request.targetSeat}} &middot; requested amount {{request.requestedAmount}}</p>
+        <p>Source: {{request.sourceCardName}}<br>Reason: {{request.reason}}</p>
+        <p *ngIf="request.cardFilter">Filter: {{request.cardFilter}}</p>
+        <p>Status: {{request.status}} &middot; Expires {{request.expiresAt | date:'short'}}</p>
+        <div class="access-review" *ngIf="request.status === 'PENDING'">
+          <div class="access-actions">
+            <button type="button" class="allow" [attr.aria-pressed]="accessDraft(item).decision === 'allow'"
+                    [disabled]="pending.has(item.id)" (click)="chooseAccess(item, 'allow')">Allow</button>
+            <button type="button" class="deny" [attr.aria-pressed]="accessDraft(item).decision === 'deny'"
+                    [disabled]="pending.has(item.id)" (click)="chooseAccess(item, 'deny')">Deny</button>
+            <label [attr.for]="'access-amount-' + item.id">Amount</label>
+            <input [id]="'access-amount-' + item.id" type="number" min="1" max="99" step="1"
+                   [disabled]="pending.has(item.id)" [(ngModel)]="accessDraft(item).amount">
+          </div>
+          <small *ngIf="request.scope !== 'HAND_VIEW'">Allow grants one use for 10 minutes, limited to this action and amount.</small>
+          <small *ngIf="request.scope === 'HAND_VIEW'">Allow grants one view of the entire hand for 10 minutes; amount does not limit the view.</small>
+          <label [attr.for]="'access-reason-' + item.id">Reason (optional)</label>
+          <input [id]="'access-reason-' + item.id" type="text" maxlength="500"
+                 [disabled]="pending.has(item.id)" [(ngModel)]="accessDraft(item).reason">
+          <button type="button" class="send-access" (click)="submitAccess(item)"
+                  [disabled]="pending.has(item.id) || !accessDraft(item).decision"
+                  aria-label="Send access decision" title="Send access decision">
+            <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+          </button>
+        </div>
+      </ng-container>
 
       <!-- Admin Message Section -->
       <div class="admin-message-section" *ngIf="item.move as move">
@@ -46,7 +77,7 @@
         <textarea class="admin-message-textarea" 
                   [class.expanded]="isExpanded(item.id, 'admin')"
                   rows="2" 
-                  readonly>{{move.comment}}</textarea>
+                  readonly>{{item.adminMessage ?? move.comment}}</textarea>
       </div>
 
       <!-- AI Response Section -->
@@ -90,10 +121,10 @@
       <div class="reply" *ngFor="let reply of item.replies">
         <small>Admin &rarr; Player {{reply.recipientSeats.join(', ')}} &middot; {{reply.createdAt | date:'short'}}</small>
         <p>{{reply.message}}</p>
-        <small>Saved; not delivered</small>
+        <small>Saved for future prompts</small>
       </div>
 
-      <details *ngIf="item.status !== 'PENDING'">
+      <details *ngIf="item.kind !== 'ACCESS_REQUEST' && item.status !== 'PENDING'">
         <summary>Reply / inform players</summary>
         <fieldset>
           <legend>Intended AI recipients</legend>

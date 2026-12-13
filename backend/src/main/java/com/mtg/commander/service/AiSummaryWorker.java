@@ -1,10 +1,7 @@
 package com.mtg.commander.service;
 
-import com.mtg.commander.model.AiAdminQueueItem;
-import com.mtg.commander.model.AiAdminQueueReply;
+import com.mtg.commander.dto.OrchestratorDtos.ConversationItem;
 import com.mtg.commander.model.AiConversationSummary;
-import com.mtg.commander.repository.AiAdminQueueItemRepository;
-import com.mtg.commander.repository.AiAdminQueueReplyRepository;
 import com.mtg.commander.repository.AiConversationSummaryRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -14,32 +11,28 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.util.List;
-import java.util.stream.Collectors;
 
 @Service
 public class AiSummaryWorker {
     private static final Logger LOG = LoggerFactory.getLogger(AiSummaryWorker.class);
     private static final int MAX_SUMMARY_LENGTH = 1000;
-    private static final int RECENT_ITEMS_TO_KEEP = 20;
+    private static final int RECENT_MESSAGES_TO_KEEP = 20;
     
     private final OllamaClient ollama;
-    private final AiAdminQueueItemRepository queueItemRepository;
-    private final AiAdminQueueReplyRepository replyRepository;
+    private final AiConversationHistoryService history;
     private final AiConversationSummaryRepository summaryRepository;
     private final TransactionTemplate transactions;
     private final Clock clock;
     private final String defaultModel;
     
     public AiSummaryWorker(OllamaClient ollama,
-                           AiAdminQueueItemRepository queueItemRepository,
-                           AiAdminQueueReplyRepository replyRepository,
+                           AiConversationHistoryService history,
                            AiConversationSummaryRepository summaryRepository,
                            TransactionTemplate transactions,
                            Clock clock,
                            @org.springframework.beans.factory.annotation.Value("${app.ollama.model:qwen3:8b}") String defaultModel) {
         this.ollama = ollama;
-        this.queueItemRepository = queueItemRepository;
-        this.replyRepository = replyRepository;
+        this.history = history;
         this.summaryRepository = summaryRepository;
         this.transactions = transactions;
         this.clock = clock;
@@ -56,11 +49,12 @@ public class AiSummaryWorker {
             
             // Get current summary (if any)
             String currentSummary = summaryRepository.findByGameSessionIdAndSeat(gameSessionId, seat)
+                    .filter(AiConversationSummary::isSeatScoped)
                     .map(AiConversationSummary::getSummaryText)
                     .orElse("");
             
             // Get all conversation items for this seat
-            List<AiAdminQueueItem> allItems = getConversationForSeat(gameSessionId, seat);
+            List<ConversationItem> allItems = history.recent(gameSessionId, seat, Integer.MAX_VALUE);
             
             if (allItems.isEmpty()) {
                 LOG.info("No conversation items to summarize for game {} seat {}", gameSessionId, seat);
@@ -68,8 +62,8 @@ public class AiSummaryWorker {
             }
             
             // Keep only recent items, summarize the rest
-            int keepCount = Math.min(RECENT_ITEMS_TO_KEEP, allItems.size());
-            List<AiAdminQueueItem> itemsToSummarize = allItems.subList(0, allItems.size() - keepCount);
+            int keepCount = Math.min(RECENT_MESSAGES_TO_KEEP, allItems.size());
+            List<ConversationItem> itemsToSummarize = allItems.subList(0, allItems.size() - keepCount);
             
             if (itemsToSummarize.isEmpty()) {
                 LOG.info("No old items to summarize for game {} seat {}", gameSessionId, seat);
@@ -77,7 +71,7 @@ public class AiSummaryWorker {
             }
             
             // Build summarization prompt from queue items and replies
-            String prompt = buildSummarizationPrompt(currentSummary, itemsToSummarize, seat);
+            String prompt = buildSummarizationPrompt(currentSummary, itemsToSummarize);
             
             // Call Ollama to generate summary
             String generatedSummary = ollama.generate(defaultModel, prompt);
@@ -102,6 +96,7 @@ public class AiSummaryWorker {
                         });
                 
                 summary.setSummaryText(newSummary);
+                summary.setSeatScoped(true);
                 summary.setUpdatedAt(clock.instant());
                 summary.setSummarizedMessageCount(itemsToSummarize.size());
                 summaryRepository.save(summary);
@@ -117,31 +112,9 @@ public class AiSummaryWorker {
     }
     
     /**
-     * Get all conversation items for a specific seat.
-     */
-    private List<AiAdminQueueItem> getConversationForSeat(Long gameSessionId, int seat) {
-        List<AiAdminQueueItem> allItems = queueItemRepository.findByGameSessionIdOrderByIdDesc(gameSessionId);
-        
-        // Filter to only include items that have replies for this seat or are from this seat
-        return allItems.stream()
-                .filter(item -> {
-                    // Check if item has replies for this seat
-                    List<AiAdminQueueReply> replies = replyRepository.findByQueueItemIdInOrderByIdAsc(List.of(item.getId()));
-                    boolean hasReplyForSeat = replies.stream()
-                            .anyMatch(reply -> reply.getRecipientSeats() != null && reply.getRecipientSeats().contains(seat));
-                    
-                    // Or if the item was sent to this seat
-                    boolean isFromSeat = item.getSenderSeat() == seat;
-                    
-                    return hasReplyForSeat || isFromSeat;
-                })
-                .collect(Collectors.toList());
-    }
-    
-    /**
      * Build the prompt for generating a summary from queue items and replies.
      */
-    private String buildSummarizationPrompt(String currentSummary, List<AiAdminQueueItem> items, int seat) {
+    private String buildSummarizationPrompt(String currentSummary, List<ConversationItem> items) {
         StringBuilder prompt = new StringBuilder();
         
         prompt.append("Create an updated summary of this conversation.\n\n");
@@ -153,19 +126,8 @@ public class AiSummaryWorker {
         
         prompt.append("Conversation to Summarize:\n");
         
-        for (AiAdminQueueItem item : items) {
-            // Admin message (from queue item's move.comment)
-            if (item.getMove() != null && item.getMove().comment() != null && !item.getMove().comment().isBlank()) {
-                prompt.append("Admin: ").append(item.getMove().comment()).append("\n");
-            }
-            
-            // AI response (from replies to this queue item)
-            List<AiAdminQueueReply> replies = replyRepository.findByQueueItemIdInOrderByIdAsc(List.of(item.getId()));
-            for (AiAdminQueueReply reply : replies) {
-                if (reply.getRecipientSeats() != null && reply.getRecipientSeats().contains(seat)) {
-                    prompt.append("AI: ").append(reply.getMessage()).append("\n");
-                }
-            }
+        for (ConversationItem item : items) {
+            prompt.append(item.sender()).append(": ").append(item.message()).append("\n");
         }
         
         prompt.append("\nPreserve:\n");

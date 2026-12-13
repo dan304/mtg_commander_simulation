@@ -78,6 +78,8 @@ class AiMessageServiceTest {
         when(seats.listSeats()).thenReturn(List.of(new PlayerSeatDto(2, false), new PlayerSeatDto(3, false)));
         when(seats.getOllamaModel(2)).thenReturn("slow-model");
         when(seats.getOllamaModel(3)).thenReturn("fast-model");
+        when(conversationService.assemblePrompt(any(), anyInt(), any()))
+                .thenAnswer(invocation -> invocation.getArgument(2));
         AtomicLong ids = new AtomicLong();
         when(items.save(any(AiAdminQueueItem.class))).thenAnswer(invocation -> {
             AiAdminQueueItem item = invocation.getArgument(0);
@@ -198,6 +200,17 @@ class AiMessageServiceTest {
         assertThatThrownBy(() -> service.sendMessage(2, " ")).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> service.sendMessage(2, "x".repeat(4001))).isInstanceOf(ResponseStatusException.class);
         assertThat(stored).isEmpty();
+    }
+
+    @Test
+    void promptAssemblyFailureMarksMessageFailed() {
+        when(conversationService.assemblePrompt(1L, 2, "hello"))
+                .thenThrow(new IllegalStateException("History unavailable"));
+
+        assertThatThrownBy(() -> service.sendMessage(2, "hello"))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("History unavailable");
+        assertThat(stored.get(1L).getStatus()).isEqualTo(AiAdminQueueItem.STATUS_FAILED);
+        assertThat(stored.get(1L).getErrorMessage()).contains("prepare the AI message");
     }
 
     @Test

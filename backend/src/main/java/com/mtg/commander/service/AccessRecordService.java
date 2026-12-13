@@ -8,9 +8,13 @@ import com.mtg.commander.model.AccessRequest;
 import com.mtg.commander.model.AccessRequestStatus;
 import com.mtg.commander.model.AccessScope;
 import com.mtg.commander.model.GameSession;
+import com.mtg.commander.model.AiAdminQueueItem;
+import com.mtg.commander.model.AiAdminQueueReply;
 import com.mtg.commander.repository.AccessAuditEventRepository;
 import com.mtg.commander.repository.AccessLeaseRepository;
 import com.mtg.commander.repository.AccessRequestRepository;
+import com.mtg.commander.repository.AiAdminQueueItemRepository;
+import com.mtg.commander.repository.AiAdminQueueReplyRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -44,14 +48,19 @@ public class AccessRecordService {
     private final AccessRequestRepository requests;
     private final AccessLeaseRepository leases;
     private final AccessAuditEventRepository audit;
+    private final AiAdminQueueItemRepository queueItems;
+    private final AiAdminQueueReplyRepository queueReplies;
     private final Clock clock;
 
     public AccessRecordService(ActiveGameService activeGameService, AccessRequestRepository requests,
-                               AccessLeaseRepository leases, AccessAuditEventRepository audit, Clock clock) {
+                               AccessLeaseRepository leases, AccessAuditEventRepository audit,
+                               AiAdminQueueItemRepository queueItems, AiAdminQueueReplyRepository queueReplies, Clock clock) {
         this.activeGameService = activeGameService;
         this.requests = requests;
         this.leases = leases;
         this.audit = audit;
+        this.queueItems = queueItems;
+        this.queueReplies = queueReplies;
         this.clock = clock;
     }
 
@@ -100,6 +109,13 @@ public class AccessRecordService {
         request = requests.save(request);
         record(AccessAuditEventType.REQUEST_CREATED, request, null, AccessAuditEvent.ACTOR_AI,
                 input.requesterSeat(), card);
+        AiAdminQueueItem message = new AiAdminQueueItem();
+        message.setGameSessionId(game.getId());
+        message.setSenderSeat(input.requesterSeat());
+        message.setKind("ACCESS_REQUEST");
+        message.setAccessRequestId(request.getId());
+        message.setCreatedAt(now);
+        queueItems.save(message);
         return request;
     }
 
@@ -109,6 +125,7 @@ public class AccessRecordService {
         AccessRequest request = requests.findById(id)
                 .filter(found -> found.getRequesterSeat() == requesterSeat)
                 .orElseThrow(AccessRecordService::notFound);
+        requireActiveGame(request);
         return request;
     }
 
@@ -124,6 +141,7 @@ public class AccessRecordService {
         AccessRequest request = requests.findByIdForUpdate(id)
                 .filter(found -> found.getRequesterSeat() == requesterSeat)
                 .orElseThrow(AccessRecordService::notFound);
+        requireActiveGame(request);
         requirePending(request);
         request.setStatus(AccessRequestStatus.CANCELLED);
         request.setDecidedAt(clock.instant());
@@ -159,12 +177,38 @@ public class AccessRecordService {
     }
 
     @Transactional
+    public void decideFromQueue(long requestId, boolean approve, Integer amount, String reason) {
+        if (reason != null && reason.length() > 500) {
+            throw badRequest("The decision reason must be at most 500 characters.");
+        }
+        AccessRequest request = requests.findByIdForUpdate(requestId).orElseThrow(AccessRecordService::notFound);
+        requireActiveGame(request);
+        if (!approve) {
+            deny(requestId, "human", reason);
+            return;
+        }
+        if (amount == null || amount < 1 || amount > 99) {
+            throw badRequest("The approved amount must be between 1 and 99.");
+        }
+        String zone = request.getScope() == AccessScope.HAND_VIEW || request.getScope() == AccessScope.DISCARD
+                ? "HAND" : "LIBRARY";
+        approve(requestId, "human", List.of(new GrantDefinition(request.getScope(), request.getTargetSeat(),
+                amount, zone, request.getCardFilter(), Duration.ofMinutes(10), 1)), reason);
+    }
+
+    @Transactional
     public List<AccessLease> approve(long requestId, String approver, List<GrantDefinition> grants) {
+        return approve(requestId, approver, grants, null);
+    }
+
+    @Transactional
+    public List<AccessLease> approve(long requestId, String approver, List<GrantDefinition> grants, String reason) {
         if (grants == null || grants.isEmpty()) {
             throw badRequest("At least one grant definition is required.");
         }
         grants.forEach(AccessRecordService::validateGrant);
         AccessRequest request = requests.findByIdForUpdate(requestId).orElseThrow(AccessRecordService::notFound);
+        requireActiveGame(request);
         requirePending(request);
         Instant now = clock.instant();
         if (!request.getExpiresAt().isAfter(now)) {
@@ -182,9 +226,10 @@ public class AccessRecordService {
         request.setStatus(AccessRequestStatus.APPROVED);
         request.setDecidedAt(now);
         request.setDecidedBy(approver);
+        request.setDecisionReason(reason == null || reason.isBlank() ? null : truncate(reason.trim(), 500));
         record(AccessAuditEventType.REQUEST_APPROVED, request, null, AccessAuditEvent.ACTOR_HUMAN, null, null);
 
-        return grants.stream().map(grant -> {
+        List<AccessLease> issued = grants.stream().map(grant -> {
             AccessLease lease = new AccessLease();
             lease.setRequestId(request.getId());
             lease.setGameSessionId(request.getGameSessionId());
@@ -202,18 +247,58 @@ public class AccessRecordService {
             record(AccessAuditEventType.LEASE_ISSUED, request, lease, AccessAuditEvent.ACTOR_HUMAN, null, null);
             return lease;
         }).toList();
+        notifyDecision(request, issued);
+        return issued;
     }
 
     @Transactional
     public AccessRequest deny(long requestId, String approver, String reason) {
         AccessRequest request = requests.findByIdForUpdate(requestId).orElseThrow(AccessRecordService::notFound);
+        requireActiveGame(request);
         requirePending(request);
+        if (!request.getExpiresAt().isAfter(clock.instant())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The request has expired.");
+        }
         request.setStatus(AccessRequestStatus.DENIED);
         request.setDecidedAt(clock.instant());
         request.setDecidedBy(approver);
         request.setDecisionReason(reason == null || reason.isBlank() ? null : truncate(reason.trim(), 500));
         record(AccessAuditEventType.REQUEST_DENIED, request, null, AccessAuditEvent.ACTOR_HUMAN, null, null);
+        notifyDecision(request, List.of());
         return request;
+    }
+
+    private void notifyDecision(AccessRequest request, List<AccessLease> issued) {
+        queueItems.findByAccessRequestId(request.getId()).ifPresent(item -> {
+            StringBuilder message = new StringBuilder("Access request ").append(request.getId())
+                    .append(" ").append(request.getStatus().name().toLowerCase(java.util.Locale.ROOT)).append(".");
+            for (AccessLease lease : issued) {
+                message.append(" Lease ").append(lease.getId()).append(": ").append(lease.getScope())
+                        .append(", target player ").append(lease.getTargetSeat())
+                        .append(", maximum amount ").append(lease.getMaxAmount())
+                        .append(", uses ").append(lease.getMaxUses())
+                        .append(", expires ").append(lease.getExpiresAt()).append(".");
+                if (lease.getCardFilter() != null && !lease.getCardFilter().isBlank()) {
+                    message.append(" Filter: ").append(lease.getCardFilter()).append(".");
+                }
+            }
+            if (request.getDecisionReason() != null) {
+                message.append(" Reason: ").append(request.getDecisionReason());
+            }
+            AiAdminQueueReply reply = new AiAdminQueueReply();
+            reply.setQueueItemId(item.getId());
+            reply.setRecipientSeats(List.of(request.getRequesterSeat()));
+            reply.setMessage(message.toString());
+            reply.setCreatedAt(clock.instant());
+            queueReplies.save(reply);
+            item.setAcknowledged(true);
+        });
+    }
+
+    private void requireActiveGame(AccessRequest request) {
+        if (!activeGameService.getActiveGame().getId().equals(request.getGameSessionId())) {
+            throw notFound();
+        }
     }
 
     @Transactional

@@ -30,6 +30,17 @@
 .message-list { max-height: 75vh; overflow-y: auto; }
 .message, .reply { overflow-wrap: anywhere; border: 1px solid var(--theme-border); border-radius: 6px; padding: 0.75rem; }
 .message { margin-bottom: 0.75rem; background: var(--theme-surface-muted); }
+.message.access-request { background: #e6f4e8; color: #173d22; border-color: #9dc5a5; }
+.access-request small { color: #355b3d; }
+.access-review { display: grid; gap: 0.5rem; }
+.access-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.access-actions input { width: 4.5rem; }
+.access-review input { box-sizing: border-box; padding: 0.35rem; }
+.access-actions button { padding: 0.35rem 0.6rem; color: #fff; border: 2px solid transparent; border-radius: 4px; }
+.access-actions .allow { background: #217437; }
+.access-actions .deny { background: #ad2935; }
+.access-actions button[aria-pressed='true'] { border-color: #102b19; outline: 2px solid #fff; outline-offset: -4px; }
+.send-access { justify-self: start; padding: 0.4rem 0.65rem; }
 .message header { display: flex; align-items: center; gap: 0.5rem; }
 .message p { white-space: pre-wrap; }
 .status-button { border: 0; background: transparent; padding: 0; font-size: 1.15rem; cursor: pointer; }

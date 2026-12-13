@@ -2,13 +2,15 @@ import { CommonModule } from '@angular/common';
 import { NgModule } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MessageService } from 'primeng/api';
+import { ButtonModule } from 'primeng/button';
 import { ToastModule } from 'primeng/toast';
 import { ActiveGameAdministrationComponent } from './active-game-administration.component';
 import { AiMessageQueueComponent } from './ai-message-queue.component';
+import { OrchestratorDecisionsComponent } from './orchestrator-decisions.component';
 
 @NgModule({
-  declarations: [ActiveGameAdministrationComponent, AiMessageQueueComponent],
-  imports: [CommonModule, FormsModule, ToastModule],
+  declarations: [ActiveGameAdministrationComponent, AiMessageQueueComponent, OrchestratorDecisionsComponent],
+  imports: [CommonModule, FormsModule, ButtonModule, ToastModule],
   providers: [MessageService]
 })
 export class ActiveGameAdministrationModule {}

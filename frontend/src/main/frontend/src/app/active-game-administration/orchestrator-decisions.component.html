@@ -1,0 +1,47 @@
+<section class="panel" aria-labelledby="decisions-heading">
+  <h2 id="decisions-heading">Orchestrator decisions</h2>
+  <p>AI responses are proposals. Recording a choice does not execute a game action.</p>
+  <p *ngIf="!slotKey">Load an active game to manage decisions.</p>
+  <ng-container *ngIf="slotKey">
+    <label for="decision-seat">AI player</label>
+    <select id="decision-seat" [(ngModel)]="playerSeat">
+      <option [ngValue]="null">Select an AI player</option>
+      <option *ngFor="let seat of aiSeats" [ngValue]="seat.seat">Player {{seat.seat}}</option>
+    </select>
+    <label for="decision-type">Decision type</label>
+    <select id="decision-type" [(ngModel)]="decisionType">
+      <option value="ADMIN_REQUEST">Admin request</option>
+      <option value="CARD_TRIGGER">Card trigger</option>
+      <option value="STACK_RESOLUTION">Stack resolution</option>
+      <option value="PLAYER_ACTION">Player action</option>
+      <option value="PHASE_CHANGE">Phase change</option>
+    </select>
+    <label for="decision-reason">Request</label>
+    <textarea id="decision-reason" rows="3" maxlength="4000" [(ngModel)]="reason"></textarea>
+    <button type="button" (click)="create()" [disabled]="busy || playerSeat === null || !reason.trim()">Create decision</button>
+    <button type="button" (click)="refresh()" [disabled]="busy">Refresh decisions</button>
+    <p *ngIf="error" role="alert">{{error}}</p>
+    <p *ngIf="loadError" role="alert">{{loadError}}</p>
+    <p *ngIf="status" role="status">{{status}}</p>
+    <p *ngIf="loaded && decisions.length === 0">No active decisions.</p>
+    <article *ngFor="let decision of decisions">
+      <h3>Player {{decision.playerSeat}} &middot; {{decision.decisionType}}</h3>
+      <p>{{decision.decisionReason}}</p>
+      <p *ngIf="decision.status === 'PENDING'">Not yet sent or ready to retry.</p>
+      <p *ngIf="decision.status === 'WAITING'">
+        {{responseReady(decision) ? 'Response available in the message queue.' : 'Waiting for the AI response.'}}
+      </p>
+      <button *ngIf="decision.status === 'PENDING'" type="button" (click)="route(decision)" [disabled]="busy">Route to AI</button>
+      <button *ngIf="canRecordChoice(decision)" type="button" (click)="resolve(decision, 'APPROVED')" [disabled]="busy">Record choice</button>
+      <p *ngIf="responseReady(decision) && !canRecordChoice(decision)">
+        Action execution is not available yet. Review the proposal manually.
+      </p>
+      <label [attr.for]="'rejection-' + decision.id">Reason for rejection</label>
+      <input [id]="'rejection-' + decision.id" maxlength="4000" [(ngModel)]="rejectionReasons[decision.id]">
+      <button type="button" (click)="resolve(decision, 'REJECTED')"
+              [disabled]="busy || !rejectionReasons[decision.id]?.trim() || (decision.status === 'WAITING' && !responseReady(decision))">
+        Reject
+      </button>
+    </article>
+  </ng-container>
+</section>

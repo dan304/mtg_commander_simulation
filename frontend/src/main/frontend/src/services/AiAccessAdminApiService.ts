@@ -42,6 +42,10 @@ export class AiAccessAdminApiService {
     return this.admin.post<AccessLeaseView[]>(`/ai/access-requests/${id}/decision`, { approve: false, reason });
   }
 
+  decideFromQueue(id: number, approve: boolean, amount: number | null, reason: string): Observable<void> {
+    return this.admin.post<void>(`/ai/access-requests/${id}/queue-decision`, { approve, amount, reason });
+  }
+
   listLeases(filters: AccessLeaseFilter = {}): Observable<AccessLeaseView[]> {
     const query = this.query({
       gameSessionId: filters.gameSessionId,

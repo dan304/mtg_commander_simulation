@@ -163,13 +163,21 @@ button { margin-top: 0.75rem; padding: 0.5rem 0.8rem; cursor: pointer; }
 
 .save-slot-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   margin-top: 0.75rem;
 }
 
 .save-slot-actions button {
   margin-top: 0;
-  flex: 1;
+  flex: 0 1 200px;
+}
+
+.game-action-button {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 200px;
+  font-size: 0.875rem;
 }
 
 .error-message {

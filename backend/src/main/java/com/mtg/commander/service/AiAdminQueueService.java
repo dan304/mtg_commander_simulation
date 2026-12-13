@@ -4,14 +4,20 @@ import com.mtg.commander.dto.AiAdminQueueDtos;
 import com.mtg.commander.model.AiAdminQueueItem;
 import com.mtg.commander.model.AiAdminQueueReply;
 import com.mtg.commander.model.GameSession;
+import com.mtg.commander.model.AccessRequest;
+import com.mtg.commander.model.AccessRequestStatus;
 import com.mtg.commander.repository.AiAdminQueueItemRepository;
 import com.mtg.commander.repository.AiAdminQueueReplyRepository;
+import com.mtg.commander.repository.DecisionQueueRepository;
+import com.mtg.commander.repository.AccessRequestRepository;
+import com.mtg.commander.model.DecisionQueueItem;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -24,14 +30,19 @@ public class AiAdminQueueService {
     private final PlayerSeatService seats;
     private final AiAdminQueueItemRepository items;
     private final AiAdminQueueReplyRepository replies;
+    private final DecisionQueueRepository decisions;
+    private final AccessRequestRepository accessRequests;
     private final Clock clock;
 
     public AiAdminQueueService(ActiveGameService activeGames, PlayerSeatService seats,
-                               AiAdminQueueItemRepository items, AiAdminQueueReplyRepository replies, Clock clock) {
+                               AiAdminQueueItemRepository items, AiAdminQueueReplyRepository replies,
+                               DecisionQueueRepository decisions, AccessRequestRepository accessRequests, Clock clock) {
         this.activeGames = activeGames;
         this.seats = seats;
         this.items = items;
         this.replies = replies;
+        this.decisions = decisions;
+        this.accessRequests = accessRequests;
         this.clock = clock;
     }
 
@@ -65,8 +76,16 @@ public class AiAdminQueueService {
         Map<Long, List<AiAdminQueueReply>> byItem = found.isEmpty() ? Map.of()
                 : replies.findByQueueItemIdInOrderByIdAsc(found.stream().map(AiAdminQueueItem::getId).toList())
                         .stream().collect(Collectors.groupingBy(AiAdminQueueReply::getQueueItemId));
+        List<Long> requestIds = found.stream().map(AiAdminQueueItem::getAccessRequestId)
+                .filter(java.util.Objects::nonNull).toList();
+        Map<Long, AccessRequest> byRequest = requestIds.isEmpty() ? Map.of()
+                : accessRequests.findAllById(requestIds).stream()
+                .filter(request -> game.getId().equals(request.getGameSessionId()))
+                .collect(Collectors.toMap(AccessRequest::getId, request -> request));
+        Instant now = clock.instant();
         return new AiAdminQueueDtos.Queue(game.getSlotKey(), game.getTurnNumber(), found.stream()
-                .map(item -> toItem(item, byItem.getOrDefault(item.getId(), List.of()), game.getTurnNumber())).toList());
+                .map(item -> toItem(item, byItem.getOrDefault(item.getId(), List.of()), game.getTurnNumber(),
+                        byRequest, now)).toList());
     }
 
     @Transactional
@@ -82,6 +101,12 @@ public class AiAdminQueueService {
         List<AiAdminQueueItem> itemsToDelete = items.findByGameSessionIdOrderByIdDesc(game.getId());
         if (!itemsToDelete.isEmpty()) {
             List<Long> itemIds = itemsToDelete.stream().map(AiAdminQueueItem::getId).toList();
+            for (DecisionQueueItem decision : decisions.findByMessageQueueItemIdIn(itemIds)) {
+                decision.setMessageQueueItemId(null);
+                if (DecisionQueueItem.STATUS_WAITING.equals(decision.getStatus())) {
+                    decision.setStatus(DecisionQueueItem.STATUS_PENDING);
+                }
+            }
             replies.deleteByQueueItemIdIn(itemIds);
         }
         // Delete all queue items
@@ -147,10 +172,25 @@ public class AiAdminQueueService {
         return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
     }
 
-    private static AiAdminQueueDtos.Item toItem(AiAdminQueueItem item, List<AiAdminQueueReply> replies, int turnNumber) {
+    private static AiAdminQueueDtos.Item toItem(AiAdminQueueItem item, List<AiAdminQueueReply> replies, int turnNumber,
+                                                Map<Long, AccessRequest> requests, Instant now) {
+        AiAdminQueueDtos.AccessRequestView access = null;
+        if (item.getAccessRequestId() != null) {
+            AccessRequest request = requests.get(item.getAccessRequestId());
+            if (request == null || request.getRequesterSeat() != item.getSenderSeat()) {
+                throw new IllegalStateException("Invalid access request linked to queue item " + item.getId());
+            }
+            String requestStatus = request.getStatus() == AccessRequestStatus.PENDING
+                    && !request.getExpiresAt().isAfter(now)
+                    ? AccessRequestStatus.EXPIRED.name() : request.getStatus().name();
+            access = new AiAdminQueueDtos.AccessRequestView(request.getId(), request.getTargetSeat(),
+                    request.getScope().name(), request.getSourceCardName(), request.getReason(),
+                    request.getRequestedAmount(), request.getCardFilter(), requestStatus,
+                    request.getTurnNumber(), request.getExpiresAt(), request.getDecisionReason());
+        }
         return new AiAdminQueueDtos.Item(item.getId(), item.getSenderSeat(), item.getKind(), item.getMove(),
                 item.getDecision(), item.isAcknowledged(), item.getStatus(), item.getErrorMessage(), item.getCreatedAt(),
-                replies.stream().map(AiAdminQueueService::toReply).toList(), turnNumber);
+                replies.stream().map(AiAdminQueueService::toReply).toList(), turnNumber, item.getAdminMessage(), access);
     }
 
     private static AiAdminQueueDtos.Reply toReply(AiAdminQueueReply reply) {

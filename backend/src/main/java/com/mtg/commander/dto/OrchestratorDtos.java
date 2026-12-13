@@ -1,0 +1,194 @@
+package com.mtg.commander.dto;
+
+import java.time.Instant;
+import java.util.List;
+
+/**
+ * DTOs for the orchestrator decision queue and action proposal APIs.
+ */
+public final class OrchestratorDtos {
+
+    private OrchestratorDtos() {
+    }
+
+    // ==================== Decision Queue DTOs ====================
+
+    /**
+     * Request to create a new decision in the queue.
+     */
+    public record CreateDecisionRequest(
+            Integer playerSeat,
+            String decisionType,
+            String decisionReason
+    ) {
+    }
+
+    /**
+     * Response after creating a decision.
+     */
+    public record CreateDecisionResponse(
+            Long decisionId,
+            String status,
+            Instant createdAt
+    ) {
+    }
+
+    /**
+     * Decision item view for API responses.
+     */
+    public record DecisionView(
+            Long id,
+            Long gameSessionId,
+            int playerSeat,
+            String decisionType,
+            String decisionReason,
+            String status,
+            Instant createdAt,
+            Instant expiresAt,
+            Long messageQueueItemId
+    ) {
+    }
+
+    /**
+     * Request to resolve a decision (approve/reject).
+     */
+    public record ResolveDecisionRequest(
+            String result, // APPROVED, REJECTED, TIMEOUT
+            String rejectionReason,
+            String decisionText // What the player chose/proposed
+    ) {
+    }
+
+    /**
+     * Decision history view for API responses.
+     */
+    public record DecisionHistoryView(
+            Long id,
+            Long gameSessionId,
+            int turnNumber,
+            String phase,
+            int playerSeat,
+            String decisionType,
+            String decisionReason,
+            String decisionText,
+            String result,
+            String rejectionReason,
+            Instant createdAt,
+            Instant resolvedAt
+    ) {
+    }
+
+    // ==================== Action Proposal DTOs ====================
+
+    /**
+     * Request to propose casting a spell.
+     */
+    public record ProposeCastSpellRequest(
+            String cardName,
+            Long targetPermanentId, // Optional target
+            String reasoning
+    ) {
+    }
+
+    /**
+     * Request to propose an attack.
+     */
+    public record ProposeAttackRequest(
+            List<Long> attackerCardIds,
+            Integer targetPlayerSeat,
+            String reasoning
+    ) {
+    }
+
+    /**
+     * Request to advance to the next phase.
+     */
+    public record ProposePhaseAdvanceRequest(
+            String targetPhase,
+            String reasoning
+    ) {
+    }
+
+    /**
+     * Request to make a choice (e.g., land from Path to Exile).
+     */
+    public record ProposeChoiceRequest(
+            Long choiceId,
+            String selectedOption,
+            String reasoning
+    ) {
+    }
+
+    /**
+     * Response after proposing an action.
+     */
+    public record ActionProposalResponse(
+            Long decisionId,
+            String status, // PENDING_ADMIN_REVIEW, APPROVED, REJECTED
+            String message,
+            Instant createdAt
+    ) {
+    }
+
+    // ==================== Context Assembly DTOs ====================
+
+    /**
+     * Game overview for AI context.
+     */
+    public record GameOverview(
+            int turnNumber,
+            Integer activePlayerSeat,
+            String currentPhase,
+            Integer stackSize
+    ) {
+    }
+
+    /**
+     * Battlefield summary for AI context (compact view).
+     */
+    public record BattlefieldCompact(
+            int playerSeat,
+            int creatureCount,
+            int artifactCount,
+            int enchantmentCount,
+            int planeswalkerCount,
+            int battleCount
+    ) {
+    }
+
+    /**
+     * Recent event for AI context.
+     */
+    public record RecentEvent(
+            String description,
+            Instant timestamp
+    ) {
+    }
+
+    /**
+     * Complete AI context package.
+     */
+    public record AiContext(
+            GameOverview gameOverview,
+            List<BattlefieldCompact> battlefieldSummary,
+            List<RecentEvent> recentEvents,
+            List<String> myHand,
+            List<String> playableCards,
+            String myManaBase,
+            String longTermSummary,
+            String privateNote,
+            List<ConversationItem> recentConversation,
+            DecisionView currentDecision
+    ) {
+    }
+
+    /**
+     * Conversation item for context.
+     */
+    public record ConversationItem(
+            String sender, // "Admin" or "You"
+            String message,
+            Instant timestamp
+    ) {
+    }
+}
