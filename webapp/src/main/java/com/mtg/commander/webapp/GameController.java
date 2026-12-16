@@ -29,13 +29,16 @@ public class GameController {
     private final GameSnapshotService gameSnapshotService;
     private final PlayerGameStateService playerGameStates;
     private final BattlefieldFeatureService battlefieldFeatures;
+    private final SeatAccessService seatAccess;
 
     public GameController(GameStateService gameStateService, GameSnapshotService gameSnapshotService,
-            PlayerGameStateService playerGameStates, BattlefieldFeatureService battlefieldFeatures) {
+            PlayerGameStateService playerGameStates, BattlefieldFeatureService battlefieldFeatures,
+            SeatAccessService seatAccess) {
         this.gameStateService = gameStateService;
         this.gameSnapshotService = gameSnapshotService;
         this.playerGameStates = playerGameStates;
         this.battlefieldFeatures = battlefieldFeatures;
+        this.seatAccess = seatAccess;
     }
 
     @GetMapping("/slots")
@@ -45,49 +48,91 @@ public class GameController {
 
     @GetMapping("/{slot}")
     public GameStateDto loadGame(@PathVariable String slot) {
-        return gameStateService.load(slot);
+        return seatAccess.projectGameState(gameStateService.load(slot));
     }
 
     @PostMapping("/saves")
     public GameStateDto createSave(@RequestBody NewSaveRequest request) {
-        return gameStateService.createSave(request.title(), request.state());
+        seatAccess.authorizeMutation("create a save");
+        if (request == null) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST, "Save request is required.");
+        }
+        GameStateDto original = gameStateService.load(request.state().slotKey());
+        GameStateDto state = seatAccess.mergeSeatSave(original, request.state());
+        return seatAccess.projectGameState(gameStateService.createSave(request.title(), state));
     }
 
     @PutMapping("/latest")
     public GameStateDto saveLatest(@RequestBody GameStateDto state) {
-        return gameStateService.saveLatest(state);
+        seatAccess.authorizeMutation("save the latest game");
+        if (state == null) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST, "Game state is required.");
+        }
+        GameStateDto original = gameStateService.load(state.slotKey());
+        GameStateDto merged = seatAccess.mergeSeatSave(original, state);
+        return seatAccess.projectGameState(gameStateService.saveLatest(merged));
     }
 
     @PutMapping("/{slot}")
     public GameStateDto saveGame(@PathVariable String slot, @RequestBody GameStateDto state) {
-        return gameStateService.save(slot, state);
+        seatAccess.authorizeMutation("save the game");
+        if (state == null) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST, "Game state is required.");
+        }
+        GameStateDto original = gameStateService.load(slot);
+        GameStateDto merged = seatAccess.mergeSeatSave(original, state);
+        return seatAccess.projectGameState(gameStateService.save(slot, merged));
     }
 
     @PostMapping("/{sourceSlot}/snapshots/{targetSlot}")
     public GameStateDto createSnapshot(@PathVariable String sourceSlot, @PathVariable String targetSlot) {
-        return gameSnapshotService.createSnapshot(sourceSlot, targetSlot);
+        seatAccess.authorizeAdminMutation("create a snapshot");
+        return seatAccess.projectGameState(gameSnapshotService.createSnapshot(sourceSlot, targetSlot));
     }
 
     @GetMapping("/{slot}/player-states")
     public List<PlayerGameStateDto> getPlayerStates(@PathVariable String slot) {
-        return playerGameStates.findBySlot(slot);
+        GameStateDto projected = seatAccess.projectGameState(gameStateService.load(slot));
+        return playerGameStates.findBySlot(slot).stream()
+                .map(state -> projected.players().stream()
+                        .filter(player -> player.playerId() == state.player().playerId())
+                        .findFirst()
+                        .map(player -> new PlayerGameStateDto(state.id(), state.playerId(),
+                                state.slotKey(), state.version(), state.preparedDeckId(), player))
+                        .orElse(null))
+                .filter(java.util.Objects::nonNull)
+                .toList();
     }
 
     @PostMapping("/{slot}/tokens")
     public GameStateDto createTokens(@PathVariable String slot,
             @RequestBody BattlefieldFeatureDtos.CreateTokenRequest request) {
+        if (request == null) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST, "Token request is required.");
+        }
+        seatAccess.authorizeSeat(request.playerSeatId(), "create tokens");
         battlefieldFeatures.createTokens(slot, request);
-        return gameStateService.load(slot);
+        return seatAccess.projectGameState(gameStateService.load(slot));
     }
 
     @PostMapping("/{slot}/battlefield/stacks/action")
     public BattlefieldFeatureDtos.StackActionResult actOnStack(@PathVariable String slot,
             @RequestBody BattlefieldFeatureDtos.StackActionRequest request) {
+        if (request == null) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST, "Stack action is required.");
+        }
+        seatAccess.authorizeCardInstance(slot, request.sourceInstanceId(), "act on the battlefield");
         return battlefieldFeatures.actOnStack(slot, request);
     }
 
     @DeleteMapping("/{slot}")
     public void deleteSaveSlot(@PathVariable String slot) {
+        seatAccess.authorizeAdminMutation("delete a save");
         gameStateService.deleteSlot(slot);
     }
 }

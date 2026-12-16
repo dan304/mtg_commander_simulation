@@ -59,6 +59,13 @@ public final class OrchestratorDtos {
     ) {
     }
 
+    public record HumanDecisionResponse(
+            String slotKey,
+            String choice,
+            String reasoning
+    ) {
+    }
+
     /**
      * Decision history view for API responses.
      */
@@ -165,6 +172,19 @@ public final class OrchestratorDtos {
     ) {
     }
 
+    public record PrivateObservation(
+            String sourceCardName,
+            int targetSeat,
+            int turnNumber,
+            String zone,
+            String cardName,
+            String cardText,
+            String manaCost,
+            String typeLine,
+            Instant observedAt
+    ) {
+    }
+
     /**
      * Complete AI context package.
      */
@@ -172,7 +192,11 @@ public final class OrchestratorDtos {
             GameOverview gameOverview,
             List<BattlefieldCompact> battlefieldSummary,
             List<RecentEvent> recentEvents,
-            List<String> myHand,
+            List<AiGameDtos.PublicPlayerState> publicPlayers,
+            List<AiGameDtos.PrivateCard> myHand,
+            List<AiGameDtos.PrivateCard> myForetold,
+            List<DecisionHistoryView> myRecentDecisions,
+            List<PrivateObservation> myObservations,
             List<String> playableCards,
             String myManaBase,
             String longTermSummary,

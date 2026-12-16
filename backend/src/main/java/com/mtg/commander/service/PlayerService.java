@@ -408,7 +408,7 @@ public class PlayerService {
         card.setOwner(owner);
         card.setName(name);
         card.setText(text);
-        card.setManaCost(manaCost);
+        card.setManaCostString(manaCost);
         card.setTypeLine(typeLine);
         card.setPower(power);
         card.setToughness(toughness);

@@ -1,5 +1,8 @@
 package com.mtg.commander.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.mtg.commander.dto.AiGameDtos;
 import com.mtg.commander.dto.OrchestratorDtos.*;
 import com.mtg.commander.model.*;
 import com.mtg.commander.repository.*;
@@ -8,10 +11,13 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.http.HttpStatus;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
-import java.util.stream.Collectors;
+import java.util.Locale;
+import java.util.Map;
+import java.util.LinkedHashMap;
 
 /**
  * Service responsible for assembling context for AI prompts.
@@ -22,18 +28,24 @@ public class ContextAssemblyService {
     private static final Logger LOG = LoggerFactory.getLogger(ContextAssemblyService.class);
     
     private final ActiveGameService activeGames;
-    private final PlayerGameStateRepository playerGameStates;
+    private final AiGameInformationService gameInformation;
+    private final DecisionHistoryRepository decisionHistory;
     private final AiMemoryService aiMemoryService;
     private final AiConversationService aiConversationService;
+    private final ObjectMapper objectMapper;
 
     public ContextAssemblyService(ActiveGameService activeGames,
-                                  PlayerGameStateRepository playerGameStates,
+                                  AiGameInformationService gameInformation,
+                                  DecisionHistoryRepository decisionHistory,
                                   AiMemoryService aiMemoryService,
-                                  AiConversationService aiConversationService) {
+                                  AiConversationService aiConversationService,
+                                  ObjectMapper objectMapper) {
         this.activeGames = activeGames;
-        this.playerGameStates = playerGameStates;
+        this.gameInformation = gameInformation;
+        this.decisionHistory = decisionHistory;
         this.aiMemoryService = aiMemoryService;
         this.aiConversationService = aiConversationService;
+        this.objectMapper = objectMapper;
     }
 
     /**
@@ -44,34 +56,61 @@ public class ContextAssemblyService {
      */
     @Transactional(readOnly = true)
     public String assembleContext(DecisionView currentDecision) {
-        int playerSeat = currentDecision.playerSeat();
+        return assemble(currentDecision.gameSessionId(), currentDecision.playerSeat(),
+                currentDecision.decisionReason(), currentDecision);
+    }
+
+    @Transactional(readOnly = true)
+    public String assembleMessage(Long gameSessionId, int playerSeat, String message) {
+        return assemble(gameSessionId, playerSeat, message, null);
+    }
+
+    private String assemble(Long gameSessionId, int playerSeat, String message, DecisionView currentDecision) {
         if (playerSeat < 1 || playerSeat > PlayerSeatService.SEAT_COUNT) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid player seat.");
         }
         GameSession game = activeGames.getActiveGame();
-        if (!game.getId().equals(currentDecision.gameSessionId())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Decision does not belong to the active game.");
+        if (!game.getId().equals(gameSessionId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The request does not belong to the active game.");
         }
         
         LOG.debug("Assembling context for player {} in game {}", playerSeat, game.getId());
 
         // Gather all context components
         GameOverview gameOverview = getGameOverview(game);
-        List<BattlefieldCompact> battlefieldSummary = getBattlefieldSummary(game);
-        List<RecentEvent> recentEvents = getRecentEvents(game);
-        List<String> myHand = getMyHand(game, playerSeat);
+        List<AiGameDtos.PublicPlayerState> publicPlayers = gameInformation.publicSnapshot(game);
+        List<BattlefieldCompact> battlefieldSummary = getBattlefieldSummary(publicPlayers);
+        List<AiGameDtos.PrivateCard> myHand = gameInformation.handForPlayer(game, playerSeat);
+        List<AiGameDtos.PrivateCard> myForetold = gameInformation.foretoldForPlayer(game, playerSeat);
+        List<PrivateObservation> observations = aiMemoryService.getRecentRevealedInformation(game.getId(), playerSeat)
+                .stream().map(observation -> new PrivateObservation(observation.sourceCardName(),
+                        observation.targetSeat(), observation.turnNumber(), observation.zone(), observation.cardName(),
+                        observation.cardText(), observation.manaCost(), observation.typeLine(),
+                        observation.observedAt())).toList();
+        List<DecisionHistoryView> myDecisions = decisionHistory
+                .findByGameSessionIdAndPlayerSeatOrderByResolvedAtDescIdDesc(game.getId(), playerSeat,
+                        PageRequest.of(0, 10)).stream()
+                .map(item -> new DecisionHistoryView(item.getId(), item.getGameSessionId(), item.getTurnNumber(),
+                        item.getPhase(), item.getPlayerSeat(), item.getDecisionType(), item.getDecisionReason(),
+                        item.getDecisionText(), item.getResult(), item.getRejectionReason(),
+                        item.getCreatedAt(), item.getResolvedAt()))
+                .toList();
         List<String> playableCards = getPlayableCards(game, playerSeat);
         String myManaBase = getMyManaBase(game, playerSeat);
         String longTermSummary = aiConversationService.getSummary(game.getId(), playerSeat);
-        String privateNote = aiMemoryService.getNote(playerSeat).content();
+        String privateNote = aiMemoryService.getNote(game.getId(), playerSeat).content();
         List<ConversationItem> recentConversation = aiConversationService.recentConversation(game.getId(), playerSeat);
         
         // Build the complete context object
         AiContext context = new AiContext(
                 gameOverview,
                 battlefieldSummary,
-                recentEvents,
+                List.of(),
+                publicPlayers,
                 myHand,
+                myForetold,
+                myDecisions,
+                observations,
                 playableCards,
                 myManaBase,
                 longTermSummary,
@@ -81,7 +120,7 @@ public class ContextAssemblyService {
         );
 
         // Format as prompt string
-        return formatPrompt(context, playerSeat, currentDecision.decisionReason());
+        return formatPrompt(context, playerSeat, message);
     }
 
     /**
@@ -105,98 +144,116 @@ public class ContextAssemblyService {
     /**
      * Get compact battlefield summary for all players.
      */
-    private List<BattlefieldCompact> getBattlefieldSummary(GameSession game) {
-        return playerGameStates.findByGameSession_SlotKeyOrderBySeat(game.getSlotKey()).stream()
-                .map(playerState -> {
-                    // Count permanents by type on the battlefield
-                    List<GameCardInstance> battlefield = getBattlefieldCards(playerState.getId());
-                    
-                    int creatures = 0;
-                    int artifacts = 0;
-                    int enchantments = 0;
-                    int planeswalkers = 0;
-                    int battles = 0;
-                    
-                    for (GameCardInstance card : battlefield) {
-                        if (card.isFaceDown()) {
-                            continue;
-                        }
-                        String typeLine = card.getTypeLine();
-                        if (typeLine == null) {
-                            continue;
-                        }
-                        
-                        if (typeLine.contains("Creature")) {
-                            creatures++;
-                        }
-                        if (typeLine.contains("Artifact")) {
-                            artifacts++;
-                        }
-                        if (typeLine.contains("Enchantment")) {
-                            enchantments++;
-                        }
-                        if (typeLine.contains("Planeswalker")) {
-                            planeswalkers++;
-                        }
-                        if (typeLine.contains("Battle")) {
-                            battles++;
-                        }
-                    }
-                    
-                    return new BattlefieldCompact(
-                            playerState.getPlayerId(), // Note: getPlayerId() returns seat in this codebase
-                            creatures,
-                            artifacts,
-                            enchantments,
-                            planeswalkers,
-                            battles
-                    );
-                })
-                .collect(Collectors.toList());
+    private List<BattlefieldCompact> getBattlefieldSummary(List<AiGameDtos.PublicPlayerState> players) {
+        return players.stream().map(player -> new BattlefieldCompact(player.player().playerId(),
+                countType(player.battlefield(), "creature"), countType(player.battlefield(), "artifact"),
+                countType(player.battlefield(), "enchantment"), countType(player.battlefield(), "planeswalker"),
+                countType(player.battlefield(), "battle"))).toList();
     }
 
-    /**
-     * Get recent events from decision history.
-     */
-    private List<RecentEvent> getRecentEvents(GameSession game) {
-        return List.of();
-    }
-
-    /**
-     * Get the player's hand (self-scoped only).
-     */
-    private List<String> getMyHand(GameSession game, int playerSeat) {
-        PlayerGameState playerState = playerGameStates.findByGameSession_SlotKeyOrderBySeat(game.getSlotKey())
-                .stream().filter(state -> state.getPlayerId() == playerSeat).findFirst()
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
-                        "Player state is unavailable for seat " + playerSeat + "."));
-        return playerState.getHand().stream().map(GameCardInstance::getName).toList();
+    private int countType(List<AiGameDtos.Card> cards, String type) {
+        return (int) cards.stream().filter(card -> !card.faceDown() && card.typeLine() != null
+                && card.typeLine().toLowerCase(Locale.ROOT).contains(type)).count();
     }
 
     /**
      * Get playable cards from hand (self-scoped only).
      */
     private List<String> getPlayableCards(GameSession game, int playerSeat) {
-        // TODO: Implement logic to determine which cards are playable
-        // based on mana available, legal targets, etc.
-        return null;
+        PlayerGameState player = game.getPlayers().stream()
+                .filter(state -> state.getPlayerId() == playerSeat)
+                .findFirst()
+                .orElse(null);
+        if (player == null) {
+            return List.of();
+        }
+        Map<String, Integer> available = untappedMana(player);
+        java.util.List<String> playable = new java.util.ArrayList<>();
+        for (GameCardInstance card : player.getHand()) {
+            if (card.isFaceDown() || card.getName() == null) {
+                continue;
+            }
+            if (canAffordManaCost(card.getManaCostString(), available, card.isCommander()
+                    ? card.getCommanderManaTax() : 0)) {
+                playable.add(card.getName());
+            }
+        }
+        return playable;
     }
 
     /**
      * Get the player's mana base summary.
      */
     private String getMyManaBase(GameSession game, int playerSeat) {
-        // TODO: Calculate mana availability from lands and other sources
-        return "Unknown";
+        PlayerGameState player = game.getPlayers().stream()
+                .filter(state -> state.getPlayerId() == playerSeat)
+                .findFirst()
+                .orElse(null);
+        if (player == null) {
+            return "{}";
+        }
+        Map<String, Integer> mana = untappedMana(player);
+        return asJson(mana);
     }
 
-    /**
-     * Get battlefield cards for a player state.
-     */
-    private List<GameCardInstance> getBattlefieldCards(Long playerStateId) {
-        return playerGameStates.findById(playerStateId)
-                .orElseThrow(() -> new IllegalStateException("Player state not found: " + playerStateId))
-                .getBattlefield();
+    private Map<String, Integer> untappedMana(PlayerGameState player) {
+        Map<String, Integer> mana = new LinkedHashMap<>();
+        for (GameCardInstance land : player.getLands()) {
+            if (land.isTapped() || land.isFaceDown()) {
+                continue;
+            }
+            String line = (land.getName() == null ? "" : land.getName()).toLowerCase(Locale.ROOT)
+                    + " " + (land.getText() == null ? "" : land.getText()).toLowerCase(Locale.ROOT);
+            if (line.contains("plains") || line.contains("{w}") || line.contains("white")) {
+                mana.merge("W", 1, Integer::sum);
+            } else if (line.contains("island") || line.contains("{u}") || line.contains("blue")) {
+                mana.merge("U", 1, Integer::sum);
+            } else if (line.contains("swamp") || line.contains("{b}") || line.contains("black")) {
+                mana.merge("B", 1, Integer::sum);
+            } else if (line.contains("mountain") || line.contains("{r}") || line.contains("red")) {
+                mana.merge("R", 1, Integer::sum);
+            } else if (line.contains("forest") || line.contains("{g}") || line.contains("green")) {
+                mana.merge("G", 1, Integer::sum);
+            } else if (line.contains("any color") || line.contains("any colour")) {
+                mana.merge("ANY", 1, Integer::sum);
+            } else if (line.contains("add {c}") || line.contains("colorless")) {
+                mana.merge("C", 1, Integer::sum);
+            } else {
+                mana.merge("ANY", 1, Integer::sum);
+            }
+        }
+        return mana;
+    }
+
+    private boolean canAffordManaCost(String manaCost, Map<String, Integer> available, int commanderTax) {
+        if (manaCost == null || manaCost.isBlank()) {
+            return true;
+        }
+        Map<String, Integer> required = new LinkedHashMap<>();
+        int generic = 0;
+        java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("\\{([^}]+)}")
+                .matcher(manaCost);
+        while (matcher.find()) {
+            String symbol = matcher.group(1).trim().toUpperCase(Locale.ROOT);
+            if (symbol.matches("\\d+")) {
+                generic += Integer.parseInt(symbol);
+            } else if (symbol.matches("[WUBRGC]")) {
+                required.merge(symbol, 1, Integer::sum);
+            } else if (symbol.length() == 1) {
+                generic++;
+            }
+        }
+        generic += commanderTax;
+        int usableColoredAndColorless = available.values().stream().mapToInt(Integer::intValue).sum();
+        for (Map.Entry<String, Integer> entry : required.entrySet()) {
+            int source = available.getOrDefault(entry.getKey(), 0)
+                    + available.getOrDefault("ANY", 0);
+            if (source < entry.getValue()) {
+                return false;
+            }
+        }
+        int requiredColored = required.values().stream().mapToInt(Integer::intValue).sum();
+        return usableColoredAndColorless >= requiredColored + generic;
     }
 
     /**
@@ -234,24 +291,47 @@ public class ContextAssemblyService {
             prompt.append("\n");
         }
         prompt.append("\n");
-        
-        // Recent Events
-        if (!context.recentEvents().isEmpty()) {
-            prompt.append("=== RECENT EVENTS ===\n");
-            for (RecentEvent event : context.recentEvents()) {
-                prompt.append("- ").append(event.description()).append("\n");
-            }
-            prompt.append("\n");
-        }
+
+        prompt.append("=== PUBLIC SAVED GAME STATE ===\n");
+        prompt.append("Each player's hand and library are represented by counts only. ")
+                .append("Face-down cards are placeholders.\n");
+        prompt.append(asJson(context.publicPlayers())).append("\n");
+        prompt.append("Recent public game events: Unknown (not recorded).\n\n");
         
         // Private Information
         prompt.append("=== YOUR PRIVATE INFORMATION ===\n");
-        String handStr = context.myHand().isEmpty() ? "[]" : context.myHand().toString();
-        prompt.append("Your Hand: ").append(handStr).append("\n");
+        prompt.append("Your Hand: ").append(asJson(context.myHand())).append("\n");
+        prompt.append("Your face-down foretold cards: ").append(asJson(context.myForetold())).append("\n");
         
         String playableStr = context.playableCards() == null ? "Unknown" : context.playableCards().toString();
         prompt.append("Playable Cards: ").append(playableStr).append("\n");
         prompt.append("Your Mana Base: ").append(context.myManaBase()).append("\n\n");
+
+        prompt.append("=== YOUR PREVIOUSLY REVEALED INFORMATION ===\n");
+        prompt.append("Historical observations only; cards may have moved or changed since they were revealed.\n");
+        for (PrivateObservation observation : context.myObservations()) {
+            prompt.append("- Turn ").append(observation.turnNumber()).append(", player ")
+                    .append(observation.targetSeat()).append(", zone ").append(asJson(observation.zone()))
+                    .append(", source ").append(asJson(observation.sourceCardName()))
+                    .append(", observed ").append(observation.observedAt())
+                    .append("; card: ").append(asJson(observation.cardName()))
+                    .append("; type: ").append(asJson(observation.typeLine()))
+                    .append("; cost: ").append(asJson(observation.manaCost()))
+                    .append("; text: ").append(asJson(observation.cardText())).append("\n");
+        }
+        prompt.append("\n");
+
+        prompt.append("=== YOUR RECENT DECISION REVIEWS ===\n");
+        prompt.append("These are review records, not evidence that game actions were executed.\n");
+        for (DecisionHistoryView decision : context.myRecentDecisions()) {
+            prompt.append("- Turn ").append(decision.turnNumber()).append(", ").append(decision.phase())
+                    .append(", ").append(decision.decisionType()).append(", result ").append(decision.result())
+                    .append("; request: ").append(asJson(decision.decisionReason()))
+                    .append("; response: ").append(asJson(decision.decisionText()))
+                    .append("; rejection reason: ").append(asJson(decision.rejectionReason()))
+                    .append("; resolved: ").append(decision.resolvedAt()).append("\n");
+        }
+        prompt.append("\n");
         
         // Memory
         prompt.append("=== YOUR MEMORY ===\n");
@@ -283,5 +363,13 @@ public class ContextAssemblyService {
         prompt.append("You: ");
         
         return prompt.toString();
+    }
+
+    private String asJson(Object value) {
+        try {
+            return objectMapper.writeValueAsString(value);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Could not serialize AI decision context.", e);
+        }
     }
 }

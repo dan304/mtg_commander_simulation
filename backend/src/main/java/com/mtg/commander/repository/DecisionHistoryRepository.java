@@ -4,6 +4,7 @@ import com.mtg.commander.model.DecisionHistory;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
@@ -22,6 +23,9 @@ public interface DecisionHistoryRepository extends JpaRepository<DecisionHistory
      */
     List<DecisionHistory> findByGameSessionIdAndPlayerSeatOrderByCreatedAtDesc(
             Long gameSessionId, int playerSeat);
+
+    List<DecisionHistory> findByGameSessionIdAndPlayerSeatOrderByResolvedAtDescIdDesc(
+            Long gameSessionId, int playerSeat, Pageable pageable);
     
     /**
      * Get decision history within a time range (for context assembly).

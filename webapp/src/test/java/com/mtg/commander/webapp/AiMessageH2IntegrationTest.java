@@ -3,6 +3,8 @@ package com.mtg.commander.webapp;
 import com.mtg.commander.dto.AiAdminQueueDtos;
 import com.mtg.commander.model.AiAdminQueueItem;
 import com.mtg.commander.model.GameSession;
+import com.mtg.commander.model.Player;
+import com.mtg.commander.model.PlayerGameState;
 import com.mtg.commander.repository.AiAdminQueueItemRepository;
 import com.mtg.commander.repository.AiAdminQueueReplyRepository;
 import com.mtg.commander.repository.GameSessionRepository;
@@ -113,6 +115,16 @@ class AiMessageH2IntegrationTest {
     void persistsExistingSubmissionsAndConcurrentResponses() throws Exception {
         GameSession game = new GameSession();
         game.setSlotKey("h2-ai-messaging");
+        for (int seat : List.of(2, 3)) {
+            Player player = new Player();
+            player.setName("Player " + seat);
+            PlayerGameState state = new PlayerGameState();
+            state.setGameSession(game);
+            state.setPlayer(player);
+            state.setPlayerId(seat);
+            state.setDisplayName("Player " + seat);
+            game.getPlayers().add(state);
+        }
         game = games.saveAndFlush(game);
         activeGames.activate(game);
         seats.setHuman(2, false);
@@ -125,7 +137,9 @@ class AiMessageH2IntegrationTest {
 
         CountDownLatch slowStarted = new CountDownLatch(1);
         CountDownLatch releaseSlow = new CountDownLatch(1);
-        when(ollama.generate(eq("slow"), argThat(prompt -> prompt != null && prompt.contains("Admin: first")))).thenAnswer(invocation -> {
+        when(ollama.generate(eq("slow"), argThat(prompt -> prompt != null
+                && prompt.contains("Admin: first") && prompt.contains("PUBLIC SAVED GAME STATE")
+                && prompt.contains("YOUR PRIVATE INFORMATION")))).thenAnswer(invocation -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
             slowStarted.countDown();
             if (!releaseSlow.await(10, TimeUnit.SECONDS)) {

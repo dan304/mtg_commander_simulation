@@ -48,6 +48,7 @@ class AiMessageServiceTest {
         @Bean OllamaClient ollama() { return mock(OllamaClient.class); }
         @Bean AiAdminQueueItemRepository items() { return mock(AiAdminQueueItemRepository.class); }
         @Bean AiConversationService conversationService() { return mock(AiConversationService.class); }
+        @Bean ContextAssemblyService contextAssembly() { return mock(ContextAssemblyService.class); }
         @Bean Clock clock() { return Clock.systemUTC(); }
         @Bean TransactionTemplate transactions() {
             PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
@@ -63,13 +64,14 @@ class AiMessageServiceTest {
     @Autowired OllamaClient ollama;
     @Autowired AiAdminQueueItemRepository items;
     @Autowired AiConversationService conversationService;
+    @Autowired ContextAssemblyService contextAssembly;
     @Autowired TransactionTemplate transactions;
     private final ConcurrentHashMap<Long, AiAdminQueueItem> stored = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<Long, CountDownLatch> completions = new ConcurrentHashMap<>();
 
     @BeforeEach
     void setUp() {
-        reset(activeGames, seats, ollama, items, conversationService);
+        reset(activeGames, seats, ollama, items, conversationService, contextAssembly);
         stored.clear();
         completions.clear();
         GameSession game = new GameSession();
@@ -78,7 +80,7 @@ class AiMessageServiceTest {
         when(seats.listSeats()).thenReturn(List.of(new PlayerSeatDto(2, false), new PlayerSeatDto(3, false)));
         when(seats.getOllamaModel(2)).thenReturn("slow-model");
         when(seats.getOllamaModel(3)).thenReturn("fast-model");
-        when(conversationService.assemblePrompt(any(), anyInt(), any()))
+        when(contextAssembly.assembleMessage(any(), anyInt(), any()))
                 .thenAnswer(invocation -> invocation.getArgument(2));
         AtomicLong ids = new AtomicLong();
         when(items.save(any(AiAdminQueueItem.class))).thenAnswer(invocation -> {
@@ -188,7 +190,7 @@ class AiMessageServiceTest {
         doThrow(new TaskRejectedException("full")).when(rejectedWorker)
                 .process(any(), any(), anyInt(), any(), any());
         AiMessageService rejecting = new AiMessageService(activeGames, seats, rejectedWorker, items,
-                transactions, Clock.systemUTC(), "default", conversationService);
+                transactions, Clock.systemUTC(), "default", conversationService, contextAssembly);
         assertThatThrownBy(() -> rejecting.sendMessage(2, "hello"))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("queue is full");
         verify(rejectedWorker).fail(1L, "The AI message queue is full. Please try again later.");
@@ -204,7 +206,7 @@ class AiMessageServiceTest {
 
     @Test
     void promptAssemblyFailureMarksMessageFailed() {
-        when(conversationService.assemblePrompt(1L, 2, "hello"))
+        when(contextAssembly.assembleMessage(1L, 2, "hello"))
                 .thenThrow(new IllegalStateException("History unavailable"));
 
         assertThatThrownBy(() -> service.sendMessage(2, "hello"))

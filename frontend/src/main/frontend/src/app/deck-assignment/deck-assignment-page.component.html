@@ -53,6 +53,27 @@
                 (change)="onHumanChange(assignment.playerId, $event)" />
               Human
             </label>
+            @if (isHuman(assignment.playerId)) {
+              <label class="human-toggle">
+                <input
+                  type="checkbox"
+                  [checked]="pinEnabled(assignment.playerId)"
+                  [disabled]="isSaving || savingHumans.has(assignment.playerId)"
+                  (change)="onPinChange(assignment.playerId, $event)" />
+                Require PIN
+              </label>
+              <label [for]="'pin-player-' + assignment.playerId">Player PIN</label>
+              <input
+                [id]="'pin-player-' + assignment.playerId"
+                type="text"
+                readonly
+                [value]="pinEnabled(assignment.playerId) ? 'Enabled - PIN hidden' : 'Not required'" />
+              @if (pinEnabled(assignment.playerId)) {
+                <button type="button" class="secondary-button" (click)="regeneratePin(assignment.playerId)">
+                  Regenerate PIN
+                </button>
+              }
+            }
             <label [for]="'model-player-' + assignment.playerId">Ollama model</label>
             <select
               [id]="'model-player-' + assignment.playerId"
@@ -126,6 +147,17 @@
       <p>{{keyDialog.copied ? 'The key was copied to the clipboard.' : 'Copy the key manually (clipboard not available).'}}</p>
       <input type="text" readonly class="key-value" [value]="keyDialog.apiKey" (focus)="$any($event.target).select()" />
       <button type="button" class="secondary-button" (click)="closeKeyDialog()">Close</button>
+    </div>
+  </div>
+}
+
+@if (pinDialog) {
+  <div class="key-backdrop" (click)="closePinDialog()">
+    <div class="key-dialog" role="dialog" aria-modal="true" aria-label="Player PIN" (click)="$event.stopPropagation()">
+      <h3>PIN of player {{pinDialog.seat}}</h3>
+      <p>This PIN is shown once. Store it now; it cannot be read again.</p>
+      <input type="text" readonly class="key-value" [value]="pinDialog.pin" (focus)="$any($event.target).select()" />
+      <button type="button" class="secondary-button" (click)="closePinDialog()">Close</button>
     </div>
   </div>
 }

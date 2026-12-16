@@ -100,10 +100,10 @@ All backend code compiles without errors or checkstyle violations.
 8. **Write comprehensive tests** - Unit and integration test coverage
 
 ### Low Priority
-9. **Performance optimization** - Cache frequently accessed data
-10. **Add decision timeouts** - Auto-resolve stale decisions
+9. **Performance optimization** - Cache frequently accessed data - all zones in the game change content frequently, even deck card order because shuffling happens, so caching sounds nice, but makes little sense
+10. **Add decision timeouts** - Auto-resolve stale decisions - auto decline to prevent rewarding decision request spam
 11. **Implement decision priorities** - Handle multiple pending decisions
-12. **Add analytics** - Track decision patterns and AI performance
+12. **Add analytics** - Track decision patterns and AI performance - much later, not needed right now!
 
 ## Files Created
 

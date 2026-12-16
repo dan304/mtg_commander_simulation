@@ -53,4 +53,24 @@ public class PlayerSeatController {
     public Map<String, String> regenerateApiKey(@PathVariable int seat) {
         return Map.of("apiKey", seatService.regenerateApiKey(seat));
     }
+
+    @PutMapping("/{seat}/pin")
+    public Map<String, Object> setPin(@PathVariable int seat,
+                                      @RequestBody Map<String, Boolean> body) {
+        if (!body.containsKey("enabled")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "enabled is required.");
+        }
+        if (Boolean.TRUE.equals(body.get("enabled"))) {
+            String pin = seatService.enablePin(seat);
+            return Map.of("pinEnabled", true, "pin", pin);
+        }
+        seatService.disablePin(seat);
+        return Map.of("pinEnabled", false);
+    }
+
+    @PostMapping("/{seat}/pin")
+    public Map<String, Object> regeneratePin(@PathVariable int seat) {
+        String pin = seatService.regeneratePin(seat);
+        return Map.of("pinEnabled", true, "pin", pin);
+    }
 }

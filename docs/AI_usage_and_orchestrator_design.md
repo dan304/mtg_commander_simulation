@@ -12,12 +12,16 @@ Only verified, narrowly scoped items are checked. The orchestrator is **not yet 
 - [x] Require a human admin session and CSRF protection for the new orchestrator and action HTTP routes.
 - [x] Validate the action-request player key and resolve its seat rather than assuming seat 1.
 - [x] Assemble the requested seat's hand without including another seat's hand; identify the decision owner separately from the active turn player.
+- [x] Include the saved public board, life totals and public zones in decision and direct admin-message prompts using face-down-safe projections.
+- [x] Include bounded, game- and seat-scoped decision reviews and previously revealed information in prompts, identified as historical rather than current game events.
 - [x] Deliver an explicitly selected AI decision asynchronously, with retry after a model failure and recovery of interrupted deliveries.
 - [x] Use seat-scoped conversation entries and summaries in AI prompts; do not include another seat's private message when sharing an admin reply.
 - [x] Provide admin controls for creating and routing AI decisions and recording supported responses without claiming to execute game actions.
 - [x] Show individual access requests in the administration queue, including unexpired pending requests from before the migration.
 - [x] Draft an allow/deny decision and optional reason locally; submit it separately with a server-validated 1-99 quantity and a scoped, single-use lease.
-- [ ] Route decisions to human players and AI models, persist their responses, and resume interrupted chains.
+- [x] Route decisions to human players and AI models, persist their responses, and resume interrupted chains.
+- [x] Add optional per-human-seat four-digit PIN login in Deck Assignment; show each generated PIN once to the authenticated admin and store only its hash. Deck Assignement can be renamed to Player Config, this is also where checkboxes , one per Player , allow the admin to set if that human player needs to use a pin (displayed next to it in a read only field after clicking the checkbox). if that new checkbox is not checked, no PIN required for use of the game UI and its given information in the frontend
+- [x] Enforce protected-seat access for game data and actions on the server while preserving the default shared-device mode.
 - [ ] Complete public game context, recent events, conversation history, and reliable playable-card and mana information.
 - [ ] Implement action proposal validation, admin review, rejection feedback, and execution of approved actions.
 - [ ] Integrate batched, parameter-bound lease requests into the administration queue and send decisions only on explicit submission.
@@ -31,12 +35,28 @@ return an explicit error rather than claiming success.
 Older conversation summaries are retained in the database but excluded from prompts and the summary
 editor because their source messages may not have been seat-scoped. A new summary can be generated once
 enough seat-scoped history exists, or the administrator can enter a replacement. Applying the new schema migration
-is required; PostgreSQL migration testing remains outstanding.
+is required. An isolated PostgreSQL 15 upgrade test covers the orchestrator migrations and pending-request
+backfill with representative existing records; an upgrade of a real backup has not been tested.
+To repeat the isolated test in PowerShell, set `$env:RUN_POSTGRES_MIGRATION_TEST='true'` and run
+`mvn -pl webapp -am "-Dtest=PostgresOrchestratorMigrationTest" "-Dsurefire.failIfNoSpecifiedTests=false" test`.
+It requires Docker and a local PostgreSQL 15 image; it does not modify the active database.
+
+Decision and direct admin-message prompts describe the saved game, not unsaved browser changes. They include public zone cards and
+counts, the decision owner's hand and face-down foretold cards, and up to ten of that seat's reviews and
+twenty of its recorded reveals. Reveals may be stale. Public event history, playable-card legality, mana
+availability and stack size remain unavailable rather than being inferred.
 
 Human players use their own player area and interaction menu on `/cmdgame`; ordinary moves remain
 drag-and-drop and do not require a separate announcement. Future orchestrator-backed interactions
 use the seat associated with that menu and the clicked on option (scry, draw cards, etc...) and resolve its player identity internally, without asking the
 human player to enter an API key. The interaction menu will be expanded in a later step.
+Shared-device play requires no login by default. When an administrator enables login for a human seat,
+the generated four-digit PIN should be shown once and stored as a hash; a forgotten PIN must be
+regenerated. The game-state API now projects private deck and hand zones for seats that are not the authenticated
+protected seat. Protected-seat saves merge only the authenticated player's submitted state into the
+saved game. Unauthenticated mutations are blocked while PIN-protected seats exist, and token/stack
+actions are restricted to the authenticated seat or the administrator. Default shared-device mode is
+preserved while no human seat has PIN protection enabled.
 
 Single-request approvals from the queue grant one use for ten minutes. The request's scope, target,
 zone and filter are bound server-side; a hand-view lease reveals the whole hand rather than limiting
@@ -44,6 +64,10 @@ the number of cards. An approval or denial is saved for the requesting seat's ne
 not automatically wake the AI. Clearing the queue removes notifications, not the underlying access
 requests; outstanding requests remain available in Endpoints Overview. Batched requests, automatic
 delivery, and the orchestrator-only tool boundary remain unimplemented.
+Action proposals are now validated against the saved game for hand membership, battlefield targets,
+owned attackers, supported phases and trigger choices. Rejections require a reason and persist the
+proposal in decision history while sending rejection feedback to the queue. Approved proposal execution
+still returns an explicit not-implemented response and does not claim that game state changed.
 
 ## Purpose
 

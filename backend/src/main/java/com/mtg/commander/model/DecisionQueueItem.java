@@ -55,6 +55,9 @@ public class DecisionQueueItem {
     @Column(name = "message_queue_item_id")
     private Long messageQueueItemId;
 
+    @Column(name = "action_payload", columnDefinition = "text")
+    private String actionPayload;
+
     @PrePersist
     private void beforeInsert() {
         if (createdAt == null) {

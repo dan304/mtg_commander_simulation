@@ -1189,6 +1189,12 @@
         </createIndex>
     </changeSet>
 
+    <changeSet id="decision-action-payload" author="developer">
+        <addColumn tableName="decision_queue">
+            <column name="action_payload" type="TEXT"/>
+        </addColumn>
+    </changeSet>
+
     <changeSet id="ai-admin-queue-original-message" author="developer">
         <addColumn tableName="ai_admin_queue_items">
             <column name="admin_message" type="TEXT"/>
@@ -1204,6 +1210,18 @@
                 <constraints nullable="false"/>
             </column>
         </addColumn>
+    </changeSet>
+
+    <changeSet id="human-seat-pin-login" author="developer">
+        <addColumn tableName="player_seats">
+            <column name="pin_enabled" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <column name="pin_hash" type="VARCHAR(255)"/>
+        </addColumn>
+        <sql>ALTER TABLE player_seats ADD CONSTRAINT player_seats_pin_state_check
+             CHECK ((pin_enabled = FALSE AND pin_hash IS NULL)
+                 OR (pin_enabled = TRUE AND pin_hash IS NOT NULL))</sql>
     </changeSet>
 
     <changeSet id="ai-admin-queue-access-request" author="developer">

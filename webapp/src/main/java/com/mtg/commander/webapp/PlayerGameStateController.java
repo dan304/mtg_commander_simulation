@@ -18,23 +18,28 @@ import java.util.List;
 @CrossOrigin(origins = "http://localhost:4201")
 public class PlayerGameStateController {
     private final PlayerGameStateService service;
+    private final SeatAccessService seatAccess;
 
-    public PlayerGameStateController(PlayerGameStateService service) {
+    public PlayerGameStateController(PlayerGameStateService service, SeatAccessService seatAccess) {
         this.service = service;
+        this.seatAccess = seatAccess;
     }
 
     @GetMapping
     public List<PlayerGameStateDto> findByPlayer(@RequestParam Long playerId) {
+        seatAccess.authorizeSharedOrAdminMutation("view player states");
         return service.findByPlayer(playerId);
     }
 
     @GetMapping("/{id}")
     public PlayerGameStateDto load(@PathVariable Long id) {
+        seatAccess.authorizeSharedOrAdminMutation("view player state");
         return service.load(id);
     }
 
     @PutMapping("/{id}")
     public PlayerGameStateDto save(@PathVariable Long id, @RequestBody PlayerGameStateDto state) {
+        seatAccess.authorizeSharedOrAdminMutation("save player state");
         return service.save(id, state);
     }
 }

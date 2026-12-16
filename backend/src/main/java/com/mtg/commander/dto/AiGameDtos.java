@@ -34,6 +34,15 @@ public final class AiGameDtos {
     public record PlayerZone(int playerId, List<Card> cards) {
     }
 
+    public record PublicPlayerState(
+            PlayerSummary player,
+            List<Card> battlefield,
+            List<Card> lands,
+            List<Card> graveyard,
+            List<Card> exile,
+            List<Card> commandZone) {
+    }
+
     public record PlayerTokenStacks(int playerId, List<TokenStack> stacks) {
     }
 

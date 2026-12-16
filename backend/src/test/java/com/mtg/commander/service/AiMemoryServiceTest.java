@@ -8,6 +8,7 @@ import com.mtg.commander.repository.AiRevealedObservationRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.data.domain.PageRequest;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -85,5 +86,14 @@ class AiMemoryServiceTest {
 
         assertThat(service.getRevealedInformation(2)).isEmpty();
         verify(observations).findByGameSessionIdAndRecipientSeatOrderByObservedAtAsc(42L, 2);
+    }
+
+    @Test
+    void promptObservationsAreBoundedAndScopedToGameAndRecipient() {
+        when(observations.findByGameSessionIdAndRecipientSeatOrderByObservedAtDescIdDesc(42L, 2,
+                PageRequest.of(0, 20))).thenReturn(List.of());
+        assertThat(service.getRecentRevealedInformation(42L, 2)).isEmpty();
+        verify(observations).findByGameSessionIdAndRecipientSeatOrderByObservedAtDescIdDesc(42L, 2,
+                PageRequest.of(0, 20));
     }
 }

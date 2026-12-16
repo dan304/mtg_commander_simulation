@@ -116,35 +116,40 @@ export class GameStateApiService {
   constructor(private readonly http: HttpClient) {}
 
   load(slot: string): Observable<GameStateDto> {
-    return this.http.get<GameStateDto>(`${this.apiUrl}/${encodeURIComponent(slot)}`);
+    return this.http.get<GameStateDto>(`${this.apiUrl}/${encodeURIComponent(slot)}`, { withCredentials: true });
   }
 
   save(slot: string, state: LoadedGameState): Observable<GameStateDto> {
-    return this.http.put<GameStateDto>(`${this.apiUrl}/${encodeURIComponent(slot)}`, this.toStateDto(slot, state));
+    return this.http.put<GameStateDto>(`${this.apiUrl}/${encodeURIComponent(slot)}`,
+      this.toStateDto(slot, state), { withCredentials: true });
   }
 
   saveLatest(state: LoadedGameState): Observable<GameStateDto> {
-    return this.http.put<GameStateDto>(`${this.apiUrl}/latest`, this.toStateDto(state.slotKey, state));
+    return this.http.put<GameStateDto>(`${this.apiUrl}/latest`,
+      this.toStateDto(state.slotKey, state), { withCredentials: true });
   }
 
   createSave(title: string, state: LoadedGameState): Observable<GameStateDto> {
-    return this.http.post<GameStateDto>(`${this.apiUrl}/saves`, { title, state: this.toStateDto(state.slotKey, state) });
+    return this.http.post<GameStateDto>(`${this.apiUrl}/saves`,
+      { title, state: this.toStateDto(state.slotKey, state) }, { withCredentials: true });
   }
 
   getPlannedPlay(): Observable<unknown> {
-    return this.http.get(`${this.aiApiUrl}/game/planned-play`);
+    return this.http.get(`${this.aiApiUrl}/game/planned-play`, { withCredentials: true });
   }
 
   updatePlannedPlay(play: unknown): Observable<unknown> {
-    return this.http.put(`${this.aiApiUrl}/game/planned-play`, play);
+    return this.http.put(`${this.aiApiUrl}/game/planned-play`, play, { withCredentials: true });
   }
 
   createTokens(slot: string, request: unknown): Observable<GameStateDto> {
-    return this.http.post<GameStateDto>(`${this.apiUrl}/${encodeURIComponent(slot)}/tokens`, request);
+    return this.http.post<GameStateDto>(`${this.apiUrl}/${encodeURIComponent(slot)}/tokens`,
+      request, { withCredentials: true });
   }
 
   actOnStack(slot: string, request: unknown): Observable<unknown> {
-    return this.http.post(`${this.apiUrl}/${encodeURIComponent(slot)}/battlefield/stacks/action`, request);
+    return this.http.post(`${this.apiUrl}/${encodeURIComponent(slot)}/battlefield/stacks/action`,
+      request, { withCredentials: true });
   }
 
   private toStateDto(slot: string, state: LoadedGameState): GameStateDto {

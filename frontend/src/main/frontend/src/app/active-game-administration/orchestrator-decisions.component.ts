@@ -14,6 +14,7 @@ import { PlayerSeat } from '../../services/PlayerSeatApiService';
 export class OrchestratorDecisionsComponent implements OnInit, OnChanges, OnDestroy {
   @Input() slotKey: string | null = null;
   @Input() aiSeats: PlayerSeat[] = [];
+  @Input() seats: PlayerSeat[] = [];
   @Input() queue: AiAdminQueue | null = null;
   @Output() queueRefresh = new EventEmitter<void>();
 
@@ -74,7 +75,7 @@ export class OrchestratorDecisionsComponent implements OnInit, OnChanges, OnDest
 
   create(): void {
     if (this.busy || !this.slotKey || this.playerSeat === null || !this.reason.trim()
-        || !this.aiSeats.some(seat => seat.seat === this.playerSeat)) {
+        || !this.seats.some(seat => seat.seat === this.playerSeat)) {
       return;
     }
     const slotKey = this.slotKey;
@@ -141,7 +142,12 @@ export class OrchestratorDecisionsComponent implements OnInit, OnChanges, OnDest
     this.busy = true;
     this.error = '';
     this.status = '';
-    this.api.resolveDecision(decision.id, result, result === 'REJECTED' ? rejectionReason : null).subscribe({
+    const responseItem = this.queue?.items.find(item => item.id === decision.messageQueueItemId);
+    const decisionText = result === 'APPROVED'
+      ? responseItem?.decision?.choice ?? responseItem?.move?.comment ?? null
+      : null;
+    this.api.resolveDecision(decision.id, result, result === 'REJECTED' ? rejectionReason : null,
+      decisionText).subscribe({
       next: () => {
         this.busy = false;
         if (this.slotKey === slotKey) {

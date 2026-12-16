@@ -145,7 +145,7 @@ public class AiMulliganService {
     }
 
     private static AiGameDtos.PrivateCard privateCard(GameCardInstance card) {
-        return new AiGameDtos.PrivateCard(card.getId(), card.getName(), card.getText(), card.getManaCost(),
+        return new AiGameDtos.PrivateCard(card.getId(), card.getName(), card.getText(), card.getManaCostString(),
                 card.getTypeLine(), card.isFaceDown(), card.isForetold());
     }
 

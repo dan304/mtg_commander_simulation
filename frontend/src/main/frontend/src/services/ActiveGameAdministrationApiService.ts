@@ -70,8 +70,10 @@ export class ActiveGameAdministrationApiService {
     return this.admin.post<void>(`/orchestrator/decisions/${id}/route`);
   }
 
-  resolveDecision(id: number, result: 'APPROVED' | 'REJECTED', rejectionReason: string | null): Observable<void> {
-    return this.admin.post<void>(`/orchestrator/decisions/${id}/resolve`, { result, rejectionReason, decisionText: null });
+  resolveDecision(id: number, result: 'APPROVED' | 'REJECTED', rejectionReason: string | null,
+                  decisionText: string | null = null): Observable<void> {
+    return this.admin.post<void>(`/orchestrator/decisions/${id}/resolve`,
+      { result, rejectionReason, decisionText });
   }
 
   getSummary(seat: number): Observable<AiConversationSummary> {

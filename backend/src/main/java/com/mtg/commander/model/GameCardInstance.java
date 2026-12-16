@@ -16,6 +16,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 
+import java.beans.Transient;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -43,7 +44,7 @@ public class GameCardInstance {
     private String text;
 
     @Column(name = "mana_cost", length = 100)
-    private String manaCost;
+    private String manaCostString;
 
     @Column(name = "type_line", length = 255)
     private String typeLine;
@@ -120,6 +121,9 @@ public class GameCardInstance {
             inverseJoinColumns = @JoinColumn(name = "attached_card_id", unique = true))
     private Set<GameCardInstance> attachedCards = new HashSet<>();
 
+    @Transient
+    private ManaCost manaCostDetail;
+
     public Long getId() {
         return id;
     }
@@ -156,12 +160,12 @@ public class GameCardInstance {
         this.text = text;
     }
 
-    public String getManaCost() {
-        return manaCost;
+    public String getManaCostString() {
+        return manaCostString;
     }
 
-    public void setManaCost(String manaCost) {
-        this.manaCost = manaCost;
+    public void setManaCostString(String manaCostString) {
+        this.manaCostString = manaCostString;
     }
 
     public String getTypeLine() {
@@ -349,4 +353,47 @@ public class GameCardInstance {
     public Set<GameCardInstance> getAttachedCards() {
         return attachedCards;
     }
+
+    public ManaCost getManaCost() {
+        if(manaCostDetail == null){
+           this.manaCostDetail = this.parseManaCostFromString(this.manaCostString);
+        }
+
+        return manaCostDetail;
+    }
+
+    /**
+     * Parse the manaString, return regular
+     * @return
+     */
+    private ManaCost parseManaCostFromString(String manaCostString) {
+        manaCostDetail = new ManaCost();
+        String[] manaBrokenDown = this.getManaCostString().split("}");
+        for(String manaPiece: manaBrokenDown){
+            // filter out { and Phyrexian optional manacost
+            manaPiece = manaPiece.replace("{", "").replace("/P", "");
+            // only 1 character relevant for mana cost
+            manaPiece = manaPiece.substring(0, 1);
+            switch (manaPiece) {
+                case "W":
+                case "R":
+                case "B":
+                case "G":
+                case "U":
+                    manaCostDetail.addColourToMap(manaPiece, 1);
+                    break;
+                default:
+                    try {
+                        // colourless mana
+                        manaCostDetail.addColourToMap("cl",  Integer.parseInt(manaPiece));
+                    } catch(NumberFormatException nfe){
+                        // nothing
+                    }
+                    break;
+            }
+        }
+        return manaCostDetail;
+    }
+
+
 }

@@ -7,6 +7,7 @@ import com.mtg.commander.model.GameSession;
 import com.mtg.commander.repository.AiPrivateNoteRepository;
 import com.mtg.commander.repository.AiRevealedObservationRepository;
 import org.springframework.http.HttpStatus;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -44,9 +45,14 @@ public class AiMemoryService {
     @Transactional(readOnly = true)
     public Note getNote(int seat) {
         GameSession game = activeGameService.getActiveGame();
-        return notes.findByGameSessionIdAndSeat(game.getId(), seat)
+        return getNote(game.getId(), seat);
+    }
+
+    @Transactional(readOnly = true)
+    public Note getNote(long gameId, int seat) {
+        return notes.findByGameSessionIdAndSeat(gameId, seat)
                 .map(AiMemoryService::toNote)
-                .orElse(new Note(game.getId(), seat, "", null));
+                .orElse(new Note(gameId, seat, "", null));
     }
 
     @Transactional
@@ -68,6 +74,14 @@ public class AiMemoryService {
     public List<RevealedInformation> getRevealedInformation(int seat) {
         GameSession game = activeGameService.getActiveGame();
         return observations.findByGameSessionIdAndRecipientSeatOrderByObservedAtAsc(game.getId(), seat).stream()
+                .map(AiMemoryService::toRevealedInformation)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<RevealedInformation> getRecentRevealedInformation(long gameId, int seat) {
+        return observations.findByGameSessionIdAndRecipientSeatOrderByObservedAtDescIdDesc(
+                        gameId, seat, PageRequest.of(0, 20)).stream()
                 .map(AiMemoryService::toRevealedInformation)
                 .toList();
     }

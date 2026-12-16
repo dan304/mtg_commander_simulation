@@ -1,8 +1,11 @@
 import { NgModule } from '@angular/core';
 import { BrowserModule } from '@angular/platform-browser';
+import { FormsModule } from '@angular/forms';
 import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
 import Aura from '@primeuix/themes/aura';
 import { providePrimeNG } from 'primeng/config';
+import { DialogModule } from 'primeng/dialog';
+import { PasswordModule } from 'primeng/password';
 
 import { AppComponent } from './app.component';
 import { HomeComponent } from './home.component';
@@ -39,6 +42,9 @@ const routes: Routes = [
   ],
   imports: [
     BrowserModule,
+    FormsModule,
+    DialogModule,
+    PasswordModule,
     GamePageModule,
     DatabaseOverviewModule,
     CardAreaPreviewModule,

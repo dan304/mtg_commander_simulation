@@ -26,11 +26,12 @@ public class AiMessageService {
     private final Clock clock;
     private final String defaultModel;
     private final AiConversationService conversationService;
+    private final ContextAssemblyService contextAssembly;
 
     public AiMessageService(ActiveGameService activeGames, PlayerSeatService seats, AiMessageWorker worker,
                             AiAdminQueueItemRepository items, TransactionTemplate transactions, Clock clock,
                             @Value("${app.ollama.model:qwen3:8b}") String defaultModel,
-                            AiConversationService conversationService) {
+                            AiConversationService conversationService, ContextAssemblyService contextAssembly) {
         this.activeGames = activeGames;
         this.seats = seats;
         this.worker = worker;
@@ -39,6 +40,7 @@ public class AiMessageService {
         this.clock = clock;
         this.defaultModel = defaultModel;
         this.conversationService = conversationService;
+        this.contextAssembly = contextAssembly;
     }
 
     public AiAdminQueueItem sendMessage(int targetSeat, String message) {
@@ -87,7 +89,7 @@ public class AiMessageService {
         if (!isHumanTarget) {
             try {
                 // Assemble prompt with conversation memory and trigger summarization if needed
-                String fullPrompt = conversationService.assemblePrompt(game.getId(), targetSeat, message);
+                String fullPrompt = contextAssembly.assembleMessage(game.getId(), targetSeat, message);
                 conversationService.triggerSummarizationIfNeeded(game.getId(), targetSeat);
                 
                 worker.process(pending.getId(), game.getId(), targetSeat, model, fullPrompt);

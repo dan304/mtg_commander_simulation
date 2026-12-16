@@ -6,6 +6,7 @@ export interface PlayerSeat {
   seat: number;
   human: boolean;
   ollamaModel?: string | null;
+  pinEnabled?: boolean;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -34,5 +35,13 @@ export class PlayerSeatApiService {
 
   regenerateApiKey(seat: number): Observable<{ apiKey: string }> {
     return this.admin.post<{ apiKey: string }>(`/seats/${seat}/api-key`);
+  }
+
+  setPin(seat: number, enabled: boolean): Observable<{ pinEnabled: boolean; pin?: string }> {
+    return this.admin.put<{ pinEnabled: boolean; pin?: string }>(`/seats/${seat}/pin`, { enabled });
+  }
+
+  regeneratePin(seat: number): Observable<{ pinEnabled: boolean; pin: string }> {
+    return this.admin.post<{ pinEnabled: boolean; pin: string }>(`/seats/${seat}/pin`);
   }
 }

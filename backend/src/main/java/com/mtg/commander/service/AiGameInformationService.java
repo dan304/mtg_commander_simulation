@@ -66,6 +66,28 @@ public class AiGameInformationService {
                 .toList();
     }
 
+    List<AiGameDtos.PublicPlayerState> publicSnapshot(GameSession game) {
+        return game.getPlayers().stream()
+                .map(player -> new AiGameDtos.PublicPlayerState(playerSummary(player),
+                        publicCards(player.getBattlefield()), publicCards(player.getLands()),
+                        publicCards(player.getGraveyard()), publicCards(player.getExiled()),
+                        publicCards(player.getCommandZone())))
+                .toList();
+    }
+
+    List<AiGameDtos.PrivateCard> handForPlayer(GameSession game, int playerId) {
+        return requirePlayer(game, playerId).getHand().stream().map(this::privateCard).toList();
+    }
+
+    List<AiGameDtos.PrivateCard> foretoldForPlayer(GameSession game, int playerId) {
+        return requirePlayer(game, playerId).getExiled().stream()
+                .filter(card -> card.isForetold() && card.isFaceDown()).map(this::privateCard).toList();
+    }
+
+    private List<AiGameDtos.Card> publicCards(List<GameCardInstance> cards) {
+        return cards.stream().map(this::publicCard).toList();
+    }
+
     @Transactional(readOnly = true)
     public List<AiGameDtos.PlayerZone> getBattlefield() {
         return zones(PlayerGameState::getBattlefield);
@@ -114,7 +136,7 @@ public class AiGameInformationService {
                 && left.getToughnessIncreaseFromText() == right.getToughnessIncreaseFromText()
                 && Objects.equals(left.getName(), right.getName())
                 && Objects.equals(left.getText(), right.getText())
-                && Objects.equals(left.getManaCost(), right.getManaCost())
+                && Objects.equals(left.getManaCostString(), right.getManaCostString())
                 && Objects.equals(left.getTypeLine(), right.getTypeLine())
                 && Objects.equals(left.getPower(), right.getPower())
                 && Objects.equals(left.getToughness(), right.getToughness())
@@ -257,7 +279,11 @@ public class AiGameInformationService {
     }
 
     private PlayerGameState requirePlayer(int playerId) {
-        return activeGameService.getActiveGame().getPlayers().stream()
+        return requirePlayer(activeGameService.getActiveGame(), playerId);
+    }
+
+    private PlayerGameState requirePlayer(GameSession game, int playerId) {
+        return game.getPlayers().stream()
                 .filter(player -> player.getPlayerId() == playerId)
                 .findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown player seat."));
@@ -278,7 +304,7 @@ public class AiGameInformationService {
                 card.getName(),
                 false,
                 card.getText(),
-                card.getManaCost(),
+                card.getManaCostString(),
                 card.getTypeLine(),
                 List.copyOf(card.getColours()),
                 card.getPower(),
@@ -310,7 +336,7 @@ public class AiGameInformationService {
     }
 
     private AiGameDtos.PrivateCard privateCard(GameCardInstance card) {
-        return new AiGameDtos.PrivateCard(card.getId(), card.getName(), card.getText(), card.getManaCost(),
+        return new AiGameDtos.PrivateCard(card.getId(), card.getName(), card.getText(), card.getManaCostString(),
                 card.getTypeLine(), card.isFaceDown(), card.isForetold());
     }
 }

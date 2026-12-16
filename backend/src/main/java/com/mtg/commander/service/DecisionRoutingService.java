@@ -68,6 +68,9 @@ public class DecisionRoutingService {
             throw new IllegalStateException("Could not prepare decision delivery.");
         }
         try {
+            if (delivery.model() == null) {
+                return;
+            }
             worker.process(delivery.decisionId(), delivery.messageId(), delivery.gameId(),
                     delivery.seat(), delivery.model(), delivery.prompt());
         } catch (TaskRejectedException exception) {
@@ -95,7 +98,19 @@ public class DecisionRoutingService {
         LOG.info("Routing decision {} for player {} (human={})", decisionId, seat, isHuman);
 
         if (isHuman) {
-            throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED, "Human decision delivery is not yet available.");
+            AiAdminQueueItem message = new AiAdminQueueItem();
+            message.setGameSessionId(game.getId());
+            message.setSenderSeat(seat);
+            message.setKind("DECISION");
+            message.setDecision(null);
+            message.setMove(null);
+            message.setAdminMessage(decision.getDecisionReason());
+            message.setStatus(AiAdminQueueItem.STATUS_PENDING);
+            message.setCreatedAt(clock.instant());
+            message = messages.save(message);
+            decision.setMessageQueueItemId(message.getId());
+            decision.setStatus(DecisionQueueItem.STATUS_WAITING);
+            return new Delivery(decisionId, message.getId(), game.getId(), seat, null, null);
         }
         String assigned = playerSeatService.getOllamaModel(seat);
         String model = assigned == null || assigned.isBlank() ? defaultModel : assigned;

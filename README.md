@@ -32,6 +32,29 @@ It sets the specified version; it does not increment it automatically.
 - Card area with horizontal scrolling and a highlighted selected card
 - Active Game Administration offers editable, database-backed turn and response message templates
 
+## Database backups
+
+Log in as an administrator and select **Backup full DB** at the bottom of Database Overview.
+The server runs `pg_dump` against the configured PostgreSQL database and writes a uniquely named
+custom-format `.dump` archive to the project's `db-backups` directory. Only a successful dump
+appears as a completed backup; warnings also cause the backup to fail. The directory is ignored by Git; restrict filesystem access because
+the archive contains database data, including sensitive values. Copy backups to separate storage.
+
+The configured database user must be able to read all database objects and rows. `pg_dump` must be
+at least as new as the PostgreSQL server. The default configuration runs it inside the
+`commander-db` Docker container and connects to the configured endpoint through
+`host.docker.internal`. To run a locally installed client instead, set
+`app.database-backup.docker-container` to an empty value and, if necessary, set
+`app.database-backup.pg-dump` to its executable path. Set `app.database-backup.docker-host` if
+the container needs a different hostname to reach a localhost database, and
+`app.database-backup.directory` to an absolute path when running outside the project tree.
+The JDBC URL must contain one host and no connection parameters.
+
+This is a backup of one database, not cluster-wide roles or tablespaces, and it does not include
+external files such as card artwork. Test restoration into a separate database with `pg_restore`;
+restoring with `--clean` removes existing objects, so do not restore into a live database without
+reviewing the consequences. PostgreSQL roles referenced by the dump must already exist when needed.
+
 ## Deck card art synchronization
 
 Use **Database Overview → Import Controls** to import a JSONL file of card image URLs, then sync

@@ -113,7 +113,7 @@
   </section>
 
   <app-orchestrator-decisions *ngIf="administrationReady" [slotKey]="game?.slotKey ?? null"
-      [aiSeats]="aiSeats" [queue]="queueComponent?.queue ?? null"
+      [aiSeats]="aiSeats" [seats]="seatConfigurations" [queue]="queueComponent?.queue ?? null"
       (queueRefresh)="queueComponent?.refresh()"></app-orchestrator-decisions>
 
   <section class="panel" aria-labelledby="message-heading">

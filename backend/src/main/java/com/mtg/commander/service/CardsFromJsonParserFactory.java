@@ -334,7 +334,7 @@ public class CardsFromJsonParserFactory {
             }
         }
         
-        mana.setColoredMana(coloredMana);
+        mana.setColouredMana(coloredMana);
         card.setMana(mana);
     }
     

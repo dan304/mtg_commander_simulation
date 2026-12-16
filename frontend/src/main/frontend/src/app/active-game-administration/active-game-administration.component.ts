@@ -22,6 +22,7 @@ export class ActiveGameAdministrationComponent implements OnInit, OnDestroy {
 
   templates: AdminMessageTemplate[] = [];
   aiSeats: PlayerSeat[] = [];
+  seatConfigurations: PlayerSeat[] = [];
   selectedTemplateId: number | null = null;
   targetSeat: number | null = null;
   message = '';
@@ -92,6 +93,7 @@ export class ActiveGameAdministrationComponent implements OnInit, OnDestroy {
     this.loadError = '';
     this.seats.listSeats().pipe(
       switchMap(seats => {
+        this.seatConfigurations = seats;
         this.aiSeats = seats.filter(seat => !seat.human);
         this.administrationReady = true;
         this.refreshGame();

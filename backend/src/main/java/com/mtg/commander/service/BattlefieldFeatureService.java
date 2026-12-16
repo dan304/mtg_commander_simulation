@@ -71,7 +71,7 @@ public class BattlefieldFeatureService {
                 token.setCatalogCard(template.getCatalogCard());
                 token.setName(template.getName());
                 token.setText(template.getText());
-                token.setManaCost(template.getManaCost());
+                token.setManaCostString(template.getManaCostString());
                 token.setTypeLine(template.getTypeLine());
                 token.setPower(template.getPower());
                 token.setToughness(template.getToughness());
@@ -79,7 +79,7 @@ public class BattlefieldFeatureService {
             } else {
                 token.setName(request.name().trim());
                 token.setText(buildCustomText(request.keywords()));
-                token.setManaCost("");
+                token.setManaCostString("");
                 token.setTypeLine(buildTypeLine(request.types()));
                 token.setPower(validateOneDigit(request.power(), "Power"));
                 token.setToughness(validateOneDigit(request.toughness(), "Toughness"));

@@ -151,7 +151,7 @@ public class GameSnapshotService {
         copy.setCatalogCard(source.getCatalogCard());
         copy.setName(source.getName());
         copy.setText(source.getText());
-        copy.setManaCost(source.getManaCost());
+        copy.setManaCostString(source.getManaCostString());
         copy.setTypeLine(source.getTypeLine());
         copy.setPower(source.getPower());
         copy.setToughness(source.getToughness());

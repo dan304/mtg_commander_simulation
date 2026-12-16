@@ -52,7 +52,7 @@ class AdminSecurityTest {
             PlayerSeatController.class, AiGameController.class, AdminMulliganController.class,
             AiMulliganController.class, AdminMessageTemplateController.class, AdminActiveGameController.class,
             AdminAiMessageController.class, OrchestratorController.class, ActionProposalController.class,
-            AdminAccessController.class})
+            AdminAccessController.class, AdminDatabaseBackupController.class})
     static class TestConfig {
         @Bean
         PlayerSeatService playerSeatService() {
@@ -100,6 +100,11 @@ class AdminSecurityTest {
         }
 
         @Bean
+        DatabaseBackupService databaseBackupService() {
+            return mock(DatabaseBackupService.class);
+        }
+
+        @Bean
         static org.springframework.context.support.PropertySourcesPlaceholderConfigurer placeholders() {
             return new org.springframework.context.support.PropertySourcesPlaceholderConfigurer();
         }
@@ -121,6 +126,8 @@ class AdminSecurityTest {
     private OrchestratorService orchestrator;
     @Autowired
     private AccessRecordService accessRecords;
+    @Autowired
+    private DatabaseBackupService databaseBackups;
 
     private MockMvc mvc;
 
@@ -161,6 +168,22 @@ class AdminSecurityTest {
                         .header("X-XSRF-TOKEN", xsrf.getValue()).contentType(APPLICATION_JSON).content(decision))
                 .andExpect(status().isNoContent());
         verify(accessRecords).decideFromQueue(12L, true, 3, "Three only");
+    }
+
+    @Test
+    void databaseBackupRequiresAdminSessionAndCsrf() throws Exception {
+        MvcResult login = mvc.perform(post("/api/admin/login").contentType(APPLICATION_JSON)
+                .content("{\"password\":\"secret\"}")).andExpect(status().isOk()).andReturn();
+        MockHttpSession human = (MockHttpSession) login.getRequest().getSession();
+        Cookie xsrf = login.getResponse().getCookie("XSRF-TOKEN");
+        mvc.perform(post("/api/admin/database/backup").session(human)).andExpect(status().isForbidden());
+        mvc.perform(post("/api/admin/database/backup").cookie(xsrf)
+                        .header("X-XSRF-TOKEN", xsrf.getValue())).andExpect(status().isUnauthorized());
+        when(databaseBackups.createBackup()).thenReturn(new DatabaseBackupService.BackupResult("backup.dump"));
+        mvc.perform(post("/api/admin/database/backup").session(human).cookie(xsrf)
+                        .header("X-XSRF-TOKEN", xsrf.getValue()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.fileName").value("backup.dump"));
+        verify(databaseBackups).createBackup();
     }
 
     @Test

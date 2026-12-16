@@ -22,6 +22,12 @@ public class PlayerSeat {
     @Column(name = "ollama_model")
     private String ollamaModel;
 
+    @Column(name = "pin_enabled", nullable = false)
+    private boolean pinEnabled;
+
+    @Column(name = "pin_hash", length = 255)
+    private String pinHash;
+
     protected PlayerSeat() {
     }
 
@@ -56,5 +62,21 @@ public class PlayerSeat {
 
     public void setOllamaModel(String ollamaModel) {
         this.ollamaModel = ollamaModel;
+    }
+
+    public boolean isPinEnabled() {
+        return pinEnabled;
+    }
+
+    public void setPinEnabled(boolean pinEnabled) {
+        this.pinEnabled = pinEnabled;
+    }
+
+    public String getPinHash() {
+        return pinHash;
+    }
+
+    public void setPinHash(String pinHash) {
+        this.pinHash = pinHash;
     }
 }

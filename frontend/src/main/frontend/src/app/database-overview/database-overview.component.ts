@@ -2,6 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ImportService, TableInfo } from '../import.service';
 import { forkJoin } from 'rxjs';
+import { AdminApiService } from '../../services/AdminApiService';
 
 @Component({
   selector: 'app-database-overview',
@@ -28,8 +29,11 @@ export class DatabaseOverviewComponent implements OnInit {
   deckUniqueTypesImported = 0;
   cardArtFile: File | null = null;
   tableInfo: TableInfo[] = [];
+  backupInProgress = false;
+  backupMessage = '';
+  backupError = '';
 
-  constructor(private importService: ImportService) { }
+  constructor(private importService: ImportService, private adminApi: AdminApiService) { }
 
   ngOnInit(): void {
     this.loadDatabaseStats();
@@ -145,6 +149,31 @@ export class DatabaseOverviewComponent implements OnInit {
       error: error => {
         this.importError = this.getErrorMessage(error);
         this.importInProgress = false;
+      }
+    });
+  }
+
+  backupDatabase(): void {
+    if (this.backupInProgress) {
+      return;
+    }
+    this.backupInProgress = true;
+    this.backupMessage = '';
+    this.backupError = '';
+    this.adminApi.post<{ fileName: string }>('/database/backup').subscribe({
+      next: result => {
+        this.backupMessage = `Backup saved on the server: ${result.fileName}`;
+        this.backupInProgress = false;
+      },
+      error: (error: unknown) => {
+        if (error instanceof HttpErrorResponse && (error.status === 401 || error.status === 403)) {
+          this.backupError = 'Please log in as an administrator using the header, then retry.';
+        } else if (error instanceof HttpErrorResponse && typeof error.error?.message === 'string') {
+          this.backupError = error.error.message;
+        } else {
+          this.backupError = 'Database backup failed. Check the server logs and retry.';
+        }
+        this.backupInProgress = false;
       }
     });
   }

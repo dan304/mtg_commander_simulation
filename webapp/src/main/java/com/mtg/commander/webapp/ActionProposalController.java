@@ -101,8 +101,15 @@ public class ActionProposalController {
     }
 
     private int resolveSeatFromApiKey(String apiKey) {
-        return seats.findSeatByApiKey(apiKey)
+        int seat = seats.findSeatByApiKey(apiKey)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED,
                         "A valid player identity is required."));
+        boolean aiControlled = seats.listSeats().stream()
+                .anyMatch(entry -> entry.seat() == seat && !entry.human());
+        if (!aiControlled) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Action proposals require an AI-controlled player seat.");
+        }
+        return seat;
     }
 }

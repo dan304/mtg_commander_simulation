@@ -122,4 +122,13 @@
       </div>
     </div>
   </div>
+  <section class="backup-controls" aria-labelledby="backup-heading">
+    <h3 id="backup-heading">Database backup</h3>
+    <p>Save a PostgreSQL backup on the server. Administrator login is required.</p>
+    <button type="button" class="refresh-btn" (click)="backupDatabase()" [disabled]="backupInProgress">
+      {{backupInProgress ? 'Creating backup...' : 'Backup full DB'}}
+    </button>
+    <p *ngIf="backupMessage" role="status">{{backupMessage}}</p>
+    <p *ngIf="backupError" role="alert">{{backupError}}</p>
+  </section>
 </main>

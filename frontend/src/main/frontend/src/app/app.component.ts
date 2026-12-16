@@ -20,6 +20,13 @@ export class AppComponent {
   gameMenuOpen = false;
   navigationError = '';
   isAdminAuthenticated$: Observable<boolean>;
+  loginVisible = false;
+  loginRole: 'admin' | 'player' = 'admin';
+  adminPassword = '';
+  playerPin = '';
+  playerSeat = 1;
+  loginError = '';
+  loginBusy = false;
 
   constructor(private readonly http: HttpClient, private readonly router: Router, readonly gameMenu: GameMenuService, 
               private readonly adminAuth: AdminAuthService, private readonly adminApi: AdminApiService) {
@@ -79,24 +86,67 @@ export class AppComponent {
     this.isDarkMode = !this.isDarkMode;
   }
 
-  loginAsAdmin(): void {
-    // Prompt for password only when user explicitly clicks the login button
-    const password = window.prompt('Admin password (see the backend log if app.admin.password is not set)');
-    if (password === null) {
-      return; // User cancelled
+  openLogin(): void {
+    this.loginRole = 'admin';
+    this.loginError = '';
+    this.loginVisible = true;
+  }
+
+  clearLogin(): void {
+    this.adminPassword = '';
+    this.playerPin = '';
+    this.loginError = '';
+  }
+
+  submitLogin(): void {
+    if (this.loginBusy) {
+      return;
     }
-    
-    this.adminApi.login(password).subscribe({
-      next: () => { 
+    this.loginError = '';
+    this.loginBusy = true;
+    if (this.loginRole === 'player') {
+      if (!/^[0-9]{4}$/.test(this.playerPin)) {
+        this.loginBusy = false;
+        this.loginError = 'Enter a four-digit player PIN.';
+        return;
+      }
+      this.http.post<{authenticated: boolean; seat: number}>(
+        'http://localhost:8082/api/player/login',
+        { seat: this.playerSeat, pin: this.playerPin },
+        { withCredentials: true }
+      ).subscribe({
+        next: () => {
+          this.clearLogin();
+          window.location.reload();
+        },
+        error: (error) => {
+          this.playerPin = '';
+          this.loginBusy = false;
+          this.loginError = error?.status === 401
+            ? 'Invalid player PIN.'
+            : 'Could not authenticate as player.';
+        }
+      });
+      return;
+    }
+    if (!this.adminPassword) {
+      this.loginBusy = false;
+      return;
+    }
+    this.adminApi.login(this.adminPassword).subscribe({
+      next: () => {
+        this.clearLogin();
         this.adminAuth.setAuthenticated(true);
-        window.location.reload(); // Reload to update UI state
+        window.location.reload();
       },
       error: (error) => {
-        if (error?.status === 401) {
-          this.navigationError = 'Invalid admin password.';
-        } else {
-          this.navigationError = 'Could not authenticate as admin.';
-        }
+        this.adminPassword = '';
+        this.loginBusy = false;
+        this.loginError = error instanceof Error && error.message === 'Invalid admin password.'
+          ? error.message
+          : error?.status === 429
+            ? 'Too many login attempts. Please wait and try again.'
+            : 'Could not authenticate as admin. Check the connection and try again.';
       }
     });
   }

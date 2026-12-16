@@ -32,4 +32,6 @@ public interface CardRepository extends JpaRepository<Card, Long> {
     @Query("select count(distinct card.id) from Card card join card.type type "
             + "where upper(type.name) in ('CREATURE', 'LEGENDARY')")
     long countCreaturesOrLegendary();
+
+    List<Card> findByOracleTextLike(String cardtext);
 }

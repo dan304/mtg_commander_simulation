@@ -3,10 +3,10 @@
   <p>AI responses are proposals. Recording a choice does not execute a game action.</p>
   <p *ngIf="!slotKey">Load an active game to manage decisions.</p>
   <ng-container *ngIf="slotKey">
-    <label for="decision-seat">AI player</label>
+    <label for="decision-seat">Player seat</label>
     <select id="decision-seat" [(ngModel)]="playerSeat">
-      <option [ngValue]="null">Select an AI player</option>
-      <option *ngFor="let seat of aiSeats" [ngValue]="seat.seat">Player {{seat.seat}}</option>
+      <option [ngValue]="null">Select a player</option>
+      <option *ngFor="let seat of seats" [ngValue]="seat.seat">Player {{seat.seat}} ({{seat.human ? 'Human' : 'AI'}})</option>
     </select>
     <label for="decision-type">Decision type</label>
     <select id="decision-type" [(ngModel)]="decisionType">

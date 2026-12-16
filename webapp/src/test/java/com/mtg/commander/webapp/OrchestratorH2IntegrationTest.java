@@ -2,7 +2,9 @@ package com.mtg.commander.webapp;
 
 import com.mtg.commander.dto.OrchestratorDtos.CreateDecisionRequest;
 import com.mtg.commander.dto.OrchestratorDtos.ResolveDecisionRequest;
+import com.mtg.commander.dto.AiGameDtos;
 import com.mtg.commander.model.GameSession;
+import com.mtg.commander.model.DecisionHistory;
 import com.mtg.commander.model.Player;
 import com.mtg.commander.model.PlayerGameState;
 import com.mtg.commander.model.AccessScope;
@@ -14,6 +16,7 @@ import com.mtg.commander.repository.AiConversationSummaryRepository;
 import com.mtg.commander.repository.AccessRequestRepository;
 import com.mtg.commander.repository.AccessLeaseRepository;
 import com.mtg.commander.repository.AccessAuditEventRepository;
+import com.mtg.commander.repository.AiRevealedObservationRepository;
 import com.mtg.commander.service.ActiveGameService;
 import com.mtg.commander.service.OrchestratorService;
 import com.mtg.commander.service.DecisionRoutingService;
@@ -25,6 +28,8 @@ import com.mtg.commander.service.AiConversationService;
 import com.mtg.commander.service.AiMemoryService;
 import com.mtg.commander.service.AccessRecordService;
 import com.mtg.commander.service.AiConversationHistoryService;
+import com.mtg.commander.service.AiGameInformationService;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -76,6 +81,9 @@ class OrchestratorH2IntegrationTest {
     @Autowired AccessLeaseRepository accessLeases;
     @Autowired AccessAuditEventRepository accessAudit;
     @Autowired AiConversationHistoryService conversationHistory;
+    @Autowired AiRevealedObservationRepository observations;
+    @Autowired AiGameInformationService gameInformation;
+    @Autowired ObjectMapper objectMapper;
     @MockBean OllamaClient ollama;
     @MockBean ContextAssemblyService context;
 
@@ -282,33 +290,69 @@ class OrchestratorH2IntegrationTest {
         state.setDisplayName("Context player");
         game.getPlayers().add(state);
         game = games.saveAndFlush(game);
+        GameSession otherGame = new GameSession();
+        otherGame.setSlotKey("orchestrator-context-other");
+        otherGame = games.saveAndFlush(otherGame);
         AtomicReference<String> sentPrompt = new AtomicReference<>();
         try {
             activeGames.activate(game);
             seats.setHuman(2, false);
             seats.setOllamaModel(2, "context-model");
             ContextAssemblyService realContext = new ContextAssemblyService(
-                    activeGames, playerStates, memory, conversation);
+                    activeGames, gameInformation, history, memory, conversation, objectMapper);
             when(context.assembleContext(any())).thenAnswer(invocation ->
                     realContext.assembleContext(invocation.getArgument(0)));
             when(ollama.generate(eq("context-model"), any())).thenAnswer(invocation -> {
                 sentPrompt.set(invocation.getArgument(1));
                 return "Plains";
             });
+            long ownReview = orchestrator.createDecision(
+                    new CreateDecisionRequest(2, "CARD_TRIGGER", "Owner review")).decisionId();
+            orchestrator.resolveDecision(ownReview, new ResolveDecisionRequest("REJECTED", "Owner feedback", null));
+            long otherReview = orchestrator.createDecision(
+                    new CreateDecisionRequest(3, "CARD_TRIGGER", "Other seat private review")).decisionId();
+            orchestrator.resolveDecision(otherReview, new ResolveDecisionRequest("REJECTED", "Other feedback", null));
+            memory.recordObservation(game, 2, 3, "Reveal", "HAND",
+                    List.of(new AiGameDtos.PrivateCard(1L, "Owner observed", "Owner observed text",
+                            "{U}", "Instant", false, false)));
+            memory.recordObservation(game, 3, 2, "Reveal", "HAND",
+                    List.of(new AiGameDtos.PrivateCard(2L, "Other seat observed", "Other secret text",
+                            "{B}", "Sorcery", false, false)));
+            memory.recordObservation(otherGame, 2, 3, "Reveal", "HAND",
+                    List.of(new AiGameDtos.PrivateCard(3L, "Other game observed", "Other game secret",
+                            "{R}", "Instant", false, false)));
+            DecisionHistory otherGameHistory = new DecisionHistory();
+            otherGameHistory.setGameSessionId(otherGame.getId());
+            otherGameHistory.setPlayerSeat(2);
+            otherGameHistory.setTurnNumber(1);
+            otherGameHistory.setPhase("UPKEEP");
+            otherGameHistory.setDecisionType("CARD_TRIGGER");
+            otherGameHistory.setDecisionReason("Other game review");
+            otherGameHistory.setResult("REJECTED");
+            otherGameHistory.setResolvedAt(Instant.now());
+            history.saveAndFlush(otherGameHistory);
             orchestrator.createDecision(new CreateDecisionRequest(2, "PLAYER_ACTION", "Earlier action"));
             long selected = orchestrator.createDecision(
                     new CreateDecisionRequest(2, "CARD_TRIGGER", "Choose a land")).decisionId();
             routing.routeDecision(selected);
             eventually(() -> assertThat(messages.list().items()).singleElement()
                     .satisfies(item -> assertThat(item.status()).isEqualTo("COMPLETED")));
-            assertThat(sentPrompt.get()).contains("Type: CARD_TRIGGER", "Reason: Choose a land")
-                    .doesNotContain("Earlier action", "Type: PLAYER_ACTION");
+            assertThat(sentPrompt.get()).contains("Type: CARD_TRIGGER", "Reason: Choose a land",
+                            "Owner review", "Owner feedback", "Owner observed", "Owner observed text")
+                    .doesNotContain("Earlier action", "Type: PLAYER_ACTION", "Other seat private review",
+                            "Other feedback", "Other seat observed", "Other secret text");
+            assertThat(sentPrompt.get()).doesNotContain("Other game observed", "Other game secret", "Other game review");
         } finally {
             messages.deleteAll();
             activeGames.clearActiveGame();
+            observations.deleteAll(observations.findByGameSessionIdAndRecipientSeatOrderByObservedAtAsc(game.getId(), 2));
+            observations.deleteAll(observations.findByGameSessionIdAndRecipientSeatOrderByObservedAtAsc(game.getId(), 3));
+            observations.deleteAll(observations.findByGameSessionIdAndRecipientSeatOrderByObservedAtAsc(otherGame.getId(), 2));
             queue.deleteAll(queue.findByGameSessionIdAndStatusOrderByCreatedAtAsc(game.getId(), "PENDING"));
             history.deleteAll(history.findByGameSessionIdOrderByCreatedAtAsc(game.getId()));
+            history.deleteAll(history.findByGameSessionIdOrderByCreatedAtAsc(otherGame.getId()));
             games.deleteById(game.getId());
+            games.deleteById(otherGame.getId());
         }
     }
 

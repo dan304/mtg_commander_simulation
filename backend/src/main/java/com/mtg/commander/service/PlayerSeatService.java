@@ -13,6 +13,11 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
+import javax.crypto.SecretKeyFactory;
+import javax.crypto.spec.PBEKeySpec;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.spec.InvalidKeySpecException;
 
 /** Human flag and api key per seat. Independent of game sessions, so they survive loading a save. */
 @Service
@@ -66,6 +71,60 @@ public class PlayerSeatService {
         return seats.save(seat).getApiKey();
     }
 
+    @Transactional
+    public String enablePin(int seatNumber) {
+        PlayerSeat seat = requireSeat(seatNumber);
+        if (!seat.isHuman()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "PIN login is only available for human seats.");
+        }
+        String pin = generatePin();
+        seat.setPinHash(hashPin(pin));
+        seat.setPinEnabled(true);
+        seats.save(seat);
+        return pin;
+    }
+
+    @Transactional
+    public void disablePin(int seatNumber) {
+        PlayerSeat seat = requireSeat(seatNumber);
+        seat.setPinEnabled(false);
+        seat.setPinHash(null);
+        seats.save(seat);
+    }
+
+    @Transactional
+    public String regeneratePin(int seatNumber) {
+        PlayerSeat seat = requireSeat(seatNumber);
+        if (!seat.isHuman()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "PIN login is only available for human seats.");
+        }
+        String pin = generatePin();
+        seat.setPinHash(hashPin(pin));
+        seat.setPinEnabled(true);
+        seats.save(seat);
+        return pin;
+    }
+
+    @Transactional(readOnly = true)
+    public boolean verifyPin(int seatNumber, String pin) {
+        PlayerSeat seat = requireSeat(seatNumber);
+        if (!seat.isHuman() || !seat.isPinEnabled() || pin == null || !pin.matches("[0-9]{4}")
+                || seat.getPinHash() == null) {
+            return false;
+        }
+        return verifyPinHash(pin, seat.getPinHash());
+    }
+
+    @Transactional(readOnly = true)
+    public boolean isPinProtected(int seatNumber) {
+        return requireSeat(seatNumber).isHuman() && requireSeat(seatNumber).isPinEnabled();
+    }
+
+    @Transactional(readOnly = true)
+    public boolean hasProtectedSeats() {
+        return ensureSeats().stream().anyMatch(seat -> seat.isHuman() && seat.isPinEnabled());
+    }
+
     @Transactional(readOnly = true)
     public Optional<Integer> findSeatByApiKey(String apiKey) {
         if (apiKey == null || apiKey.isBlank()) {
@@ -103,6 +162,41 @@ public class PlayerSeatService {
     }
 
     private static PlayerSeatDto toDto(PlayerSeat seat) {
-        return new PlayerSeatDto(seat.getSeatNumber(), seat.isHuman(), seat.getOllamaModel());
+        return new PlayerSeatDto(seat.getSeatNumber(), seat.isHuman(), seat.getOllamaModel(), seat.isPinEnabled());
+    }
+
+    private static String generatePin() {
+        return String.format("%04d", RANDOM.nextInt(10000));
+    }
+
+    private static String hashPin(String pin) {
+        byte[] salt = new byte[16];
+        RANDOM.nextBytes(salt);
+        byte[] hash = derivePin(pin, salt);
+        return Base64.getEncoder().encodeToString(salt) + ":"
+                + Base64.getEncoder().encodeToString(hash);
+    }
+
+    private static boolean verifyPinHash(String pin, String stored) {
+        String[] parts = stored.split(":", 2);
+        if (parts.length != 2) {
+            return false;
+        }
+        try {
+            byte[] salt = Base64.getDecoder().decode(parts[0]);
+            byte[] expected = Base64.getDecoder().decode(parts[1]);
+            return MessageDigest.isEqual(expected, derivePin(pin, salt));
+        } catch (IllegalArgumentException exception) {
+            return false;
+        }
+    }
+
+    private static byte[] derivePin(String pin, byte[] salt) {
+        try {
+            PBEKeySpec spec = new PBEKeySpec(pin.toCharArray(), salt, 120000, 256);
+            return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded();
+        } catch (NoSuchAlgorithmException | InvalidKeySpecException exception) {
+            throw new IllegalStateException("Could not hash player PIN.", exception);
+        }
     }
 }

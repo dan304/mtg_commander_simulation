@@ -103,6 +103,10 @@ public class DecisionMessageWorker {
                     decisions.findByStatusAndMessageQueueItemIdIsNotNull(DecisionQueueItem.STATUS_WAITING)) {
                 AiAdminQueueItem message = messages.findById(decision.getMessageQueueItemId()).orElse(null);
                 if (message == null || !AiAdminQueueItem.STATUS_COMPLETED.equals(message.getStatus())) {
+                    if (message != null && "DECISION".equals(message.getKind())
+                            && AiAdminQueueItem.STATUS_PENDING.equals(message.getStatus())) {
+                        continue;
+                    }
                     if (message != null && AiAdminQueueItem.STATUS_PENDING.equals(message.getStatus())) {
                         message.setStatus(AiAdminQueueItem.STATUS_FAILED);
                         message.setErrorMessage(INTERRUPTED);

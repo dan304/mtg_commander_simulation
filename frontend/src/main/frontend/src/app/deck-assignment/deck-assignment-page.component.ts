@@ -27,6 +27,7 @@ export class DeckAssignmentPageComponent implements OnInit {
   savingModels = new Set<number>();
   savingHumans = new Set<number>();
   keyDialog: { seat: number; apiKey: string; copied: boolean } | null = null;
+  pinDialog: { seat: number; pin: string } | null = null;
 
   constructor(
     private readonly deckApi: PreparedDeckApiService,
@@ -114,6 +115,51 @@ export class DeckAssignmentPageComponent implements OnInit {
 
   closeKeyDialog(): void {
     this.keyDialog = null;
+  }
+
+  pinEnabled(seat: number): boolean {
+    return this.seats.find(entry => entry.seat === seat)?.pinEnabled ?? false;
+  }
+
+  onPinChange(seat: number, event: Event): void {
+    const checkbox = event.target as HTMLInputElement;
+    const enabled = checkbox.checked;
+    this.errorMessage = '';
+    this.savingHumans.add(seat);
+    this.seatApi.setPin(seat, enabled).subscribe({
+      next: updated => {
+        this.seats = this.seats.map(entry => entry.seat === seat
+          ? { ...entry, pinEnabled: updated.pinEnabled } : entry);
+        this.savingHumans.delete(seat);
+        if (updated.pin) {
+          this.pinDialog = { seat, pin: updated.pin };
+        }
+      },
+      error: error => {
+        checkbox.checked = !enabled;
+        this.savingHumans.delete(seat);
+        this.errorMessage = this.getErrorMessage(error, 'Could not change the PIN setting.');
+      }
+    });
+  }
+
+  regeneratePin(seat: number): void {
+    if (!window.confirm(`Generate a new PIN for player ${seat}? The old PIN stops working.`)) {
+      return;
+    }
+    this.errorMessage = '';
+    this.seatApi.regeneratePin(seat).subscribe({
+      next: updated => {
+        this.seats = this.seats.map(entry => entry.seat === seat
+          ? { ...entry, pinEnabled: updated.pinEnabled } : entry);
+        this.pinDialog = { seat, pin: updated.pin };
+      },
+      error: error => this.errorMessage = this.getErrorMessage(error, 'Could not generate a new PIN.')
+    });
+  }
+
+  closePinDialog(): void {
+    this.pinDialog = null;
   }
 
   private presentKey(seat: number, apiKey: string): void {

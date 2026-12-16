@@ -13,12 +13,16 @@ import com.mtg.commander.model.Colour;
 import com.mtg.commander.model.GameCardCounter;
 import com.mtg.commander.model.GameCardInstance;
 import com.mtg.commander.model.GameSession;
+import com.mtg.commander.model.ManaCost;
 import com.mtg.commander.model.PlayerGameState;
 import com.mtg.commander.repository.CardRepository;
 import com.mtg.commander.repository.GameCardInstanceRepository;
 import com.mtg.commander.repository.GameSessionRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,6 +35,7 @@ import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Locale;
 import java.util.Set;
 
@@ -44,6 +49,8 @@ public class GameStateService {
     private final FreshGameInitializer freshGameInitializer;
     private final ActiveGameService activeGameService;
     private final AiVisibilityService aiVisibilityService;
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(GameStateService.class);
 
     public GameStateService(
             GameSessionRepository gameSessionRepository,
@@ -365,6 +372,86 @@ public class GameStateService {
         return toDto(session);
     }
 
+    /**
+     * this method will be called via orchestrator by the AI players to understand what cards can be considered to be played
+     * includes land cards, by default, AI player will be instructed / taught that only 1 landrop per turn makes sense
+     * Can also be called by human players in frontend via an option to enable / disable, can be used to highlight cards with CSS 
+     *  (golden border ?)  which can be played with available mana
+     * @param sessionId
+     * @param playerId
+     * @param withLandDropPossibleCheck
+     * @param wantsToPayLife in case AI player is comfortable to pay life instead of mana for phyrexian mana costs, which helps with better mana curve
+     * @return
+     */
+    public List<GameCardInstance> getPlayableCardsOnHand(long sessionId, int playerId, boolean withLandDropPossibleCheck, boolean wantsToPayLife){
+        Optional<GameSession> optGameSession = gameSessionRepository.findById(sessionId);
+        List<GameCardInstance> playableCards = new ArrayList<>();
+        if(optGameSession.isEmpty()){
+            LOGGER.warn("Invalid Session Id, session not found in DB.");
+            // TODO: error response, maybe an exception to catch to inform the AI that requested this information via more orchestrator error hanlding about the issue too
+            return null;
+        } else {
+                GameSession game = optGameSession.get();
+                List<GameCardInstance> cardsInHand = game.getPlayerById(playerId).getHand();
+                List<GameCardInstance> availableLands = game.getPlayerById(playerId).getLands().stream().filter(land-> !land.isTapped()).toList();
+                List<GameCardInstance> manaDorks = game.getPlayerById(playerId).getBattlefield().stream().filter(card-> {
+                    return !card.isTapped() && (card.getText().contains(" Add {") || card.getText().contains("Add one mana of any color"));
+                }).toList();
+
+                if(withLandDropPossibleCheck){
+                // TODO: search hand for Land card that does not enter tapped by default, (look into card text for Cards with Type Land for "enters tapped" ,
+                //  if a conditions is named with "unless" and one of the 5 basic card types , forest, plains, mountain, island, or swamp, then it doesnt count as tapped) , add that one to availableLands (only the first one found, since usually only 1 land played per turn is allowed.)
+                }
+
+                // use available lands and mana dorks to check for  each single card on the hand if that one is playable
+                playableCards = cardsInHand.stream().filter(card ->{
+                    ManaCost manaCostOfHandCard = card.getManaCost();
+                    // not every AI player will be willing to pay life, depends on gameplay situation
+                    if(wantsToPayLife) {
+                        manaCostOfHandCard = manaCostOfHandCard.calculateLifeAndRemainingManaCost();
+                    }
+                    return manaCostOfHandCard.canBePaidByManaPool(availableLands, manaDorks, game.getPlayerById(playerId).getLifePoints());
+                }
+                ).toList();
+
+            
+        }
+
+        // return all cards that are playable with that mana base - ipmortant: this doesnt mean that multiple can be played in the same turn, it only evaluates the cost on a per card basis, the ai player still has to decide if they want to try to play multiple of these
+        return playableCards;
+
+    }
+
+
+
+    private Map<String, Integer> getManaFromBasicLands(List<GameCardInstance> cards) {
+
+        ManaCost manaBase = new ManaCost();
+
+        cards.stream().filter(card-> card.getTypeLine().startsWith("Basic Land")).forEach(
+                baseLand -> {
+                    switch (baseLand.getName()) {
+                        case "Mountain":
+                            manaBase.addColourToMap("R", 1);
+                            break;
+                        case "Plains":
+                            manaBase.addColourToMap("W", 1);
+                            break;
+                        case "Island":
+                            manaBase.addColourToMap("U", 1);
+                            break;
+                        case "Swamp":
+                            manaBase.addColourToMap("B", 1);
+                            break;
+                        case "Forest":
+                            manaBase.addColourToMap("G", 1);
+                            break;
+                        default: // nothing, will be handled later via other Method that parses card text
+                    }
+                });
+        return manaBase.getColouredMana();
+    }
+
     private void validatePeaceTime(GameRulesDto rules, GameStateDto state, List<PlayerStateDto> playerStates,
             Map<Integer, PlayerGameState> playersBySeat) {
         if (rules.peaceTimeTurns() > 0 && state.turnNumber() <= rules.peaceTimeTurns()) {
@@ -602,9 +689,9 @@ public class GameStateService {
         }
         instance.setName(name);
         instance.setText(dto.text() == null && catalogCard != null ? catalogCard.getText() : dto.text());
-        instance.setManaCost(nonBlank(dto.manaAsString(), dto.manaCost()));
-        if (instance.getManaCost() == null && catalogCard != null) {
-            instance.setManaCost(catalogCard.getManaAsString());
+        instance.setManaCostString(nonBlank(dto.manaAsString(), dto.manaCost()));
+        if (instance.getManaCostString() == null && catalogCard != null) {
+            instance.setManaCostString(catalogCard.getManaAsString());
         }
         instance.setTypeLine(nonBlank(dto.typeLine(), typeLineFrom(dto.type(),
                 catalogCard == null ? null : catalogCard.getTypeLine())));
@@ -849,8 +936,8 @@ public class GameStateService {
                 card == null ? null : card.getScryfallId(),
                 instance.getName(),
                 instance.getText(),
-                instance.getManaCost(),
-                instance.getManaCost(),
+                instance.getManaCostString(),
+                instance.getManaCostString(),
                 instance.getTypeLine(),
                 types,
                 colours,
