@@ -1,0 +1,300 @@
+package com.mtg.commander.model;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.BitSet;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Conservative evaluation of independent, immediately available tap abilities.
+ */
+public final class ManaPayment {
+    private static final String COLOURS = "WUBRGC";
+    private static final Pattern TAP_ABILITY = Pattern.compile(
+            "(?im)^\\s*\\{T}:\\s*Add ([^\\r\\n.]+)(?:\\.([^\\r\\n]*))?");
+    private static final Pattern SYMBOL = Pattern.compile("\\{([WUBRGC])}");
+    private static final String[] BASIC_TYPES = {"Plains", "Island", "Swamp", "Mountain", "Forest"};
+
+    private ManaPayment() {
+    }
+
+    public static boolean canPay(ManaCost cost, List<GameCardInstance> lands, List<GameCardInstance> battlefield,
+                                 int life, boolean payLife, Set<String> commanderColours, boolean creatureSpell) {
+        if (!cost.isValid() || life <= 0) {
+            return false;
+        }
+        List<String> requirements = new ArrayList<>();
+        int generic = cost.getColouredMana().getOrDefault("cl", 0);
+        life -= cost.getColouredMana().getOrDefault("lp", 0);
+        for (Map.Entry<String, Integer> entry : cost.getColouredMana().entrySet()) {
+            if (entry.getValue() < 0) {
+                throw new IllegalArgumentException("Negative mana cost: " + entry.getKey());
+            }
+            if (!entry.getKey().equals("cl") && !entry.getKey().equals("lp")) {
+                for (int i = 0; i < entry.getValue(); i++) {
+                    requirements.add(entry.getKey());
+                }
+            }
+        }
+        requirements.sort((a, b) -> Integer.compare(a.length(), b.length()));
+        List<List<Option>> sources = new ArrayList<>();
+        Set<GameCardInstance> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        List<GameCardInstance> cards = new ArrayList<>(lands);
+        cards.addAll(battlefield);
+        for (GameCardInstance card : cards) {
+            if (seen.add(card) && !card.isFaceDown() && !card.isTapped() && !(isCreature(card) && card.isSummoningSick()
+                    && !hasHaste(card))) {
+                List<Option> options = options(card, commanderColours, creatureSpell);
+                if (!options.isEmpty()) {
+                    sources.add(options);
+                }
+            }
+        }
+        return pay(requirements, 0, generic, life, payLife, new int[6], new BitSet(), sources, new HashSet<>());
+    }
+
+    public static boolean isLand(GameCardInstance card) {
+        return hasType(card, "Land");
+    }
+
+    public static boolean isCreature(GameCardInstance card) {
+        return hasType(card, "Creature");
+    }
+
+    private static boolean hasType(GameCardInstance card, String type) {
+        String typeLine = card.getTypeLine();
+        return typeLine != null && Pattern.compile("(?i)\\b" + type + "\\b").matcher(typeLine.split("//")[0]).find();
+    }
+
+    private static boolean hasHaste(GameCardInstance card) {
+        return card.getText() != null && Pattern.compile(
+                "(?im)^\\s*(?:[a-z ]+,\\s*)*haste(?:\\s*,[^.\\n]*)?(?:\\s*\\([^\\n]*\\))?\\s*$")
+                .matcher(card.getText()).find();
+    }
+
+    public static Set<String> commanderColours(GameCardInstance commander) {
+        Set<String> colours = new HashSet<>();
+        if (commander == null) {
+            return colours;
+        }
+        for (String colour : commander.getColours()) {
+            if (colour != null) {
+                for (Colour value : Colour.values()) {
+                    if (value.name().equalsIgnoreCase(colour) || value.getSymbol().equalsIgnoreCase(colour)) {
+                        colours.add(value.getSymbol().substring(0, 1));
+                    }
+                }
+            }
+        }
+        String allText = String.valueOf(commander.getManaCostString()) + " " + String.valueOf(commander.getText());
+        Matcher symbol = Pattern.compile("\\{([^{}]+)}").matcher(allText);
+        while (symbol.find()) {
+            for (String part : symbol.group(1).split("/")) {
+                if (part.length() == 1 && "WUBRG".contains(part)) {
+                    colours.add(part);
+                }
+            }
+        }
+        return colours;
+    }
+
+    private static List<Option> options(GameCardInstance card, Set<String> identity, boolean creatureSpell) {
+        List<Option> options = new ArrayList<>();
+        if (isLand(card) && card.getTypeLine() != null) {
+            String landTypes = card.getTypeLine().split("//")[0];
+            for (int i = 0; i < BASIC_TYPES.length; i++) {
+                if (Pattern.compile("(?i)\\b" + BASIC_TYPES[i] + "\\b").matcher(landTypes).find()) {
+                    options.add(single(COLOURS.charAt(i), 0));
+                }
+            }
+        }
+        String text = card.getText();
+        if (text == null) {
+            return options;
+        }
+        Matcher ability = TAP_ABILITY.matcher(text);
+        while (ability.find()) {
+            String effect = ability.group(1).trim();
+            String nextSentence = ability.group(2) == null ? "" : ability.group(2).trim();
+            if (nextSentence.toLowerCase(Locale.ROOT).startsWith("spend this mana only")
+                    && !(creatureSpell && nextSentence.toLowerCase(Locale.ROOT).contains("creature spell"))) {
+                continue;
+            }
+            if (effect.toLowerCase(Locale.ROOT).contains("for each")
+                    || effect.toLowerCase(Locale.ROOT).contains("equal to")) {
+                continue;
+            }
+            int lifeCost = nextSentence.matches("(?i).*deals 1 damage to you.*") ? 1 : 0;
+            if (effect.equalsIgnoreCase("one mana of any color")) {
+                for (char colour : "WUBRG".toCharArray()) {
+                    options.add(single(colour, lifeCost));
+                }
+            } else if (effect.equalsIgnoreCase("one mana of any color in your commander's color identity")
+                    || effect.equalsIgnoreCase("one mana of any color in your commander’s color identity")) {
+                for (String colour : identity) {
+                    if (colour.length() == 1 && "WUBRG".contains(colour)) {
+                        options.add(single(colour.charAt(0), lifeCost));
+                    }
+                }
+            } else {
+                for (String choice : effect.split("(?i)\\s*,\\s*(?:or\\s+)?|\\s+or\\s+")) {
+                    Matcher symbols = SYMBOL.matcher(choice.trim());
+                    int[] mana = new int[6];
+                    int end = 0;
+                    while (symbols.find() && symbols.start() == end) {
+                        mana[COLOURS.indexOf(symbols.group(1))]++;
+                        end = symbols.end();
+                    }
+                    if (end > 0 && end == choice.trim().length()) {
+                        options.add(new Option(mana, lifeCost));
+                    }
+                }
+            }
+        }
+        return options;
+    }
+
+    private static Option single(char colour, int life) {
+        int[] mana = new int[6];
+        mana[COLOURS.indexOf(colour)] = 1;
+        return new Option(mana, life);
+    }
+
+    private static boolean pay(List<String> requirements, int index, int generic, int life, boolean payLife,
+                               int[] pool, BitSet used, List<List<Option>> sources, Set<String> failed) {
+        if (life <= 0) {
+            return false;
+        }
+        String key = index + ":" + generic + ":" + life + ":" + Arrays.toString(pool) + ":" + used;
+        if (!failed.add(key)) {
+            return false;
+        }
+        if (!couldPayFixedColours(requirements, index, payLife, pool, used, sources)) {
+            return false;
+        }
+        if (index == requirements.size()) {
+            return payGeneric(generic, life, pool, used, sources);
+        }
+        String requirement = requirements.get(index);
+        if (requirement.endsWith("/P") && payLife
+                && pay(requirements, index + 1, generic, life - 2, true, pool, used, sources, failed)) {
+            return true;
+        }
+        if (requirement.startsWith("2/")
+                && pay(requirements, index + 1, generic + 2, life, payLife, pool, used, sources, failed)) {
+            return true;
+        }
+        for (String part : requirement.split("/")) {
+            int colour = part.length() == 1 ? COLOURS.indexOf(part) : -1;
+            if (colour < 0) {
+                continue;
+            }
+            if (pool[colour] > 0) {
+                pool[colour]--;
+                boolean paid = pay(requirements, index + 1, generic, life, payLife, pool, used, sources, failed);
+                pool[colour]++;
+                if (paid) {
+                    return true;
+                }
+            }
+            for (int i = 0; i < sources.size(); i++) {
+                if (used.get(i)) {
+                    continue;
+                }
+                for (Option option : sources.get(i)) {
+                    if (option.mana()[colour] == 0 || life <= option.life()) {
+                        continue;
+                    }
+                    used.set(i);
+                    add(pool, option.mana(), 1);
+                    pool[colour]--;
+                    boolean paid = pay(requirements, index + 1, generic, life - option.life(), payLife,
+                            pool, used, sources, failed);
+                    pool[colour]++;
+                    add(pool, option.mana(), -1);
+                    used.clear(i);
+                    if (paid) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean couldPayFixedColours(List<String> requirements, int index, boolean payLife,
+                                                 int[] pool, BitSet used, List<List<Option>> sources) {
+        int[] needed = new int[6];
+        for (int i = index; i < requirements.size(); i++) {
+            String requirement = requirements.get(i);
+            if (requirement.endsWith("/P") && !payLife) {
+                requirement = requirement.substring(0, 1);
+            }
+            if (requirement.length() == 1 && COLOURS.indexOf(requirement) >= 0) {
+                needed[COLOURS.indexOf(requirement)]++;
+            }
+        }
+        for (int colour = 0; colour < needed.length; colour++) {
+            int available = pool[colour];
+            for (int i = 0; i < sources.size(); i++) {
+                if (!used.get(i)) {
+                    int best = 0;
+                    for (Option option : sources.get(i)) {
+                        best = Math.max(best, option.mana()[colour]);
+                    }
+                    available += best;
+                }
+            }
+            if (available < needed[colour]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean payGeneric(int generic, int life, int[] pool, BitSet used, List<List<Option>> sources) {
+        int available = Arrays.stream(pool).sum();
+        List<Integer> costly = new ArrayList<>();
+        for (int i = 0; i < sources.size(); i++) {
+            if (!used.get(i)) {
+                int free = 0;
+                int paid = 0;
+                for (Option option : sources.get(i)) {
+                    int amount = Arrays.stream(option.mana()).sum();
+                    if (option.life() == 0) {
+                        free = Math.max(free, amount);
+                    } else if (option.life() == 1) {
+                        paid = Math.max(paid, amount);
+                    }
+                }
+                available += free;
+                if (paid > free) {
+                    costly.add(paid - free);
+                }
+            }
+        }
+        costly.sort(Comparator.reverseOrder());
+        for (int i = 0; i < costly.size() && i < life - 1; i++) {
+            available += costly.get(i);
+        }
+        return available >= generic;
+    }
+
+    private static void add(int[] pool, int[] mana, int factor) {
+        for (int i = 0; i < pool.length; i++) {
+            pool[i] += factor * mana[i];
+        }
+    }
+
+    private record Option(int[] mana, int life) {
+    }
+}

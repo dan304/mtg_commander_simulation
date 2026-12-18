@@ -27,9 +27,12 @@ import java.util.UUID;
 import java.util.Arrays;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -89,7 +92,7 @@ class CardArtDownloadServiceTest {
         assertThat(directory.resolve(path)).hasBinaryContent(jpeg);
         assertThat(first.getImagePath()).isNull();
         verify(client, times(1)).send(any(), any());
-        try (var files = Files.list(directory)) {
+        try (Stream<Path> files = Files.list(directory)) {
             assertThat(files.map(p -> p.getFileName().toString())).containsExactly(path);
         }
     }
@@ -135,7 +138,7 @@ class CardArtDownloadServiceTest {
 
         assertThat(service.loadCardArtsForDecks()).isEqualTo(new CardArtDownloadService.SyncResult(0, 0, 0, 0, 1, 0));
         assertThat(saved).isEmpty();
-        try (var files = Files.list(directory)) {
+        try (Stream<Path> files = Files.list(directory)) {
             assertThat(files).isEmpty();
         }
     }
@@ -154,7 +157,7 @@ class CardArtDownloadServiceTest {
         assertThatThrownBy(() -> service.loadCardArtsForDecks()).isInstanceOf(InterruptedException.class);
         assertThat(saved).hasSize(1);
         assertThat(saved.get(0)).containsOnlyKeys(1L);
-        try (var files = Files.list(directory)) {
+        try (Stream<Path> files = Files.list(directory)) {
             assertThat(files.map(path -> path.getFileName().toString())).containsExactly(saved.get(0).get(1L));
         }
     }
@@ -202,11 +205,11 @@ class CardArtDownloadServiceTest {
             }
             return response(invocation.getArgument(0), 200, Map.of(), jpeg);
         });
-        var executor = Executors.newFixedThreadPool(2);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
         try {
-            var first = executor.submit(() -> service.loadCardArtsForDecks());
+            Future<CardArtDownloadService.SyncResult> first = executor.submit(() -> service.loadCardArtsForDecks());
             assertThat(downloading.await(5, TimeUnit.SECONDS)).isTrue();
-            var second = executor.submit(() -> {
+            Future<CardArtDownloadService.SyncResult> second = executor.submit(() -> {
                 secondStarted.countDown();
                 return service.loadCardArtsForDecks();
             });
@@ -251,7 +254,7 @@ class CardArtDownloadServiceTest {
         assertThat(request.headers().firstValue("User-Agent")).hasValue("CommanderSimulator/test");
         assertThat(request.headers().firstValue("Accept")).hasValue("image/jpeg");
         assertThat(request.timeout()).hasValue(Duration.ofSeconds(30));
-        try (var files = Files.list(directory)) {
+        try (Stream<Path> files = Files.list(directory)) {
             Path temporary = files.filter(path -> path.getFileName().toString().startsWith(".card-art-"))
                     .findFirst().orElseThrow();
             Files.write(temporary, body);

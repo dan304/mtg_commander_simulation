@@ -15,9 +15,10 @@ import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 
-import java.beans.Transient;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -166,6 +167,7 @@ public class GameCardInstance {
 
     public void setManaCostString(String manaCostString) {
         this.manaCostString = manaCostString;
+        this.manaCostDetail = null;
     }
 
     public String getTypeLine() {
@@ -197,7 +199,7 @@ public class GameCardInstance {
     }
 
     // The table's primary key allows each colour only once per card instance.
-    public void setColours(java.util.Collection<String> newColours) {
+    public void setColours(Collection<String> newColours) {
         colours.clear();
         if (newColours != null) {
             newColours.stream().filter(java.util.Objects::nonNull).distinct().forEach(colours::add);
@@ -355,45 +357,9 @@ public class GameCardInstance {
     }
 
     public ManaCost getManaCost() {
-        if(manaCostDetail == null){
-           this.manaCostDetail = this.parseManaCostFromString(this.manaCostString);
-        }
-
-        return manaCostDetail;
-    }
-
-    /**
-     * Parse the manaString, return regular
-     * @return
-     */
-    private ManaCost parseManaCostFromString(String manaCostString) {
-        manaCostDetail = new ManaCost();
-        String[] manaBrokenDown = this.getManaCostString().split("}");
-        for(String manaPiece: manaBrokenDown){
-            // filter out { and Phyrexian optional manacost
-            manaPiece = manaPiece.replace("{", "").replace("/P", "");
-            // only 1 character relevant for mana cost
-            manaPiece = manaPiece.substring(0, 1);
-            switch (manaPiece) {
-                case "W":
-                case "R":
-                case "B":
-                case "G":
-                case "U":
-                    manaCostDetail.addColourToMap(manaPiece, 1);
-                    break;
-                default:
-                    try {
-                        // colourless mana
-                        manaCostDetail.addColourToMap("cl",  Integer.parseInt(manaPiece));
-                    } catch(NumberFormatException nfe){
-                        // nothing
-                    }
-                    break;
-            }
+        if (manaCostDetail == null) {
+            manaCostDetail = ManaCost.parse(manaCostString);
         }
         return manaCostDetail;
     }
-
-
 }

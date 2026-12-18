@@ -4,6 +4,7 @@ import com.mtg.commander.dto.AiAdminQueueDtos;
 import com.mtg.commander.dto.OrchestratorDtos;
 import com.mtg.commander.model.AiAdminQueueItem;
 import com.mtg.commander.model.DecisionQueueItem;
+import com.mtg.commander.model.GameSession;
 import com.mtg.commander.repository.AiAdminQueueItemRepository;
 import com.mtg.commander.repository.DecisionQueueRepository;
 import com.mtg.commander.service.ActiveGameService;
@@ -41,7 +42,7 @@ public class HumanDecisionController {
     public List<OrchestratorDtos.DecisionView> pending(
             @RequestHeader(value = "X-Api-Key", required = false) String apiKey) {
         int seat = requireHumanSeat(apiKey);
-        var game = activeGames.getActiveGame();
+        GameSession game = activeGames.getActiveGame();
         return decisions.findByGameSessionIdAndPlayerSeatAndStatusInOrderByCreatedAtAscIdAsc(
                         game.getId(), seat, List.of(DecisionQueueItem.STATUS_PENDING,
                                 DecisionQueueItem.STATUS_WAITING))
@@ -59,7 +60,7 @@ public class HumanDecisionController {
                         @PathVariable long decisionId,
                         @RequestBody(required = false) OrchestratorDtos.HumanDecisionResponse body) {
         int seat = requireHumanSeat(apiKey);
-        var game = activeGames.getActiveGame();
+        GameSession game = activeGames.getActiveGame();
         if (body == null || body.slotKey() == null || !game.getSlotKey().equals(body.slotKey())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The active game has changed.");
         }

@@ -6,6 +6,7 @@ import { Router } from '@angular/router';
 import { GameMenuService } from './game-menu.service';
 import { AdminAuthService } from '../services/AdminAuthService';
 import { AdminApiService } from '../services/AdminApiService';
+import { API_BASE_URL } from '../environments/api';
 
 @Component({
   selector: 'app-root',
@@ -30,7 +31,7 @@ export class AppComponent {
 
   constructor(private readonly http: HttpClient, private readonly router: Router, readonly gameMenu: GameMenuService, 
               private readonly adminAuth: AdminAuthService, private readonly adminApi: AdminApiService) {
-    this.version = http.get<{version: string}>('http://localhost:8082/api/version').pipe(
+    this.version = http.get<{version: string}>(`${API_BASE_URL}/version`).pipe(
       map(response => `version ${response.version}`),
       catchError(() => of(APP_VERSION))
     );
@@ -111,7 +112,7 @@ export class AppComponent {
         return;
       }
       this.http.post<{authenticated: boolean; seat: number}>(
-        'http://localhost:8082/api/player/login',
+        `${API_BASE_URL}/player/login`,
         { seat: this.playerSeat, pin: this.playerPin },
         { withCredentials: true }
       ).subscribe({

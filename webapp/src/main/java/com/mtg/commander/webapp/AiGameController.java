@@ -91,6 +91,12 @@ public class AiGameController {
         return gameInformation.getHand(requireSeat(apiKey));
     }
 
+    @GetMapping("/me/playable-cards")
+    public List<AiGameDtos.PlayableCard> getPlayableCards(
+            @RequestHeader(value = "X-Api-Key", required = false) String apiKey) {
+        return gameInformation.getPlayableCards(requireSeat(apiKey));
+    }
+
     @GetMapping("/me/foretold-cards")
     public AiGameDtos.PrivateCards getForetoldCards(
             @RequestHeader(value = "X-Api-Key", required = false) String apiKey) {

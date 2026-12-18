@@ -54,6 +54,14 @@
               "extractLicenses": false,
               "sourceMap": true,
               "namedChunks": false
+            },
+            "docker": {
+              "fileReplacements": [
+                {
+                  "replace": "src/environments/api.ts",
+                  "with": "src/environments/api.docker.ts"
+                }
+              ]
             }
           },
           "defaultConfiguration": "production"

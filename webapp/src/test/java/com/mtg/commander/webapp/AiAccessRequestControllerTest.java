@@ -29,7 +29,7 @@ class AiAccessRequestControllerTest {
         saved.setStatus(AccessRequestStatus.PENDING);
         when(records.createRequest(any())).thenReturn(saved);
 
-        var result = new AiAccessRequestController(records, seats).create("key-3",
+        AiAccessRequestController.RequestStatus result = new AiAccessRequestController(records, seats).create("key-3",
                 new AiAccessRequestController.CreateRequest(AccessScope.HAND_VIEW, 2, "Card", "Why", 1, null));
 
         assertThat(result.status()).isEqualTo("PENDING");
@@ -42,7 +42,7 @@ class AiAccessRequestControllerTest {
         AccessRecordService records = mock(AccessRecordService.class);
         PlayerSeatService seats = mock(PlayerSeatService.class);
         when(seats.findSeatByApiKey("bad")).thenReturn(Optional.empty());
-        var controller = new AiAccessRequestController(records, seats);
+        AiAccessRequestController controller = new AiAccessRequestController(records, seats);
 
         assertThatThrownBy(() -> controller.get("bad", 5L)).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> controller.cancel("bad", 5L)).isInstanceOf(ResponseStatusException.class);

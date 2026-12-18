@@ -4,7 +4,7 @@
 This is a full-stack web application for simulating 4-player Magic: The Gathering Commander games. It tracks game state, manages card catalogs, handles deck assignments, and provides AI integration endpoints for automated players.
 
 ## Technology Stack
-- **Backend**: Java 17, Spring Boot 3.1.0, Spring Data JPA, PostgreSQL
+- **Backend**: Java 25, Spring Boot 3.5, Spring Data JPA, PostgreSQL
 - **Frontend**: Angular (TypeScript), PrimeNG components, RxJS
 - **Build**: Maven multi-module project, npm for frontend
 - **Database**: PostgreSQL with Liquibase migrations
@@ -82,10 +82,11 @@ project-mtg-commander-simulator/
 
 ### Import Hygiene (Code Readability)
 **Always use proper imports instead of fully qualified class names for better readability.**
+Use explicit types for Java local variables, resources, and lambda parameters; do not use `var`.
 
 #### Rules:
 1. **Import all classes at the top** of the file with other imports
-2. **Use short class names** in method signatures, field declarations, and constructor parameters
+2. **Use short class names** in declarations, method bodies, constructor calls, and static method calls
 3. **Never use fully qualified names** like `com.mtg.commander.repository.PlayerRepository` when you can import it
 4. **Exception**: Only use fully qualified names if there's a naming conflict with another class
 

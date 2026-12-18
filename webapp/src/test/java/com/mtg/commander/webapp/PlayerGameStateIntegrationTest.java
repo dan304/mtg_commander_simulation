@@ -24,11 +24,13 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -41,7 +43,9 @@ import java.util.List;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -82,7 +86,7 @@ class PlayerGameStateIntegrationTest {
         try {
             Files.createDirectories(directory);
             String xml;
-            try (var input = PlayerGameStateIntegrationTest.class.getClassLoader()
+            try (InputStream input = PlayerGameStateIntegrationTest.class.getClassLoader()
                     .getResourceAsStream("db/changelog/iteration.xml")) {
                 if (input == null) {
                     throw new IllegalStateException("Liquibase changelog is missing");
@@ -227,7 +231,7 @@ class PlayerGameStateIntegrationTest {
                 + "\nDeck\n3 Legacy deck card\n2 Another catalog card\n1 Front face\nSideboard\n1 Unknown card\n";
         MockMultipartFile file = new MockMultipartFile("file", "deck.txt", "text/plain",
                 text.getBytes(StandardCharsets.UTF_8));
-        var response = mvc.perform(multipart("/api/import/deck").file(file)
+        MockHttpServletResponse response = mvc.perform(multipart("/api/import/deck").file(file)
                 .header("Origin", "http://localhost:4201"))
                 .andExpect(status().isOk()).andReturn().getResponse();
         assertThat(response.getHeader("Access-Control-Allow-Origin")).isEqualTo("http://localhost:4201");
@@ -247,7 +251,7 @@ class PlayerGameStateIntegrationTest {
         long count = jdbc.queryForObject("select count(*) from prepared_decks", Long.class);
         MockMultipartFile missing = new MockMultipartFile("file", "bad.txt", "text/plain",
                 "Name Bad deck\nDeck\n1 Legacy deck card\n1 Missing card\n".getBytes(StandardCharsets.UTF_8));
-        var result = mvc.perform(multipart("/api/import/deck").file(missing))
+        MockHttpServletResponse result = mvc.perform(multipart("/api/import/deck").file(missing))
                 .andExpect(status().isBadRequest()).andReturn().getResponse();
         assertThat(result.getContentAsString()).contains("Missing card");
         for (String invalid : new String[] {
@@ -355,7 +359,7 @@ class PlayerGameStateIntegrationTest {
                     }
                 }
             }
-            try (var input = Files.newInputStream(file)) {
+            try (InputStream input = Files.newInputStream(file)) {
                 preparedDeckService.importPreparedDeck(input);
             }
         }
@@ -492,15 +496,15 @@ class PlayerGameStateIntegrationTest {
 
     private void assertConcurrentSaveAndSnapshot() throws Exception {
         byte[] game = mapper.writeValueAsBytes(request(get("/api/game/match-two"), 200));
-        var executor = Executors.newFixedThreadPool(2);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
         try {
             CountDownLatch start = new CountDownLatch(1);
-            var first = executor.submit(() -> {
+            Future<Integer> first = executor.submit(() -> {
                 start.await();
                 return mvc.perform(put("/api/game/match-two").contentType(MediaType.APPLICATION_JSON)
                         .content(game)).andReturn().getResponse().getStatus();
             });
-            var second = executor.submit(() -> {
+            Future<Integer> second = executor.submit(() -> {
                 start.await();
                 return mvc.perform(put("/api/game/match-two").contentType(MediaType.APPLICATION_JSON)
                         .content(game)).andReturn().getResponse().getStatus();
@@ -510,12 +514,12 @@ class PlayerGameStateIntegrationTest {
                     .containsExactlyInAnyOrder(200, 409);
 
             CountDownLatch snapshotStart = new CountDownLatch(1);
-            var snapshot1 = executor.submit(() -> {
+            Future<Integer> snapshot1 = executor.submit(() -> {
                 snapshotStart.await();
                 return mvc.perform(post("/api/game/default/snapshots/concurrent"))
                         .andReturn().getResponse().getStatus();
             });
-            var snapshot2 = executor.submit(() -> {
+            Future<Integer> snapshot2 = executor.submit(() -> {
                 snapshotStart.await();
                 return mvc.perform(post("/api/game/default/snapshots/concurrent"))
                         .andReturn().getResponse().getStatus();

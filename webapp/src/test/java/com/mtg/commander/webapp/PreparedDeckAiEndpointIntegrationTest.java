@@ -3,6 +3,8 @@ package com.mtg.commander.webapp;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mtg.commander.dto.DeckAssignmentRequest;
+import com.mtg.commander.dto.GameStateDto;
+import com.mtg.commander.dto.GameStateDto.PlayerStateDto;
 import com.mtg.commander.model.PreparedDeck;
 import com.mtg.commander.repository.GameSessionRepository;
 import com.mtg.commander.repository.PreparedDeckRepository;
@@ -75,13 +77,13 @@ class PreparedDeckAiEndpointIntegrationTest {
                                 index + 1, selectedDecks.get(index).getId()))
                         .toList()));
         String templateSlot = gameSessions.findByDefaultTemplateTrue().orElseThrow().getSlotKey();
-        var template = games.load(templateSlot);
-        for (var player : template.players()) {
+        GameStateDto template = games.load(templateSlot);
+        for (PlayerStateDto player : template.players()) {
             assertThat(player.hand().size() + player.deck().size() + player.commandZone().size())
                     .as("template seat %s", player.playerId()).isEqualTo(100);
         }
-        var savedGame = games.createSave("AI endpoint test " + UUID.randomUUID(), template);
-        for (var player : savedGame.players()) {
+        GameStateDto savedGame = games.createSave("AI endpoint test " + UUID.randomUUID(), template);
+        for (PlayerStateDto player : savedGame.players()) {
             assertThat(player.hand().size() + player.deck().size() + player.commandZone().size())
                     .as("saved seat %s", player.playerId()).isEqualTo(100);
         }

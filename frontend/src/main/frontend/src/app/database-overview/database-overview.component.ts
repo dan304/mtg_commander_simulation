@@ -3,6 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ImportService, TableInfo } from '../import.service';
 import { forkJoin } from 'rxjs';
 import { AdminApiService } from '../../services/AdminApiService';
+import { AdminAuthService } from '../../services/AdminAuthService';
 
 @Component({
   selector: 'app-database-overview',
@@ -33,7 +34,8 @@ export class DatabaseOverviewComponent implements OnInit {
   backupMessage = '';
   backupError = '';
 
-  constructor(private importService: ImportService, private adminApi: AdminApiService) { }
+  constructor(private importService: ImportService, private adminApi: AdminApiService,
+              readonly adminAuth: AdminAuthService) { }
 
   ngOnInit(): void {
     this.loadDatabaseStats();

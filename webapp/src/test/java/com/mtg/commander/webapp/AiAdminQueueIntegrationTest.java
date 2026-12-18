@@ -17,6 +17,7 @@ import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -66,9 +67,9 @@ class AiAdminQueueIntegrationTest {
             seats.setHuman(3, false);
             String aiKey = seats.getApiKey(2);
             String humanKey = seats.getApiKey(1);
-            var login = mvc.perform(post("/api/admin/login").contentType(APPLICATION_JSON)
+            MvcResult login = mvc.perform(post("/api/admin/login").contentType(APPLICATION_JSON)
                     .content("{\"password\":\"queue-test-password\"}")).andExpect(status().isOk()).andReturn();
-            var session = (MockHttpSession) login.getRequest().getSession();
+            MockHttpSession session = (MockHttpSession) login.getRequest().getSession();
             Cookie xsrf = login.getResponse().getCookie("XSRF-TOKEN");
             String move = "{\"slotKey\":\"" + first.getSlotKey() + "\",\"kind\":\"MOVE\","
                     + "\"move\":{\"cards\":[{\"cardName\":\"Sol Ring\",\"targets\":[\"Player 3\"]}],"
@@ -88,10 +89,10 @@ class AiAdminQueueIntegrationTest {
                     .content("{\"slotKey\":\"" + first.getSlotKey() + "\",\"kind\":\"MOVE\","
                             + "\"move\":{\"cards\":[{\"cardName\":\"Sol Ring\"}],\"comment\":\"x\"}}"))
                     .andExpect(status().isBadRequest());
-            var submitted = mvc.perform(post("/api/ai/v1/me/queue").header("X-Api-Key", aiKey)
+            MvcResult submitted = mvc.perform(post("/api/ai/v1/me/queue").header("X-Api-Key", aiKey)
                     .contentType(APPLICATION_JSON).content(move)).andExpect(status().isCreated()).andReturn();
             long moveId = mapper.readTree(submitted.getResponse().getContentAsString()).get("id").asLong();
-            var decisionResult = mvc.perform(post("/api/ai/v1/me/queue").header("X-Api-Key", aiKey)
+            MvcResult decisionResult = mvc.perform(post("/api/ai/v1/me/queue").header("X-Api-Key", aiKey)
                     .contentType(APPLICATION_JSON).content(decision)).andExpect(status().isCreated()).andReturn();
             long decisionId = mapper.readTree(decisionResult.getResponse().getContentAsString()).get("id").asLong();
 
@@ -158,11 +159,11 @@ class AiAdminQueueIntegrationTest {
             return "slow response";
         });
         when(ollama.generate(anyString(), eq("fast prompt"))).thenReturn("fast response");
-        var login = mvc.perform(post("/api/admin/login").contentType(APPLICATION_JSON)
+        MvcResult login = mvc.perform(post("/api/admin/login").contentType(APPLICATION_JSON)
                 .content("{\"password\":\"queue-test-password\"}")).andExpect(status().isOk()).andReturn();
-        var session = (MockHttpSession) login.getRequest().getSession();
+        MockHttpSession session = (MockHttpSession) login.getRequest().getSession();
         Cookie xsrf = login.getResponse().getCookie("XSRF-TOKEN");
-        var slowSubmission = mvc.perform(post("/api/admin/ai/messages").session(session)
+        MvcResult slowSubmission = mvc.perform(post("/api/admin/ai/messages").session(session)
                 .cookie(xsrf).header("X-XSRF-TOKEN", xsrf.getValue()).contentType(APPLICATION_JSON)
                 .content("{\"targetSeat\":2,\"message\":\"slow prompt\"}"))
                 .andExpect(status().isAccepted()).andReturn();

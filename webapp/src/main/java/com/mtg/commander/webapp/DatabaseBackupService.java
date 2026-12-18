@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -83,7 +84,7 @@ public class DatabaseBackupService {
                 throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
                         "Database backup failed or reported warnings. Check server logs and PostgreSQL permissions.");
             }
-            try (var in = Files.newInputStream(partial)) {
+            try (InputStream in = Files.newInputStream(partial)) {
                 if (!java.util.Arrays.equals(in.readNBytes(5), "PGDMP".getBytes(StandardCharsets.US_ASCII))) {
                     throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
                             "Database backup did not produce a valid PostgreSQL archive.");
@@ -176,7 +177,7 @@ public class DatabaseBackupService {
     }
 
     private static void logDiagnostics(Path diagnostics, int exit) throws IOException {
-        try (var in = Files.newInputStream(diagnostics)) {
+        try (InputStream in = Files.newInputStream(diagnostics)) {
             LOG.error("pg_dump exited with code {} and reported: {}", exit,
                     new String(in.readNBytes(4096), StandardCharsets.UTF_8));
         }

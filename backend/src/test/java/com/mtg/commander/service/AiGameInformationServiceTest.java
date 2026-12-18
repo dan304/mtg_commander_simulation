@@ -140,7 +140,7 @@ class AiGameInformationServiceTest {
     private static AiGameInformationService serviceFor(GameSession activeGame) {
         ActiveGameService activeGameService = mock(ActiveGameService.class);
         when(activeGameService.getActiveGame()).thenReturn(activeGame);
-        return new AiGameInformationService(activeGameService);
+        return new AiGameInformationService(activeGameService, mock(GameStateService.class));
     }
 
     private static GameSession gameWithPlayer() {

@@ -56,4 +56,19 @@ class AiGameControllerTest {
                 .extracting(error -> ((ResponseStatusException) error).getStatusCode().value())
                 .isEqualTo(401);
     }
+
+    @Test
+    void playableCardsUseOnlyTheAuthenticatedSeat() {
+        AiGameInformationService gameInformation = mock(AiGameInformationService.class);
+        PlayerSeatService playerSeats = mock(PlayerSeatService.class);
+        when(playerSeats.findSeatByApiKey("seat-key")).thenReturn(Optional.of(3));
+        List<AiGameDtos.PlayableCard> cards = List.of();
+        when(gameInformation.getPlayableCards(3)).thenReturn(cards);
+        AiGameController controller = new AiGameController(gameInformation, playerSeats);
+
+        assertThat(controller.getPlayableCards("seat-key")).isSameAs(cards);
+        assertThatThrownBy(() -> controller.getPlayableCards(null))
+                .isInstanceOf(ResponseStatusException.class);
+        verify(gameInformation).getPlayableCards(3);
+    }
 }

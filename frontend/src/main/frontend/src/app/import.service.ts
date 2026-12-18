@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
+import { API_BASE_URL } from '../environments/api';
 
 export interface ImportStats {
   importDate: string | null;
@@ -39,7 +40,7 @@ export interface CardArtSyncResult {
   providedIn: 'root'
 })
 export class ImportService {
-  private readonly baseUrl = 'http://localhost:8082/api/import';
+  private readonly baseUrl = `${API_BASE_URL}/import`;
 
   constructor(private http: HttpClient) { }
 
@@ -90,10 +91,10 @@ export class ImportService {
   }
 
   getDatabaseOverview(): Observable<DatabaseOverview> {
-    return this.http.get<DatabaseOverview>('http://localhost:8082/api/database/overview');
+    return this.http.get<DatabaseOverview>(`${API_BASE_URL}/database/overview`);
   }
 
   getTableInfo(): Observable<TableInfo[]> {
-    return this.http.get<TableInfo[]>('http://localhost:8082/api/database/table-info');
+    return this.http.get<TableInfo[]>(`${API_BASE_URL}/database/table-info`);
   }
 }

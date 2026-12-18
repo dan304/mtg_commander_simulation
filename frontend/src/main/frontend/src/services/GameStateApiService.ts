@@ -7,6 +7,7 @@ import { Counter } from '../entities/Counter';
 import { CounterType } from '../entities/CounterType';
 import { Phase } from '../entities/Phase';
 import { Player } from '../entities/Player';
+import { API_BASE_URL } from '../environments/api';
 
 interface CardTypeDto {
   name: string;
@@ -110,8 +111,8 @@ export interface LoadedGameState {
 
 @Injectable({ providedIn: 'root' })
 export class GameStateApiService {
-  private readonly   apiUrl = 'http://localhost:8082/api/game';
-    private readonly aiApiUrl = 'http://localhost:8082/api/ai/v1';
+  private readonly apiUrl = `${API_BASE_URL}/game`;
+  private readonly aiApiUrl = `${API_BASE_URL}/ai/v1`;
 
   constructor(private readonly http: HttpClient) {}
 

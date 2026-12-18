@@ -33,5 +33,9 @@ public interface CardRepository extends JpaRepository<Card, Long> {
             + "where upper(type.name) in ('CREATURE', 'LEGENDARY')")
     long countCreaturesOrLegendary();
 
-    List<Card> findByOracleTextLike(String cardtext);
+    @Query("select distinct card from DeckCard deckCard join deckCard.card card "
+            + "where lower(card.text) like lower(:cardtext) and deckCard.preparedDeck.id in "
+            + "(select entry.preparedDeck.id from DeckCard entry group by entry.preparedDeck.id "
+            + "having sum(entry.amount) = 100) order by card.name")
+    List<Card> findByOracleTextLike(@Param("cardtext") String cardtext);
 }

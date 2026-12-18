@@ -9,6 +9,7 @@ import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
@@ -32,10 +33,10 @@ class AdminMessageTemplateIntegrationTest {
 
     @Test
     void migrationProvidesTemplatesThroughAuthenticatedEndpoint() throws Exception {
-        var login = mvc.perform(post("/api/admin/login").contentType(APPLICATION_JSON)
+        MvcResult login = mvc.perform(post("/api/admin/login").contentType(APPLICATION_JSON)
                         .content("{\"password\":\"template-test-password\"}"))
                 .andExpect(status().isOk()).andReturn();
-        var session = (MockHttpSession) login.getRequest().getSession();
+        MockHttpSession session = (MockHttpSession) login.getRequest().getSession();
 
         mvc.perform(get("/api/admin/message-templates").session(session))
                 .andExpect(status().isOk())

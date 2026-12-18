@@ -8,6 +8,7 @@ import com.mtg.commander.model.GameSession;
 import com.mtg.commander.repository.AiAdminQueueItemRepository;
 import com.mtg.commander.repository.DecisionQueueRepository;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
 import org.springframework.core.task.TaskRejectedException;
 import org.springframework.web.server.ResponseStatusException;
@@ -22,7 +23,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.doThrow;
@@ -30,7 +31,7 @@ import static org.mockito.ArgumentMatchers.any;
 
 class DecisionRoutingServiceTest {
     @Test
-    void routesAiOnceAndLeavesHumanDecisionsPending() {
+    void routesHumanToQueueAndAiToWorkerOnce() {
         ActiveGameService active = mock(ActiveGameService.class);
         PlayerSeatService seats = mock(PlayerSeatService.class);
         DecisionQueueRepository queue = mock(DecisionQueueRepository.class);
@@ -50,12 +51,21 @@ class DecisionRoutingServiceTest {
 
         DecisionQueueItem human = new DecisionQueueItem();
         human.setPlayerSeat(1);
+        human.setDecisionReason("Human choice");
         when(queue.findByIdAndGameSessionId(1L, 1L)).thenReturn(Optional.of(human));
-        assertThatThrownBy(() -> service.routeDecision(1))
-                .isInstanceOfSatisfying(ResponseStatusException.class,
-                        error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.NOT_IMPLEMENTED));
-        assertThat(human.getStatus()).isEqualTo(DecisionQueueItem.STATUS_PENDING);
-        verify(messages, never()).save(any());
+        when(messages.save(any(AiAdminQueueItem.class))).thenAnswer(invocation -> {
+            AiAdminQueueItem message = invocation.getArgument(0);
+            message.setId(41L);
+            return message;
+        });
+        service.routeDecision(1);
+        assertThat(human.getStatus()).isEqualTo(DecisionQueueItem.STATUS_WAITING);
+        assertThat(human.getMessageQueueItemId()).isEqualTo(41L);
+        ArgumentCaptor<AiAdminQueueItem> humanMessage = ArgumentCaptor.forClass(AiAdminQueueItem.class);
+        verify(messages).save(humanMessage.capture());
+        assertThat(humanMessage.getValue().getKind()).isEqualTo("DECISION");
+        assertThat(humanMessage.getValue().getAdminMessage()).isEqualTo("Human choice");
+        verifyNoInteractions(worker);
 
         DecisionQueueItem ai = new DecisionQueueItem();
         ai.setPlayerSeat(2);

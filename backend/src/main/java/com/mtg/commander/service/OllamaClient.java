@@ -15,6 +15,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -143,7 +144,7 @@ public class OllamaClient {
 
             JsonNode node = objectMapper.readTree(response.body());
             if (node != null && node.has("models") && node.get("models").isArray()) {
-                List<String> models = new java.util.ArrayList<>();
+                List<String> models = new ArrayList<>();
                 for (JsonNode m : node.get("models")) {
                     String name = m.has("name") ? m.get("name").asText() : m.has("model") ? m.get("model").asText() : "";
                     if (!name.isBlank()) {

@@ -13,7 +13,7 @@ import com.mtg.commander.model.Colour;
 import com.mtg.commander.model.GameCardCounter;
 import com.mtg.commander.model.GameCardInstance;
 import com.mtg.commander.model.GameSession;
-import com.mtg.commander.model.ManaCost;
+import com.mtg.commander.model.ManaPayment;
 import com.mtg.commander.model.PlayerGameState;
 import com.mtg.commander.repository.CardRepository;
 import com.mtg.commander.repository.GameCardInstanceRepository;
@@ -21,8 +21,6 @@ import com.mtg.commander.repository.GameSessionRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,9 +33,12 @@ import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 @Service
 public class GameStateService {
@@ -49,8 +50,6 @@ public class GameStateService {
     private final FreshGameInitializer freshGameInitializer;
     private final ActiveGameService activeGameService;
     private final AiVisibilityService aiVisibilityService;
-
-    private static final Logger LOGGER = LoggerFactory.getLogger(GameStateService.class);
 
     public GameStateService(
             GameSessionRepository gameSessionRepository,
@@ -373,83 +372,69 @@ public class GameStateService {
     }
 
     /**
-     * this method will be called via orchestrator by the AI players to understand what cards can be considered to be played
-     * includes land cards, by default, AI player will be instructed / taught that only 1 landrop per turn makes sense
-     * Can also be called by human players in frontend via an option to enable / disable, can be used to highlight cards with CSS 
-     *  (golden border ?)  which can be played with available mana
-     * @param sessionId
-     * @param playerId
-     * @param withLandDropPossibleCheck
-     * @param wantsToPayLife in case AI player is comfortable to pay life instead of mana for phyrexian mana costs, which helps with better mana curve
-     * @return
+     * Evaluates each card independently. The caller must determine whether a land drop is still legal.
+     * When requested, each spell may use one different untapped land from the hand.
      */
-    public List<GameCardInstance> getPlayableCardsOnHand(long sessionId, int playerId, boolean withLandDropPossibleCheck, boolean wantsToPayLife){
-        Optional<GameSession> optGameSession = gameSessionRepository.findById(sessionId);
-        List<GameCardInstance> playableCards = new ArrayList<>();
-        if(optGameSession.isEmpty()){
-            LOGGER.warn("Invalid Session Id, session not found in DB.");
-            // TODO: error response, maybe an exception to catch to inform the AI that requested this information via more orchestrator error hanlding about the issue too
-            return null;
-        } else {
-                GameSession game = optGameSession.get();
-                List<GameCardInstance> cardsInHand = game.getPlayerById(playerId).getHand();
-                List<GameCardInstance> availableLands = game.getPlayerById(playerId).getLands().stream().filter(land-> !land.isTapped()).toList();
-                List<GameCardInstance> manaDorks = game.getPlayerById(playerId).getBattlefield().stream().filter(card-> {
-                    return !card.isTapped() && (card.getText().contains(" Add {") || card.getText().contains("Add one mana of any color"));
-                }).toList();
-
-                if(withLandDropPossibleCheck){
-                // TODO: search hand for Land card that does not enter tapped by default, (look into card text for Cards with Type Land for "enters tapped" ,
-                //  if a conditions is named with "unless" and one of the 5 basic card types , forest, plains, mountain, island, or swamp, then it doesnt count as tapped) , add that one to availableLands (only the first one found, since usually only 1 land played per turn is allowed.)
-                }
-
-                // use available lands and mana dorks to check for  each single card on the hand if that one is playable
-                playableCards = cardsInHand.stream().filter(card ->{
-                    ManaCost manaCostOfHandCard = card.getManaCost();
-                    // not every AI player will be willing to pay life, depends on gameplay situation
-                    if(wantsToPayLife) {
-                        manaCostOfHandCard = manaCostOfHandCard.calculateLifeAndRemainingManaCost();
-                    }
-                    return manaCostOfHandCard.canBePaidByManaPool(availableLands, manaDorks, game.getPlayerById(playerId).getLifePoints());
-                }
-                ).toList();
-
-            
+    @Transactional(readOnly = true)
+    public List<GameCardInstance> getPlayableCardsOnHand(long sessionId, int playerId,
+                                                         boolean withLandDropPossibleCheck, boolean wantsToPayLife) {
+        GameSession game = gameSessionRepository.findById(sessionId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Game session not found"));
+        PlayerGameState player = game.getPlayerById(playerId);
+        if (player == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Player not found in game session");
         }
-
-        // return all cards that are playable with that mana base - ipmortant: this doesnt mean that multiple can be played in the same turn, it only evaluates the cost on a per card basis, the ai player still has to decide if they want to try to play multiple of these
-        return playableCards;
-
+        Set<String> identity = ManaPayment.commanderColours(player.getCommander());
+        List<GameCardInstance> controlledLands = new ArrayList<>(player.getLands());
+        player.getBattlefield().stream().filter(ManaPayment::isLand).forEach(controlledLands::add);
+        List<GameCardInstance> possibleLands = withLandDropPossibleCheck
+                ? player.getHand().stream().filter(ManaPayment::isLand)
+                        .filter(land -> entersUntapped(land, controlledLands)).toList()
+                : List.of();
+        return player.getHand().stream().filter(card -> {
+            if (ManaPayment.isLand(card)) {
+                return true;
+            }
+            if (ManaPayment.canPay(card.getManaCost(), player.getLands(), player.getBattlefield(),
+                    player.getLifePoints(), wantsToPayLife, identity, ManaPayment.isCreature(card))) {
+                return true;
+            }
+            for (GameCardInstance land : possibleLands) {
+                List<GameCardInstance> lands = new ArrayList<>(player.getLands());
+                lands.add(land);
+                if (ManaPayment.canPay(card.getManaCost(), lands, player.getBattlefield(),
+                        player.getLifePoints(), wantsToPayLife, identity, ManaPayment.isCreature(card))) {
+                    return true;
+                }
+            }
+            return false;
+        }).toList();
     }
 
-
-
-    private Map<String, Integer> getManaFromBasicLands(List<GameCardInstance> cards) {
-
-        ManaCost manaBase = new ManaCost();
-
-        cards.stream().filter(card-> card.getTypeLine().startsWith("Basic Land")).forEach(
-                baseLand -> {
-                    switch (baseLand.getName()) {
-                        case "Mountain":
-                            manaBase.addColourToMap("R", 1);
-                            break;
-                        case "Plains":
-                            manaBase.addColourToMap("W", 1);
-                            break;
-                        case "Island":
-                            manaBase.addColourToMap("U", 1);
-                            break;
-                        case "Swamp":
-                            manaBase.addColourToMap("B", 1);
-                            break;
-                        case "Forest":
-                            manaBase.addColourToMap("G", 1);
-                            break;
-                        default: // nothing, will be handled later via other Method that parses card text
-                    }
-                });
-        return manaBase.getColouredMana();
+    private boolean entersUntapped(GameCardInstance land, List<GameCardInstance> lands) {
+        String text = land.getText();
+        if (text == null) {
+            return true;
+        }
+        String lower = text.toLowerCase(Locale.ROOT);
+        if (!lower.matches("(?s).*enters (?:the battlefield )?tapped.*")) {
+            return true;
+        }
+        if (lower.contains("unless you control two or more basic lands")) {
+            return lands.stream().filter(card -> card.getTypeLine() != null
+                    && card.getTypeLine().matches("(?i).*\\bbasic\\b.*\\bland\\b.*")).count() >= 2;
+        }
+        Matcher condition = Pattern.compile(
+                "unless you control (?:an? )?(forest|plains|island|swamp|mountain)"
+                        + "(?: or (?:an? )?(forest|plains|island|swamp|mountain))?",
+                Pattern.CASE_INSENSITIVE).matcher(text);
+        if (!condition.find()) {
+            return false;
+        }
+        return lands.stream().anyMatch(card -> card.getTypeLine() != null
+                && (card.getTypeLine().matches("(?i).*\\b" + condition.group(1) + "\\b.*")
+                || (condition.group(2) != null
+                && card.getTypeLine().matches("(?i).*\\b" + condition.group(2) + "\\b.*"))));
     }
 
     private void validatePeaceTime(GameRulesDto rules, GameStateDto state, List<PlayerStateDto> playerStates,
@@ -466,8 +451,8 @@ public class GameStateService {
                             ? Set.of()
                             : submitted.battlefield().stream()
                                     .map(CardInstanceDto::gameInstanceId)
-                                    .filter(java.util.Objects::nonNull)
-                                    .collect(java.util.stream.Collectors.toSet());
+                                    .filter(Objects::nonNull)
+                                    .collect(Collectors.toSet());
                     for (GameCardInstance battlefieldCard : existing.getBattlefield()) {
                         if (battlefieldCard.getId() != null
                                 && !submittedBattlefieldIds.contains(battlefieldCard.getId())) {

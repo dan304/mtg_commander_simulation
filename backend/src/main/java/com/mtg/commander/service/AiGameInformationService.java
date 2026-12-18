@@ -13,18 +13,22 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.util.Comparator;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 
 @Service
 public class AiGameInformationService {
     private final ActiveGameService activeGameService;
+    private final GameStateService gameStateService;
 
-    public AiGameInformationService(ActiveGameService activeGameService) {
+    public AiGameInformationService(ActiveGameService activeGameService, GameStateService gameStateService) {
         this.activeGameService = activeGameService;
+        this.gameStateService = gameStateService;
     }
 
     @Transactional(readOnly = true)
@@ -77,6 +81,29 @@ public class AiGameInformationService {
 
     List<AiGameDtos.PrivateCard> handForPlayer(GameSession game, int playerId) {
         return requirePlayer(game, playerId).getHand().stream().map(this::privateCard).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<AiGameDtos.PlayableCard> getPlayableCards(int playerId) {
+        return playableCardsForPlayer(activeGameService.getActiveGame(), playerId);
+    }
+
+    List<AiGameDtos.PlayableCard> playableCardsForPlayer(GameSession game, int playerId) {
+        return gameStateService.getPlayableCardsOnHand(game.getId(), playerId, false, false).stream()
+                .filter(card -> !card.isFaceDown() && card.getName() != null)
+                .map(this::playableCard)
+                .toList();
+    }
+
+    private AiGameDtos.PlayableCard playableCard(GameCardInstance card) {
+        List<String> types = card.getTypeLine() == null ? List.of()
+                : Arrays.stream(card.getTypeLine().split("\\s+|[—–]|//"))
+                        .filter(type -> !type.isBlank()).toList();
+        String manaCost = card.getManaCostString();
+        Map<String, Integer> mana = manaCost == null || manaCost.isBlank() ? Map.of()
+                : Map.copyOf(card.getManaCost().getColouredMana());
+        return new AiGameDtos.PlayableCard(card.getName(), card.getText(), types,
+                card.getPower(), card.getToughness(), manaCost, mana);
     }
 
     List<AiGameDtos.PrivateCard> foretoldForPlayer(GameSession game, int playerId) {

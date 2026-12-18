@@ -14,8 +14,11 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -46,10 +49,10 @@ class DatabaseBackupServiceTest {
             return 0;
         });
 
-        var result = service.createBackup();
+        DatabaseBackupService.BackupResult result = service.createBackup();
         assertThat(result.fileName()).startsWith("commander-20260102-030405-").endsWith(".dump");
         assertThat(Files.readString(directory.resolve(result.fileName()))).isEqualTo("PGDMP test data");
-        try (var files = Files.list(directory)) {
+        try (Stream<Path> files = Files.list(directory)) {
             assertThat(files.map(path -> path.getFileName().toString())).containsExactly(result.fileName());
         }
     }
@@ -72,7 +75,7 @@ class DatabaseBackupServiceTest {
             return 0;
         });
         assertThatThrownBy(invalid::createBackup).isInstanceOf(ResponseStatusException.class);
-        try (var files = Files.list(directory)) {
+        try (Stream<Path> files = Files.list(directory)) {
             assertThat(files).isEmpty();
         }
     }
@@ -112,9 +115,9 @@ class DatabaseBackupServiceTest {
             Files.writeString(output, "PGDMP test");
             return 0;
         });
-        var executor = Executors.newSingleThreadExecutor();
+        ExecutorService executor = Executors.newSingleThreadExecutor();
         try {
-            var first = executor.submit(service::createBackup);
+            Future<DatabaseBackupService.BackupResult> first = executor.submit(service::createBackup);
             assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
             assertThatThrownBy(service::createBackup).isInstanceOfSatisfying(ResponseStatusException.class,
                     error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));

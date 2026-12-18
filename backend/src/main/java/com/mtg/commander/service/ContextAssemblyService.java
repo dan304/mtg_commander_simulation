@@ -95,7 +95,7 @@ public class ContextAssemblyService {
                         item.getDecisionText(), item.getResult(), item.getRejectionReason(),
                         item.getCreatedAt(), item.getResolvedAt()))
                 .toList();
-        List<String> playableCards = getPlayableCards(game, playerSeat);
+        List<AiGameDtos.PlayableCard> playableCards = gameInformation.playableCardsForPlayer(game, playerSeat);
         String myManaBase = getMyManaBase(game, playerSeat);
         String longTermSummary = aiConversationService.getSummary(game.getId(), playerSeat);
         String privateNote = aiMemoryService.getNote(game.getId(), playerSeat).content();
@@ -157,31 +157,6 @@ public class ContextAssemblyService {
     }
 
     /**
-     * Get playable cards from hand (self-scoped only).
-     */
-    private List<String> getPlayableCards(GameSession game, int playerSeat) {
-        PlayerGameState player = game.getPlayers().stream()
-                .filter(state -> state.getPlayerId() == playerSeat)
-                .findFirst()
-                .orElse(null);
-        if (player == null) {
-            return List.of();
-        }
-        Map<String, Integer> available = untappedMana(player);
-        java.util.List<String> playable = new java.util.ArrayList<>();
-        for (GameCardInstance card : player.getHand()) {
-            if (card.isFaceDown() || card.getName() == null) {
-                continue;
-            }
-            if (canAffordManaCost(card.getManaCostString(), available, card.isCommander()
-                    ? card.getCommanderManaTax() : 0)) {
-                playable.add(card.getName());
-            }
-        }
-        return playable;
-    }
-
-    /**
      * Get the player's mana base summary.
      */
     private String getMyManaBase(GameSession game, int playerSeat) {
@@ -223,37 +198,6 @@ public class ContextAssemblyService {
             }
         }
         return mana;
-    }
-
-    private boolean canAffordManaCost(String manaCost, Map<String, Integer> available, int commanderTax) {
-        if (manaCost == null || manaCost.isBlank()) {
-            return true;
-        }
-        Map<String, Integer> required = new LinkedHashMap<>();
-        int generic = 0;
-        java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("\\{([^}]+)}")
-                .matcher(manaCost);
-        while (matcher.find()) {
-            String symbol = matcher.group(1).trim().toUpperCase(Locale.ROOT);
-            if (symbol.matches("\\d+")) {
-                generic += Integer.parseInt(symbol);
-            } else if (symbol.matches("[WUBRGC]")) {
-                required.merge(symbol, 1, Integer::sum);
-            } else if (symbol.length() == 1) {
-                generic++;
-            }
-        }
-        generic += commanderTax;
-        int usableColoredAndColorless = available.values().stream().mapToInt(Integer::intValue).sum();
-        for (Map.Entry<String, Integer> entry : required.entrySet()) {
-            int source = available.getOrDefault(entry.getKey(), 0)
-                    + available.getOrDefault("ANY", 0);
-            if (source < entry.getValue()) {
-                return false;
-            }
-        }
-        int requiredColored = required.values().stream().mapToInt(Integer::intValue).sum();
-        return usableColoredAndColorless >= requiredColored + generic;
     }
 
     /**
@@ -303,8 +247,8 @@ public class ContextAssemblyService {
         prompt.append("Your Hand: ").append(asJson(context.myHand())).append("\n");
         prompt.append("Your face-down foretold cards: ").append(asJson(context.myForetold())).append("\n");
         
-        String playableStr = context.playableCards() == null ? "Unknown" : context.playableCards().toString();
-        prompt.append("Playable Cards: ").append(playableStr).append("\n");
+        prompt.append("Playable Cards (mana estimate, independently assessed): ")
+                .append(asJson(context.playableCards())).append("\n");
         prompt.append("Your Mana Base: ").append(context.myManaBase()).append("\n\n");
 
         prompt.append("=== YOUR PREVIOUSLY REVEALED INFORMATION ===\n");

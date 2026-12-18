@@ -105,7 +105,7 @@ public class GameSession {
         updatedAt = Instant.now();
     }
 
-    public PlayerGameState getPlayerById(int id){
+    public PlayerGameState getPlayerById(int id) {
         return players.stream().filter(p -> p.getPlayerId() == id).findFirst().orElse(null);
     }
 }

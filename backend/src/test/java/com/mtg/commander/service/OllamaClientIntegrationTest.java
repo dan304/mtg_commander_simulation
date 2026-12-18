@@ -1,6 +1,7 @@
 package com.mtg.commander.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
@@ -12,6 +13,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -197,7 +199,7 @@ class OllamaClientIntegrationTest {
         OllamaClient client = new OllamaClient(baseUrl, 10);
 
         // Act
-        var models = client.listInstalledModels();
+        List<String> models = client.listInstalledModels();
 
         // Assert
         assertThat(models).containsExactly("qwen3:8b", "llama3:latest");
@@ -238,7 +240,7 @@ class OllamaClientIntegrationTest {
         client.generate("qwen3:8b", " Hello\nworld ");
 
         // Assert: verify the request body contains expected fields
-        var body = new ObjectMapper().readTree(capturedBody[0]);
+        JsonNode body = new ObjectMapper().readTree(capturedBody[0]);
         assertThat(body.get("model").asText()).isEqualTo("qwen3:8b");
         assertThat(body.get("prompt").asText()).isEqualTo(" Hello\nworld ");
         assertThat(body.get("stream").asBoolean()).isFalse();

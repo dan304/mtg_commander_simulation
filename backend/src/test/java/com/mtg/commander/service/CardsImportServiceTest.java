@@ -134,7 +134,8 @@ class CardsImportServiceTest {
                 + "{\"id\":\"one\",\"image_uris\":{\"normal\":\"https://example.com/image.jpg\"}}\n"
                 + "{\"id\":\"two\",\"image_uris\":{\"normal\":\"not a URI\"}}\n");
         CardRepository repository = mock(CardRepository.class);
-        var result = service(mock(CardImportBatchService.class), repository, file).importNormalImageUrisWithStats(file);
+        CardsImportService.NormalImageImportResult result =
+                service(mock(CardImportBatchService.class), repository, file).importNormalImageUrisWithStats(file);
         assertThat(result).isEqualTo(new CardsImportService.NormalImageImportResult(4, 0, 3, 0, 0));
         verifyNoInteractions(repository);
     }
@@ -162,7 +163,8 @@ class CardsImportServiceTest {
             batchSizes.add(ids.size());
             return ids.contains("0") ? List.of(found) : List.of();
         });
-        var result = service(mock(CardImportBatchService.class), repository, file).importNormalImageUrisWithStats(file);
+        CardsImportService.NormalImageImportResult result =
+                service(mock(CardImportBatchService.class), repository, file).importNormalImageUrisWithStats(file);
         assertThat(batchSizes).containsExactly(1000, 1);
         assertThat(found.getNormalImageUri()).endsWith("/replacement.jpg");
         assertThat(result).isEqualTo(new CardsImportService.NormalImageImportResult(1002, 1002, 0, 1, 1000));

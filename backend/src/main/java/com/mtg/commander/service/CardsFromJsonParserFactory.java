@@ -229,113 +229,11 @@ public class CardsFromJsonParserFactory {
      * @param manaCost The mana cost string from JSON
      */
     private static void parseManaCost(Card card, String manaCost) {
-        // Create a new ManaCost object
-        ManaCost mana = new ManaCost();
-        
         if (manaCost == null || manaCost.isEmpty()) {
-            card.setMana(mana);
+            card.setMana(new ManaCost());
             return;
         }
-        
-        // Extract colorless cost (numbers at the beginning)
-        int colorless = 0;
-        StringBuilder remaining = new StringBuilder();
-        boolean inNumber = false;
-        int numberStart = -1;
-        
-        for (int i = 0; i < manaCost.length(); i++) {
-            char c = manaCost.charAt(i);
-            if (Character.isDigit(c)) {
-                if (!inNumber) {
-                    numberStart = i;
-                    inNumber = true;
-                }
-            } else {
-                if (inNumber) {
-                    colorless = Integer.parseInt(manaCost.substring(numberStart, i));
-                    inNumber = false;
-                }
-                remaining.append(c);
-            }
-        }
-        
-        // Handle trailing numbers
-        if (inNumber && numberStart != -1) {
-            colorless = Integer.parseInt(manaCost.substring(numberStart));
-        }
-        
-        mana.setColorless(colorless);
-        
-        // Parse colored mana costs
-        Map<String, Integer> coloredMana = new HashMap<>();
-        StringBuilder currentSymbol = new StringBuilder();
-        
-        for (int i = 0; i < remaining.length(); i++) {
-            char c = remaining.charAt(i);
-            
-            if (c == '{') {
-                currentSymbol.setLength(0); // Clear the buffer
-            } else if (c == '}') {
-                String symbol = currentSymbol.toString();
-                coloredMana.put(symbol, coloredMana.getOrDefault(symbol, 0) + 1);
-                currentSymbol.setLength(0);
-            } else {
-                currentSymbol.append(c);
-            }
-        }
-        
-        // Convert to our color representation
-        List<Colour> colors = new ArrayList<>();
-        for (Map.Entry<String, Integer> entry : coloredMana.entrySet()) {
-            String symbol = entry.getKey();
-            
-            switch (symbol.toUpperCase()) {
-                case "W":
-                    colors.add(Colour.WHITE);
-                    break;
-                case "U":
-                    colors.add(Colour.BLUE);
-                    break;
-                case "B":
-                    colors.add(Colour.BLACK);
-                    break;
-                case "R":
-                    colors.add(Colour.RED);
-                    break;
-                case "G":
-                    colors.add(Colour.GREEN);
-                    break;
-                // Handle phyrexian mana (e.g., W/P)
-                case "W/P":
-                case "U/P":
-                case "B/P":
-                case "R/P":
-                case "G/P":
-                    // For now, we'll treat them as their base color
-                    String baseColor = symbol.substring(0, 1);
-                    switch (baseColor) {
-                        case "W":
-                            colors.add(Colour.WHITE);
-                            break;
-                        case "U":
-                            colors.add(Colour.BLUE);
-                            break;
-                        case "B":
-                            colors.add(Colour.BLACK);
-                            break;
-                        case "R":
-                            colors.add(Colour.RED);
-                            break;
-                        case "G":
-                            colors.add(Colour.GREEN);
-                            break;
-                    }
-                    break;
-            }
-        }
-        
-        mana.setColouredMana(coloredMana);
-        card.setMana(mana);
+        card.setMana(ManaCost.parse(manaCost));
     }
     
     /**

@@ -12,6 +12,7 @@ import com.mtg.commander.service.AccessRecordService;
 import com.mtg.commander.repository.AdminMessageTemplateRepository;
 import com.mtg.commander.dto.AiGameDtos;
 import com.mtg.commander.dto.OrchestratorDtos;
+import com.mtg.commander.dto.PlayerSeatDto;
 import jakarta.servlet.Filter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -220,6 +221,12 @@ class AdminSecurityTest {
                         .contentType(APPLICATION_JSON).content("{\"cardName\":\"Test\"}"))
                 .andExpect(status().isUnauthorized());
         when(seats.findSeatByApiKey("seat-three")).thenReturn(Optional.of(3));
+        when(seats.listSeats()).thenReturn(List.of(new PlayerSeatDto(3, true)));
+        mvc.perform(post("/api/actions/request-cast-spell").session(human).cookie(xsrf)
+                        .header("X-XSRF-TOKEN", xsrf.getValue()).header("X-Api-Key", "seat-three")
+                        .contentType(APPLICATION_JSON).content("{\"cardName\":\"Test\"}"))
+                .andExpect(status().isForbidden());
+        when(seats.listSeats()).thenReturn(List.of(new PlayerSeatDto(3, false)));
         mvc.perform(post("/api/actions/request-cast-spell").session(human).cookie(xsrf)
                         .header("X-XSRF-TOKEN", xsrf.getValue()).header("X-Api-Key", "seat-three")
                         .contentType(APPLICATION_JSON).content("{\"cardName\":\"Test\"}"))
@@ -278,8 +285,8 @@ class AdminSecurityTest {
     @Test
     void mulliganQueueShowsOnlyMetadataAndAiIdentityComesFromTheKey() throws Exception {
         when(seats.findSeatByApiKey("seat-key")).thenReturn(Optional.of(2));
-        var pending = new AiMulliganService.Status(2, "PENDING", 1, 0);
-        var approved = new AiMulliganService.Status(2, "APPROVED", 1, 0);
+        AiMulliganService.Status pending = new AiMulliganService.Status(2, "PENDING", 1, 0);
+        AiMulliganService.Status approved = new AiMulliganService.Status(2, "APPROVED", 1, 0);
         when(mulligans.list()).thenReturn(List.of(pending));
         when(mulligans.decide(2, true)).thenReturn(approved);
         when(mulligans.requestOrDraw(2)).thenReturn(new AiMulliganService.Result(pending, List.of(), 3));

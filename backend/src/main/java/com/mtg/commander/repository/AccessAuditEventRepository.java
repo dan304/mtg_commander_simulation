@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.List;
 
 public interface AccessAuditEventRepository extends JpaRepository<AccessAuditEvent, Long> {
@@ -25,7 +26,7 @@ public interface AccessAuditEventRepository extends JpaRepository<AccessAuditEve
     List<AccessAuditEvent> findFiltered(@Param("gameSessionId") Long gameSessionId,
                                         @Param("turnNumber") Integer turnNumber,
                                         @Param("seat") Integer seat,
-                                        @Param("fromTime") java.time.Instant fromTime,
-                                        @Param("toTime") java.time.Instant toTime,
+                                        @Param("fromTime") Instant fromTime,
+                                        @Param("toTime") Instant toTime,
                                         Pageable pageable);
 }

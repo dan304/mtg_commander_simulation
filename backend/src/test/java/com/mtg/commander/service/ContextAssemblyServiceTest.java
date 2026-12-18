@@ -27,7 +27,8 @@ class ContextAssemblyServiceTest {
         DecisionHistoryRepository history = mock(DecisionHistoryRepository.class);
         AiMemoryService memory = mock(AiMemoryService.class);
         AiConversationService conversation = mock(AiConversationService.class);
-        ContextAssemblyService service = new ContextAssemblyService(active, new AiGameInformationService(active),
+        GameStateService gameState = mock(GameStateService.class);
+        ContextAssemblyService service = new ContextAssemblyService(active, new AiGameInformationService(active, gameState),
                 history, memory, conversation, new ObjectMapper().findAndRegisterModules());
 
         GameSession game = new GameSession();
@@ -40,7 +41,10 @@ class ContextAssemblyServiceTest {
         when(active.getActiveGame()).thenReturn(game);
         GameCardInstance ownCard = card("My private card", "Instant", "My oracle text");
         ownCard.setManaCostString("{1}{U}");
+        ownCard.setPower("2");
+        ownCard.setToughness("3");
         owner.getHand().add(ownCard);
+        when(gameState.getPlayableCardsOnHand(1L, 2, false, false)).thenReturn(List.of(ownCard));
         GameCardInstance ownForetold = card("My foretold", "Sorcery", "My foretell text");
         ownForetold.setForetold(true);
         owner.getExiled().add(ownForetold);
@@ -79,7 +83,8 @@ class ContextAssemblyServiceTest {
                 "Public graveyard", "Public land", "\"lifePoints\":27", "\"tapped\":true",
                 "Player 3: 1 creatures", "My earlier choice", "Target is invalid", "not evidence",
                 "Previously revealed", "Observed text", "Historical observations only",
-                "Recent public game events: Unknown", "Playable Cards: Unknown", "Stack Size: Unknown",
+                "Recent public game events: Unknown", "Playable Cards (mana estimate, independently assessed): ",
+                "\"colouredMana\"", "\"type\":[\"Instant\"]", "\"power\":\"2\"", "Stack Size: Unknown",
                 "Type: CARD_TRIGGER", "Reason: Choose an action");
         assertThat(prompt).doesNotContain("Opponent secret", "Hidden text", "Opponent hand",
                 "Hidden hand text", "Opponent library", "Hidden library text");
@@ -94,7 +99,8 @@ class ContextAssemblyServiceTest {
     void rejectsDecisionFromAnotherGame() {
         ActiveGameService active = mock(ActiveGameService.class);
         AiMemoryService memory = mock(AiMemoryService.class);
-        ContextAssemblyService service = new ContextAssemblyService(active, new AiGameInformationService(active),
+        ContextAssemblyService service = new ContextAssemblyService(active,
+                new AiGameInformationService(active, mock(GameStateService.class)),
                 mock(DecisionHistoryRepository.class), memory, mock(AiConversationService.class), new ObjectMapper());
         GameSession game = new GameSession();
         game.setId(1L);

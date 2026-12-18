@@ -22,6 +22,7 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.List;
@@ -88,9 +89,9 @@ class AiMessageH2IntegrationTest {
             pending.setStatus(AiAdminQueueItem.STATUS_PENDING);
             queueItems.saveAndFlush(pending);
 
-            var login = mvc.perform(post("/api/admin/login").contentType(APPLICATION_JSON)
+            MvcResult login = mvc.perform(post("/api/admin/login").contentType(APPLICATION_JSON)
                     .content("{\"password\":\"queue-test-password\"}")).andExpect(status().isOk()).andReturn();
-            var session = (MockHttpSession) login.getRequest().getSession();
+            MockHttpSession session = (MockHttpSession) login.getRequest().getSession();
             Cookie xsrf = login.getResponse().getCookie("XSRF-TOKEN");
             mvc.perform(delete("/api/admin/ai/queue").session(session)).andExpect(status().isForbidden());
             mvc.perform(delete("/api/admin/ai/queue").session(session)
@@ -154,7 +155,7 @@ class AiMessageH2IntegrationTest {
             assertThat(slowStarted.await(3, TimeUnit.SECONDS)).isTrue();
             messages.sendMessage(3, "second");
             eventually(() -> {
-                var items = queue.list().items();
+                List<AiAdminQueueDtos.Item> items = queue.list().items();
                 assertThat(items.get(0).status()).isEqualTo(AiAdminQueueItem.STATUS_COMPLETED);
                 assertThat(items.get(0).move().comment()).isEqualTo("second response");
                 assertThat(items.get(1).status()).isEqualTo(AiAdminQueueItem.STATUS_PENDING);
@@ -162,7 +163,7 @@ class AiMessageH2IntegrationTest {
             });
             releaseSlow.countDown();
             eventually(() -> {
-                var item = queue.list().items().get(1);
+                AiAdminQueueDtos.Item item = queue.list().items().get(1);
                 assertThat(item.status()).isEqualTo(AiAdminQueueItem.STATUS_COMPLETED);
                 assertThat(item.senderSeat()).isEqualTo(2);
                 assertThat(item.move().comment()).isEqualTo("first response");

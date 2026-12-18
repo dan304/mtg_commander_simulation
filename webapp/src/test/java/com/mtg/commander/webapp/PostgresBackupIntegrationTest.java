@@ -5,6 +5,7 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.autoconfigure.jdbc.DataSourceProperties;
 
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -22,16 +23,16 @@ class PostgresBackupIntegrationTest {
     @Test
     void createsAnArchiveReadableByPgRestore() throws Exception {
         Properties config = new Properties();
-        try (var input = Files.newInputStream(Path.of("src", "main", "resources", "application.properties"))) {
+        try (InputStream input = Files.newInputStream(Path.of("src", "main", "resources", "application.properties"))) {
             config.load(input);
         }
         DataSourceProperties database = new DataSourceProperties();
         database.setUrl(config.getProperty("spring.datasource.url"));
         database.setUsername(config.getProperty("spring.datasource.username"));
         database.setPassword(config.getProperty("spring.datasource.password"));
-        var service = new DatabaseBackupService(database, directory.toString(), "pg_dump",
+        DatabaseBackupService service = new DatabaseBackupService(database, directory.toString(), "pg_dump",
                 config.getProperty("app.database-backup.docker-container"), "host.docker.internal", Clock.systemUTC());
-        var backup = service.createBackup();
+        DatabaseBackupService.BackupResult backup = service.createBackup();
         Path contents = directory.resolve("restore-list.txt");
         Process list = new ProcessBuilder("docker", "exec", "-i", "commander-db", "pg_restore", "--list")
                 .redirectInput(directory.resolve(backup.fileName()).toFile())
@@ -44,14 +45,14 @@ class PostgresBackupIntegrationTest {
     @Test
     void restoresTheArchiveIntoAnIsolatedPostgresContainer() throws Exception {
         Properties config = new Properties();
-        try (var input = Files.newInputStream(Path.of("src", "main", "resources", "application.properties"))) {
+        try (InputStream input = Files.newInputStream(Path.of("src", "main", "resources", "application.properties"))) {
             config.load(input);
         }
         DataSourceProperties database = new DataSourceProperties();
         database.setUrl(config.getProperty("spring.datasource.url"));
         database.setUsername(config.getProperty("spring.datasource.username"));
         database.setPassword(config.getProperty("spring.datasource.password"));
-        var service = new DatabaseBackupService(database, directory.toString(), "pg_dump",
+        DatabaseBackupService service = new DatabaseBackupService(database, directory.toString(), "pg_dump",
                 config.getProperty("app.database-backup.docker-container"), "host.docker.internal", Clock.systemUTC());
         Path backup = directory.resolve(service.createBackup().fileName());
         String containerName = "backup-restore-test-" + UUID.randomUUID();

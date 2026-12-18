@@ -1,6 +1,8 @@
 package com.mtg.commander.webapp;
 
 import com.mtg.commander.dto.OrchestratorDtos.CreateDecisionRequest;
+import com.mtg.commander.dto.OrchestratorDtos.CreateDecisionResponse;
+import com.mtg.commander.dto.OrchestratorDtos.DecisionView;
 import com.mtg.commander.dto.OrchestratorDtos.ResolveDecisionRequest;
 import com.mtg.commander.dto.AiGameDtos;
 import com.mtg.commander.model.GameSession;
@@ -8,6 +10,8 @@ import com.mtg.commander.model.DecisionHistory;
 import com.mtg.commander.model.Player;
 import com.mtg.commander.model.PlayerGameState;
 import com.mtg.commander.model.AccessScope;
+import com.mtg.commander.model.AccessRequest;
+import com.mtg.commander.model.AccessLease;
 import com.mtg.commander.repository.DecisionHistoryRepository;
 import com.mtg.commander.repository.DecisionQueueRepository;
 import com.mtg.commander.repository.GameSessionRepository;
@@ -97,7 +101,7 @@ class OrchestratorH2IntegrationTest {
         other = games.saveAndFlush(other);
         try {
             activeGames.activate(game);
-            var request = accessRecords.createRequest(new AccessRecordService.NewRequest(
+            AccessRequest request = accessRecords.createRequest(new AccessRecordService.NewRequest(
                     2, 2, AccessScope.DRAW, "Card", "Draw cards", 6, null));
             assertThat(messages.list().items()).singleElement().satisfies(item -> {
                 assertThat(item.kind()).isEqualTo("ACCESS_REQUEST");
@@ -114,7 +118,7 @@ class OrchestratorH2IntegrationTest {
                             error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
             activeGames.activate(games.findById(game.getId()).orElseThrow());
             accessRecords.decideFromQueue(request.getId(), true, 3, "Only three");
-            var leases = accessLeases.findByGameSessionIdOrderByCreatedAtDesc(game.getId());
+            List<AccessLease> leases = accessLeases.findByGameSessionIdOrderByCreatedAtDesc(game.getId());
             assertThat(leases).singleElement().satisfies(lease -> {
                 assertThat(lease.getMaxAmount()).isEqualTo(3);
                 assertThat(lease.getRequesterSeat()).isEqualTo(2);
@@ -135,13 +139,13 @@ class OrchestratorH2IntegrationTest {
                             null, Duration.ofMinutes(10), 1))))
                     .isInstanceOfSatisfying(ResponseStatusException.class,
                             error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
-            var denied = accessRecords.createRequest(new AccessRecordService.NewRequest(
+            AccessRequest denied = accessRecords.createRequest(new AccessRecordService.NewRequest(
                     2, 3, AccessScope.HAND_VIEW, "Other card", "Inspect hand", 1, null));
             accessRecords.decideFromQueue(denied.getId(), false, null, "Not allowed");
             assertThat(conversationHistory.recent(game.getId(), 2, 20)).anySatisfy(entry ->
                     assertThat(entry.message()).contains("denied", "Not allowed"));
             assertThat(conversationHistory.recent(game.getId(), 3, 20)).isEmpty();
-            var expired = accessRecords.createRequest(new AccessRecordService.NewRequest(
+            AccessRequest expired = accessRecords.createRequest(new AccessRecordService.NewRequest(
                     2, 2, AccessScope.DRAW, "Old card", "Draw", 1, null));
             expired.setExpiresAt(Instant.now().minusSeconds(1));
             accessRequests.saveAndFlush(expired);
@@ -152,7 +156,7 @@ class OrchestratorH2IntegrationTest {
             assertThatThrownBy(() -> accessRecords.decideFromQueue(expired.getId(), false, null, null))
                     .isInstanceOfSatisfying(ResponseStatusException.class,
                             error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
-            var pending = accessRecords.createRequest(new AccessRecordService.NewRequest(
+            AccessRequest pending = accessRecords.createRequest(new AccessRecordService.NewRequest(
                     2, 2, AccessScope.DRAW, "Another card", "Draw", 1, null));
             messages.deleteAll();
             assertThat(messages.list().items()).isEmpty();
@@ -188,11 +192,11 @@ class OrchestratorH2IntegrationTest {
             assertThatThrownBy(() -> orchestrator.getAllPendingDecisions("other-save"))
                     .isInstanceOfSatisfying(ResponseStatusException.class,
                             error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
-            var first = orchestrator.createDecision(new CreateDecisionRequest(2, "PLAYER_ACTION", "Cast Murder"));
-            var second = orchestrator.createDecision(new CreateDecisionRequest(2, "CARD_TRIGGER", "Choose a land"));
+            CreateDecisionResponse first = orchestrator.createDecision(new CreateDecisionRequest(2, "PLAYER_ACTION", "Cast Murder"));
+            CreateDecisionResponse second = orchestrator.createDecision(new CreateDecisionRequest(2, "CARD_TRIGGER", "Choose a land"));
             orchestrator.createDecision(new CreateDecisionRequest(3, "ADMIN_REQUEST", "Choose a card"));
             assertThat(orchestrator.getNextPendingDecision(2).id()).isEqualTo(first.decisionId());
-            var createdAt = orchestrator.getNextPendingDecision(2).createdAt();
+            Instant createdAt = orchestrator.getNextPendingDecision(2).createdAt();
             assertThatThrownBy(() -> orchestrator.resolveDecision(first.decisionId(),
                     new ResolveDecisionRequest("APPROVED", null, "Cast")))
                     .isInstanceOfSatisfying(ResponseStatusException.class,
@@ -380,7 +384,7 @@ class OrchestratorH2IntegrationTest {
                         .decisionId();
                 routing.routeDecision(id);
                 assertThat(started.await(3, TimeUnit.SECONDS)).isTrue();
-                var decision = orchestrator.getAllPendingDecisions().get(0);
+                DecisionView decision = orchestrator.getAllPendingDecisions().get(0);
                 assertThat(decision.status()).isEqualTo("WAITING");
                 assertThat(decision.messageQueueItemId()).isNotNull();
                 assertThat(messages.list().items()).singleElement()

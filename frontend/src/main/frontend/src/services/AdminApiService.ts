@@ -1,11 +1,12 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { Observable, catchError, throwError } from 'rxjs';
+import { API_BASE_URL } from '../environments/api';
 
 /** Calls /api/admin routes with the human session cookie and CSRF token. Login is triggered explicitly via login button only. */
 @Injectable({ providedIn: 'root' })
 export class AdminApiService {
-  readonly baseUrl = 'http://localhost:8082/api/admin';
+  readonly baseUrl = `${API_BASE_URL}/admin`;
 
   constructor(private readonly http: HttpClient) {}
 

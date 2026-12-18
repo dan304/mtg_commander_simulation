@@ -6,6 +6,7 @@ import com.mtg.commander.model.AccessScope;
 import com.mtg.commander.model.GameCardInstance;
 import com.mtg.commander.model.GameSession;
 import com.mtg.commander.model.PlayerGameState;
+import com.mtg.commander.repository.AccessLeaseRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import org.springframework.http.HttpStatus;
@@ -28,12 +29,12 @@ import java.util.Set;
 public class AiLeaseService {
     private final ActiveGameService activeGameService;
     private final AccessRecordService accessRecords;
-    private final com.mtg.commander.repository.AccessLeaseRepository leases;
+    private final AccessLeaseRepository leases;
     private final EntityManager entityManager;
     private final AiMemoryService memory;
 
     public AiLeaseService(ActiveGameService activeGameService, AccessRecordService accessRecords,
-                          com.mtg.commander.repository.AccessLeaseRepository leases, EntityManager entityManager,
+                          AccessLeaseRepository leases, EntityManager entityManager,
                           AiMemoryService memory) {
         this.activeGameService = activeGameService;
         this.accessRecords = accessRecords;

@@ -44,14 +44,14 @@ class AiMulliganServiceTest {
     @Test
     void approvalIsRequiredAndEachMulliganDrawsSevenWithoutLosingCards() {
         List<GameCardInstance> original = new ArrayList<>(player.getHand());
-        var pending = service.requestOrDraw(2);
+        AiMulliganService.Result pending = service.requestOrDraw(2);
         assertThat(pending.request().status()).isEqualTo("PENDING");
         assertThat(pending.cards()).isEmpty();
         assertThat(player.getHand()).containsExactlyElementsOf(original);
         assertThat(service.requestOrDraw(2).request().status()).isEqualTo("PENDING");
 
         service.decide(2, true);
-        var drawn = service.requestOrDraw(2);
+        AiMulliganService.Result drawn = service.requestOrDraw(2);
         assertThat(drawn.cards()).hasSize(7);
         assertThat(drawn.request().mulliganCount()).isEqualTo(1);
         assertThat(drawn.request().cardsToBottom()).isZero();
@@ -70,7 +70,7 @@ class AiMulliganServiceTest {
         assertThatThrownBy(() -> service.bottom(2, List.of(first, first))).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> service.bottom(2, List.of(first, 14L))).isInstanceOf(ResponseStatusException.class);
         assertThat(player.getHand()).hasSize(7);
-        var result = service.bottom(2, List.of(second, first));
+        AiMulliganService.Result result = service.bottom(2, List.of(second, first));
         assertThat(result.cards()).hasSize(5);
         assertThat(player.getDeck().subList(7, 9)).extracting(GameCardInstance::getId).containsExactly(second, first);
         assertThatThrownBy(() -> service.bottom(2, List.of(second, first))).isInstanceOf(ResponseStatusException.class);

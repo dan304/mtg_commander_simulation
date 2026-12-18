@@ -197,7 +197,7 @@ public final class OrchestratorDtos {
             List<AiGameDtos.PrivateCard> myForetold,
             List<DecisionHistoryView> myRecentDecisions,
             List<PrivateObservation> myObservations,
-            List<String> playableCards,
+            List<AiGameDtos.PlayableCard> playableCards,
             String myManaBase,
             String longTermSummary,
             String privateNote,

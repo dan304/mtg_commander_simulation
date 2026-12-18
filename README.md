@@ -62,6 +62,8 @@ normal card images for prepared decks. Without a selected file, the import uses
 `card-arts.import.file-path`. Alternatively, POST a multipart `file` or server-side `path` to
 `/api/import/card-art-uris`, then POST to `/api/import/card-art-sync`. Both operations report counts;
 the sync can take considerable time. Uploaded files are limited to 2 GB by default.
+The deck import and card-art import/sync buttons are enabled only while logged in as an admin.
+This is a UI restriction; it does not add authentication to the import API endpoints.
 
 Local JPEGs are available at `/api/card-art/{filename}`; API card responses expose the relative
 filename as `imagePath`. Use the circular flip button at the bottom of a card to switch between
@@ -226,6 +228,71 @@ After pulling these changes run `npm install` in `frontend/src/main/frontend` (F
 
 ## Running the Application
 
+Install JDK 25 and set `JAVA_HOME` to its installation directory before running Maven or the
+application. Confirm both `java -version` and `mvn -version` report Java 25.
+
+### Docker
+
+Build the combined Angular and Java image from the repository root:
+
+```powershell
+docker build -t commander-simulator:local .
+```
+
+The frontend build uses `npm ci --legacy-peer-deps` because the existing lockfile contains
+conflicting Angular ESLint peer dependencies.
+
+The existing PostgreSQL container must be running and its port must be published to the host.
+The image defaults to `jdbc:postgresql://host.docker.internal:25600/commander_db`, matching the
+local `commander-db` port mapping. Set `SPRING_DATASOURCE_URL` if the host port or database name
+differs. Docker Desktop supplies `host.docker.internal`; on Linux add
+`--add-host host.docker.internal:host-gateway` to the run command.
+
+Set `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`, and `APP_ADMIN_PASSWORD` in your
+shell before starting the container; use the existing PostgreSQL credentials and a separate admin
+password. Docker environment variables are visible to users who can inspect the container. Do not
+put passwords in the Dockerfile or commit them. In PowerShell:
+
+```powershell
+New-Item -ItemType Directory -Force art-images, db-backups | Out-Null
+docker run -d --name commander-simulator `
+  -p 127.0.0.1:8082:8082 `
+  -e SPRING_DATASOURCE_USERNAME -e SPRING_DATASOURCE_PASSWORD -e APP_ADMIN_PASSWORD `
+  --mount "type=bind,source=$((Get-Location).Path)\art-images,target=/app/art-images" `
+  --mount "type=bind,source=$((Get-Location).Path)\db-backups,target=/app/db-backups" `
+  commander-simulator:local
+```
+
+If needed, add `-e SPRING_DATASOURCE_URL` after setting it in the shell. Open
+`http://localhost:8082`. To avoid a port conflict, publish another host port, for example
+`-p 127.0.0.1:8083:8082`, and open that port instead. The bind mounts retain card art and
+database backups outside the container. Docker-hosted Ollama defaults to
+`http://host.docker.internal:11434`; override `APP_OLLAMA_URL` if needed. Server-side import
+paths refer to the container filesystem, so mount any import files you want to use.
+
+Starting the application applies pending Liquibase migrations and initializes save slots in the
+configured database. Back up the database before the first start. The image includes `pg_dump`
+for the database backup feature; its client version must be at least the PostgreSQL server version.
+Use `docker logs commander-simulator` to inspect startup and `docker stop commander-simulator`
+to stop it.
+
+To rebuild and deploy using Git Bash or Bash, export the three credentials above and run:
+
+```bash
+bash scripts/update-and-deploy-docker-image.sh
+```
+
+The script stops `commander-simulator` if it is running, compiles both applications in Docker,
+builds the image and waits for the replacement to connect to the database. It restores the previous
+container if deployment fails, and retains it under a `commander-simulator-previous-*` name after
+success. The replacement uses the bind mounts shown above; other settings and files in the old
+container's writable layer are not copied. Set `HOST_PORT` to change the host port, and export
+`SPRING_DATASOURCE_URL` or `APP_OLLAMA_URL` to override those defaults. Review and back up the
+database before deploying: startup can apply migrations. The script refuses to stop a container
+started with `--rm`, since stopping it would automatically delete it.
+
+### Local Maven build
+
 From the repository root, build the executable webapp and its backend dependency:
 
 ```text
@@ -280,6 +347,7 @@ active. Public routes require no API key; they expose only public information an
   placeholder without identity or card text
 - GET `/api/ai/v1/game/lands` - Lands by player
 - GET `/api/ai/v1/me/hand` - The API-key owner's hand
+- GET `/api/ai/v1/me/playable-cards` - Compact, mana-based candidates from the API-key owner's hand
 - GET `/api/ai/v1/me/foretold-cards` - The API-key owner's foretold exiled cards
 
 Private `/me` routes require the owner's `X-Api-Key` header and do not accept a seat as identity.
@@ -335,6 +403,31 @@ decision routes still to come (T13/T14). Do not expose this development configur
 - A `PreparedDeck` is a reusable card list, referenced by a player state but not changed during play.
 - `GameCardInstance` stores per-copy state such as owner, tapped/commander state, counters, and
   attachments; `GameCardCounter` stores individual counters.
+
+### Mana-based hand evaluation
+
+`GameStateService.getPlayableCardsOnHand` estimates each card independently, without tapping sources
+or spending mana. It supports basic land types, straightforward tap-for-mana abilities, flexible
+colors, multi-mana sources, generic, colorless, hybrid and phyrexian costs, and X as zero. Tapped
+permanents and summoning-sick creatures without haste cannot produce mana. Commander-identity sources
+use the commander's stored colors and mana symbols as an approximation of its identity.
+
+Lands in hand are always included as candidates: the game does not track land plays per turn. If
+`withLandDropPossibleCheck` is true, the caller asserts a land drop is available; each spell is also
+checked with at most one suitable untapped land from hand. Common basic-land check conditions are
+recognized; other conditional entry rules are conservatively treated as tapped. `wantsToPayLife`
+allows mixing mana and life for phyrexian symbols, while keeping life above zero.
+
+This is not a full rules engine: it does not evaluate timing, targets, cost reductions, additional or
+alternative casting costs, mana already floating, filter lands, conditional/granted mana abilities,
+opponents' sources, or most restrictions. Unknown mana costs and unsupported sources are not assumed
+playable. `PreparedDeckManaExamples.find("%Add%")` searches oracle text only among cards in imported
+100-card prepared decks; its argument is a SQL LIKE pattern.
+
+The private playable-cards endpoint and AI decision context use the same evaluator with no hypothetical
+land drop or phyrexian life payment. They return only name, text, type tokens, power, toughness,
+the original mana cost, and its `colouredMana` map (`cl` is generic mana). The result is a mana
+estimate, not a legality ruling; land cards remain candidates even if a land has already been played.
 
 ## Default Starting Game
 

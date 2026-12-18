@@ -2,13 +2,14 @@ import { Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { GameSession } from '../entities/GameSession';
 import { HttpClient } from '@angular/common/http';
+import { API_BASE_URL } from '../environments/api';
 
 @Injectable({
   providedIn: 'root'
 })
 export class SharedService {
 
-  private readonly baseUrl = 'http://localhost:8082/api/game';
+  private readonly baseUrl = `${API_BASE_URL}/game`;
 
   constructor(private http: HttpClient) { }
 

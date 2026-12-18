@@ -108,6 +108,16 @@ public final class AiGameDtos {
             boolean foretold) {
     }
 
+    public record PlayableCard(
+            String name,
+            String text,
+            List<String> type,
+            String power,
+            String toughness,
+            String manaCost,
+            Map<String, Integer> colouredMana) {
+    }
+
     public record PlannedPlay(
             int turnNumber,
             String phase,

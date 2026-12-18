@@ -2,6 +2,7 @@ package com.mtg.commander.webapp;
 
 import liquibase.Liquibase;
 import liquibase.changelog.ChangeSet;
+import liquibase.changelog.DatabaseChangeLog;
 import liquibase.database.Database;
 import liquibase.database.DatabaseFactory;
 import liquibase.database.jvm.JdbcConnection;
@@ -9,7 +10,10 @@ import liquibase.resource.ClassLoaderResourceAccessor;
 import org.junit.jupiter.api.Test;
 
 import java.sql.DriverManager;
+import java.sql.Connection;
+import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -17,8 +21,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class AccessQueueMigrationTest {
     @Test
     void migrationBackfillsLiveRequestsAndEnforcesQueueLinks() throws Exception {
-        try (var connection = DriverManager.getConnection("jdbc:h2:mem:access_migration;MODE=PostgreSQL", "sa", "");
-             var statement = connection.createStatement()) {
+        try (Connection connection = DriverManager.getConnection("jdbc:h2:mem:access_migration;MODE=PostgreSQL", "sa", "");
+             Statement statement = connection.createStatement()) {
             statement.execute("CREATE TABLE access_requests (id BIGINT PRIMARY KEY, game_session_id BIGINT NOT NULL,"
                     + " requester_seat INTEGER NOT NULL, status VARCHAR(20) NOT NULL,"
                     + " created_at TIMESTAMP NOT NULL, expires_at TIMESTAMP NOT NULL)");
@@ -37,13 +41,13 @@ class AccessQueueMigrationTest {
             Database database = DatabaseFactory.getInstance()
                     .findCorrectDatabaseImplementation(new JdbcConnection(connection));
             Liquibase liquibase = new Liquibase("db/changelog/iteration.xml", new ClassLoaderResourceAccessor(), database);
-            var changelog = liquibase.getDatabaseChangeLog();
+            DatabaseChangeLog changelog = liquibase.getDatabaseChangeLog();
             ChangeSet change = changelog.getChangeSets().stream()
                     .filter(item -> item.getId().equals("ai-admin-queue-access-request"))
                     .findFirst().orElseThrow();
             change.execute(changelog, database);
 
-            try (var rows = statement.executeQuery(
+            try (ResultSet rows = statement.executeQuery(
                     "SELECT kind,access_request_id FROM ai_admin_queue_items ORDER BY id")) {
                 assertThat(rows.next()).isTrue();
                 assertThat(rows.getString(1)).isEqualTo("MOVE");
@@ -57,7 +61,7 @@ class AccessQueueMigrationTest {
                     + " VALUES (7,2,'ACCESS_REQUEST',FALSE,CURRENT_TIMESTAMP,'COMPLETED',1)"))
                     .isInstanceOf(SQLException.class);
             statement.execute("DELETE FROM access_requests WHERE id = 1");
-            try (var rows = statement.executeQuery("SELECT COUNT(*) FROM ai_admin_queue_items")) {
+            try (ResultSet rows = statement.executeQuery("SELECT COUNT(*) FROM ai_admin_queue_items")) {
                 assertThat(rows.next()).isTrue();
                 assertThat(rows.getInt(1)).isEqualTo(1);
             }

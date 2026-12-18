@@ -1,6 +1,7 @@
 package com.mtg.commander.service;
 
 import com.mtg.commander.dto.PreparedDeckUpdateDto;
+import com.mtg.commander.dto.PreparedDeckDetailsDto;
 import com.mtg.commander.model.Card;
 import com.mtg.commander.model.CardType;
 import com.mtg.commander.model.DeckCard;
@@ -51,7 +52,7 @@ class PreparedDeckServiceTest {
         when(repository.findById(12L)).thenReturn(Optional.of(deck));
         PreparedDeckService service = new PreparedDeckService(mock(CardService.class), repository);
 
-        var updated = service.updateDetails(12L, new PreparedDeckUpdateDto("  New name  ", "Deck notes", null));
+        PreparedDeckDetailsDto updated = service.updateDetails(12L, new PreparedDeckUpdateDto("  New name  ", "Deck notes", null));
 
         assertThat(updated.id()).isEqualTo(12L);
         assertThat(updated.name()).isEqualTo("New name");
@@ -80,7 +81,7 @@ class PreparedDeckServiceTest {
         deck.addCard(local);
         deck.addCard(unsafe);
         when(repository.findById(12L)).thenReturn(Optional.of(deck));
-        var result = new PreparedDeckService(mock(CardService.class), repository).findDetails(12L);
+        PreparedDeckDetailsDto result = new PreparedDeckService(mock(CardService.class), repository).findDetails(12L);
         assertThat(result.cards()).extracting("imagePath").containsExactly("Local-card.jpg", null);
     }
 
@@ -98,7 +99,7 @@ class PreparedDeckServiceTest {
         when(repository.findById(12L)).thenReturn(Optional.of(deck));
         PreparedDeckService service = new PreparedDeckService(mock(CardService.class), repository);
 
-        var updated = service.updateDetails(12L, new PreparedDeckUpdateDto("Deck", null, List.of(
+        PreparedDeckDetailsDto updated = service.updateDetails(12L, new PreparedDeckUpdateDto("Deck", null, List.of(
                 new PreparedDeckUpdateDto.CardAmount(1L, 7), new PreparedDeckUpdateDto.CardAmount(3L, 1))));
 
         assertThat(updated.cards()).extracting("cardName").containsExactly("Forest", "Boss");

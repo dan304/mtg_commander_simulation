@@ -46,7 +46,7 @@ class AiAdminQueueServiceTest {
         failed.setStatus(AiAdminQueueItem.STATUS_FAILED);
         failed.setErrorMessage("Timed out");
         when(items.findByGameSessionIdOrderByIdDesc(1L)).thenReturn(List.of(failed));
-        var result = service.list().items().get(0);
+        AiAdminQueueDtos.Item result = service.list().items().get(0);
         assertThat(result.status()).isEqualTo(AiAdminQueueItem.STATUS_FAILED);
         assertThat(result.errorMessage()).isEqualTo("Timed out");
     }

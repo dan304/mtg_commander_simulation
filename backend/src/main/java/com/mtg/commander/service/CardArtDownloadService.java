@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 
 import javax.imageio.ImageIO;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.RandomAccessFile;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -233,7 +234,7 @@ public class CardArtDownloadService {
                 || Files.size(file) < 5 || Files.size(file) > MAX_IMAGE_BYTES) {
             return false;
         }
-        try (var input = Files.newInputStream(file)) {
+        try (InputStream input = Files.newInputStream(file)) {
             byte[] header = input.readNBytes(3);
             if (header.length != 3 || (header[0] & 0xff) != 0xff
                     || (header[1] & 0xff) != 0xd8 || (header[2] & 0xff) != 0xff) {

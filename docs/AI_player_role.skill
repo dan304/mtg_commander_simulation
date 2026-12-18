@@ -107,13 +107,14 @@ The local backend normally runs at `http://localhost:8082`. A human must load or
 | `GET /api/ai/v1/game/insights` | Public heuristic, including `greatestThreatPlayerId`; not a rules ruling. |
 | `GET /availableAttackers/{playerId}` | Public list of untapped, non-summoning-sick, non-stunned creatures; other restrictions are not checked. |
 | `GET /api/ai/v1/me/hand` | `{"playerId":1,"cards":[{"instanceId":123,"name":"...","text":"...","manaCost":"...","typeLine":"...","faceDown":false,"foretold":false}]}` |
+| `GET /api/ai/v1/me/playable-cards` | Array of compact candidates with `name`, `text`, `type` array, `power`, `toughness`, `manaCost`, and `colouredMana` map (`cl` means generic). |
 | `GET /api/ai/v1/me/foretold-cards` | Same shape, for your face-down foretold cards. |
 | `GET /api/ai/v1/me/visible-library` | Libraries currently visible under human-created persistent grants. |
 | `GET /api/ai/v1/me/notes` | Private note: `{"gameSessionId":1,"seat":1,"content":"...","updatedAt":"..."}`. |
 | `PUT /api/ai/v1/me/notes` | Body `{"content":"..."}`; returns the note. Maximum 4096 characters. |
 | `GET /api/ai/v1/me/revealed-information` | Previously recorded observations for your seat in the active game. |
 
-`GET /api/ai/v1/game/planned-play` reads the current plan; `PUT` to that path accepts a body such as `{"turnNumber":1,"phase":"MAIN1","playerSeatId":1,"gameVersion":0,"status":"PENDING","newToBattlefield":[],"newToLandsZone":[],"playExplanationText":"My plan"}`. Use the actual turn, current player and version from `/game/state`. The human handles confirmation and game changes. Do not assume the API automatically draws cards, advances phases, calculates mana, finds playable cards, declares attacks, or resolves combat. Those dedicated endpoints are not implemented.
+`GET /api/ai/v1/game/planned-play` reads the current plan; `PUT` to that path accepts a body such as `{"turnNumber":1,"phase":"MAIN1","playerSeatId":1,"gameVersion":0,"status":"PENDING","newToBattlefield":[],"newToLandsZone":[],"playExplanationText":"My plan"}`. Use the actual turn, current player and version from `/game/state`. The human handles confirmation and game changes. The playable-cards response is a mana estimate, not a legality ruling: it evaluates each card independently, does not assume a land drop or phyrexian life payment, and always includes lands. Timing, land-play limits, and other rules still need checking. Do not assume the API automatically draws cards, advances phases, declares attacks, or resolves combat.
 
 ### Submitting moves and decisions
 

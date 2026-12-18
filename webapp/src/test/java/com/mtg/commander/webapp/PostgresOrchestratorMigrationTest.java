@@ -1,6 +1,8 @@
 package com.mtg.commander.webapp;
 
 import liquibase.Liquibase;
+import liquibase.changelog.ChangeSet;
+import liquibase.database.Database;
 import liquibase.database.DatabaseFactory;
 import liquibase.database.jvm.JdbcConnection;
 import liquibase.resource.ClassLoaderResourceAccessor;
@@ -10,7 +12,10 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -39,12 +44,12 @@ class PostgresOrchestratorMigrationTest {
             assertThat(port.exitValue()).isZero();
             int hostPort = Integer.parseInt(address.substring(address.lastIndexOf(':') + 1));
             try (Connection connection = connect(hostPort, password);
-                 var statement = connection.createStatement()) {
-                var database = DatabaseFactory.getInstance()
+                 Statement statement = connection.createStatement()) {
+                Database database = DatabaseFactory.getInstance()
                         .findCorrectDatabaseImplementation(new JdbcConnection(connection));
                 Liquibase liquibase = new Liquibase("db/changelog/iteration.xml",
                         new ClassLoaderResourceAccessor(), database);
-                var changes = liquibase.getDatabaseChangeLog().getChangeSets();
+                List<ChangeSet> changes = liquibase.getDatabaseChangeLog().getChangeSets();
                 int beforeOrchestrator = 0;
                 while (beforeOrchestrator < changes.size()
                         && !changes.get(beforeOrchestrator).getId().equals("decision_queue_and_history")) {
@@ -74,7 +79,7 @@ class PostgresOrchestratorMigrationTest {
                 liquibase.update("");
                 liquibase.update("");
                 connection.setAutoCommit(true);
-                try (var rows = statement.executeQuery("SELECT summary_text,seat_scoped"
+                try (ResultSet rows = statement.executeQuery("SELECT summary_text,seat_scoped"
                         + " FROM ai_conversation_summaries")) {
                     assertThat(rows.next()).isTrue();
                     assertThat(rows.getString(1)).isEqualTo("legacy summary");
@@ -84,7 +89,7 @@ class PostgresOrchestratorMigrationTest {
                         + "(game_session_id,seat,summary_text,updated_at,summarized_message_count,seat_scoped) "
                         + "SELECT id,3,'new summary',CURRENT_TIMESTAMP,0,TRUE FROM game_sessions"
                         + " WHERE slot_key='upgrade-test'");
-                try (var rows = statement.executeQuery("SELECT kind,access_request_id FROM ai_admin_queue_items")) {
+                try (ResultSet rows = statement.executeQuery("SELECT kind,access_request_id FROM ai_admin_queue_items")) {
                     assertThat(rows.next()).isTrue();
                     assertThat(rows.getString(1)).isEqualTo("ACCESS_REQUEST");
                     assertThat(rows.getLong(2)).isPositive();
@@ -108,7 +113,7 @@ class PostgresOrchestratorMigrationTest {
                         + "'COMPLETED',id FROM access_requests WHERE expires_at > CURRENT_TIMESTAMP"))
                         .isInstanceOf(SQLException.class);
                 statement.execute("DELETE FROM access_requests WHERE expires_at > CURRENT_TIMESTAMP");
-                try (var rows = statement.executeQuery("SELECT COUNT(*) FROM ai_admin_queue_items")) {
+                try (ResultSet rows = statement.executeQuery("SELECT COUNT(*) FROM ai_admin_queue_items")) {
                     assertThat(rows.next()).isTrue();
                     assertThat(rows.getInt(1)).isZero();
                 }

@@ -61,14 +61,14 @@
           Start Full Import
         </button>
         <input type="file" (change)="onPrepareDeckFileChanged($event)" [disabled]="importInProgress" class="import-file">
-        <button (click)="startDeckImport()" [disabled]="importInProgress" class="import-btn">
+        <button (click)="startDeckImport()" [disabled]="importInProgress || !(adminAuth.isAdminAuthenticated$ | async)" class="import-btn">
           {{importInProgress ? 'Importing...' : 'Start Deck Import'}}
         </button>
         <input type="file" accept=".jsonl,.json" (change)="onCardArtFileChanged($event)" [disabled]="importInProgress" class="import-file">
-        <button (click)="startCardArtUriImport()" [disabled]="importInProgress" class="import-btn">
+        <button (click)="startCardArtUriImport()" [disabled]="importInProgress || !(adminAuth.isAdminAuthenticated$ | async)" class="import-btn">
           {{importInProgress ? 'Importing...' : 'Import Scryfall Card Art URLs'}}
         </button>
-        <button (click)="startCardArtSync()" [disabled]="importInProgress" class="import-btn">
+        <button (click)="startCardArtSync()" [disabled]="importInProgress || !(adminAuth.isAdminAuthenticated$ | async)" class="import-btn">
           Sync Scryfall Normal Card Art
         </button>
       </div>

@@ -1,6 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
+import { API_BASE_URL } from '../environments/api';
 
 export interface PreparedDeckSummary {
   id: number;
@@ -35,7 +36,7 @@ export interface PlayerDeckAssignment {
 
 @Injectable({ providedIn: 'root' })
 export class PreparedDeckApiService {
-  private readonly apiUrl = 'http://localhost:8082/api';
+  private readonly apiUrl = API_BASE_URL;
 
   constructor(private readonly http: HttpClient) {}
 

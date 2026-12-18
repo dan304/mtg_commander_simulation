@@ -25,7 +25,7 @@ class GameStateMulliganTest {
         game.getPlayers().add(player);
         PlayerService players = mock(PlayerService.class);
         when(players.ensureSlot("game")).thenReturn(game);
-        var service = new GameStateService(mock(GameSessionRepository.class), mock(GameCardInstanceRepository.class),
+        GameStateService service = new GameStateService(mock(GameSessionRepository.class), mock(GameCardInstanceRepository.class),
                 mock(CardRepository.class), players, mock(EntityManager.class), mock(FreshGameInitializer.class),
                 mock(ActiveGameService.class), mock(AiVisibilityService.class));
 

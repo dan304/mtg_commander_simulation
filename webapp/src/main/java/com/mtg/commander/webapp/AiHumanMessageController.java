@@ -2,6 +2,7 @@ package com.mtg.commander.webapp;
 
 import com.mtg.commander.dto.AiAdminQueueDtos;
 import com.mtg.commander.model.AiAdminQueueItem;
+import com.mtg.commander.model.GameSession;
 import com.mtg.commander.repository.AiAdminQueueItemRepository;
 import com.mtg.commander.service.ActiveGameService;
 import com.mtg.commander.service.PlayerSeatService;
@@ -38,7 +39,7 @@ public class AiHumanMessageController {
     public List<AiAdminQueueDtos.Reply> listMessagesFromAdmin(
             @RequestHeader(value = "X-Api-Key", required = false) String key) {
         int seat = requireSeat(key);
-        var game = activeGames.getActiveGame();
+        GameSession game = activeGames.getActiveGame();
         
         // Fetch all COMPLETED messages for this player's seat from the current game
         List<AiAdminQueueItem> queueItems = items.findByGameSessionIdAndSenderSeatAndStatusOrderByCreatedAtDesc(
