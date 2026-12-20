@@ -20,6 +20,7 @@ public class DecisionHistory {
     public static final String RESULT_APPROVED = "APPROVED";
     public static final String RESULT_REJECTED = "REJECTED";
     public static final String RESULT_TIMEOUT = "TIMEOUT";
+    public static final String RESULT_COMPLETED = "COMPLETED";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

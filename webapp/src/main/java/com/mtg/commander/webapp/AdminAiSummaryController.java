@@ -1,6 +1,7 @@
 package com.mtg.commander.webapp;
 
 import com.mtg.commander.model.AiConversationSummary;
+import com.mtg.commander.repository.AiConversationSummaryRepository;
 import com.mtg.commander.service.ActiveGameService;
 import com.mtg.commander.service.AiConversationService;
 import org.springframework.http.HttpStatus;
@@ -26,11 +27,11 @@ import java.util.Optional;
 public class AdminAiSummaryController {
     private final AiConversationService conversationService;
     private final ActiveGameService activeGames;
-    private final com.mtg.commander.repository.AiConversationSummaryRepository summaryRepository;
+    private final AiConversationSummaryRepository summaryRepository;
 
     public AdminAiSummaryController(AiConversationService conversationService, 
                                      ActiveGameService activeGames,
-                                     com.mtg.commander.repository.AiConversationSummaryRepository summaryRepository) {
+                                     AiConversationSummaryRepository summaryRepository) {
         this.conversationService = conversationService;
         this.activeGames = activeGames;
         this.summaryRepository = summaryRepository;

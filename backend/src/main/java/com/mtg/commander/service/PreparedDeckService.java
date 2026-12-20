@@ -9,6 +9,7 @@ import com.mtg.commander.dto.PreparedDeckDetailsDto;
 import com.mtg.commander.dto.PreparedDeckSummaryDto;
 import com.mtg.commander.dto.PreparedDeckUpdateDto;
 import com.mtg.commander.repository.PreparedDeckRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,6 +20,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -36,10 +38,13 @@ public class PreparedDeckService {
 
     private final CardService cardService;
     private final PreparedDeckRepository preparedDeckRepository;
+    private final Path artDirectory;
 
-    public PreparedDeckService(CardService cardService, PreparedDeckRepository preparedDeckRepository) {
+    public PreparedDeckService(CardService cardService, PreparedDeckRepository preparedDeckRepository,
+                               @Value("${card-arts.directory:art-images}") String artDirectory) {
         this.cardService = cardService;
         this.preparedDeckRepository = preparedDeckRepository;
+        this.artDirectory = Path.of(artDirectory).toAbsolutePath().normalize();
     }
 
     @Transactional(readOnly = true)
@@ -65,7 +70,7 @@ public class PreparedDeckService {
                 .map(deckCard -> new PreparedDeckDetailsDto.DeckCardDto(
                         deckCard.getId(), deckCard.getCard().getName(), deckCard.getAmount(),
                         deckCard.isCommander(), isBasicLand(deckCard.getCard()),
-                        CardArtPaths.safeFilename(deckCard.getCard().getImagePath())))
+                        CardArtPaths.existingFilename(artDirectory, deckCard.getCard().getImagePath())))
                 .toList();
         return new PreparedDeckDetailsDto(deck.getId(), deck.getName(), deck.getDescription(), cards);
     }

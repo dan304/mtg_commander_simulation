@@ -1,6 +1,10 @@
 package com.mtg.commander.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mtg.commander.dto.OrchestratorDtos.*;
+import com.mtg.commander.dto.AiAdminQueueDtos;
 import com.mtg.commander.model.DecisionHistory;
 import com.mtg.commander.model.DecisionQueueItem;
 import com.mtg.commander.model.GameSession;
@@ -40,17 +44,19 @@ public class OrchestratorService {
     private final DecisionHistoryRepository decisionHistory;
     private final AiAdminQueueItemRepository messages;
     private final Clock clock;
+    private final ObjectMapper objectMapper;
 
     public OrchestratorService(ActiveGameService activeGames,
                                DecisionQueueRepository decisionQueue,
                                DecisionHistoryRepository decisionHistory,
                                AiAdminQueueItemRepository messages,
-                               Clock clock) {
+                               Clock clock, ObjectMapper objectMapper) {
         this.activeGames = activeGames;
         this.decisionQueue = decisionQueue;
         this.decisionHistory = decisionHistory;
         this.messages = messages;
         this.clock = clock;
+        this.objectMapper = objectMapper;
     }
 
     /**
@@ -172,9 +178,17 @@ public class OrchestratorService {
         resolveDecision(decisionId, new ResolveDecisionRequest("APPROVED", null, null), true);
     }
 
+    @Transactional
+    void resolveDirectAction(long decisionId) {
+        resolveDecision(decisionId, new ResolveDecisionRequest(DecisionHistory.RESULT_COMPLETED, null,
+                "Executed directly without administrator approval."), true);
+    }
+
     private void resolveDecision(long decisionId, ResolveDecisionRequest request, boolean executed) {
         GameSession game = activeGames.getActiveGame();
-        if (request == null || request.result() == null || !RESULTS.contains(request.result())
+        if (request == null || request.result() == null
+                || (!RESULTS.contains(request.result())
+                    && !(executed && DecisionHistory.RESULT_COMPLETED.equals(request.result())))
                 || (request.decisionText() != null && request.decisionText().length() > 4000)
                 || (request.rejectionReason() != null && request.rejectionReason().length() > 4000)
                 || (DecisionHistory.RESULT_REJECTED.equals(request.result())
@@ -225,12 +239,39 @@ public class OrchestratorService {
         history.setResolvedAt(clock.instant());
 
         decisionHistory.save(history);
+        notifyHumanRejection(item, request);
 
         // Remove from queue (or mark as resolved)
         decisionQueue.delete(item);
 
         LOG.info("Resolved decision {} for player {} in game {}: {}", 
                 decisionId, item.getPlayerSeat(), game.getId(), request.result());
+    }
+
+    private void notifyHumanRejection(DecisionQueueItem item, ResolveDecisionRequest request) {
+        if (!DecisionHistory.RESULT_REJECTED.equals(request.result()) || item.getActionPayload() == null) {
+            return;
+        }
+        try {
+            JsonNode payload = objectMapper.readTree(item.getActionPayload());
+            if (payload == null || !"HUMAN_INTERACTION".equals(payload.path("action").asText())) {
+                return;
+            }
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("Could not read the stored action proposal.", exception);
+        }
+        String text = "Your interaction was rejected: " + request.rejectionReason().trim()
+                + ". Reload the game to see the current state.";
+        AiAdminQueueItem message = new AiAdminQueueItem();
+        message.setGameSessionId(item.getGameSessionId());
+        message.setSenderSeat(item.getPlayerSeat());
+        message.setKind("MOVE");
+        message.setMove(new AiAdminQueueDtos.Move(List.of(), text));
+        message.setAdminMessage(text);
+        message.setHumanDirectMessage(true);
+        message.setStatus(AiAdminQueueItem.STATUS_COMPLETED);
+        message.setCreatedAt(clock.instant());
+        messages.save(message);
     }
 
     /**

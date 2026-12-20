@@ -8,12 +8,15 @@ import com.mtg.commander.model.DeckCard;
 import com.mtg.commander.model.PreparedDeck;
 import com.mtg.commander.repository.PreparedDeckRepository;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -21,6 +24,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class PreparedDeckServiceTest {
+    @TempDir
+    Path artDirectory;
+
     @Test
     void importSkipsSideboardAndMarksCommanderAfterIt() throws Exception {
         PreparedDeckRepository repository = mock(PreparedDeckRepository.class);
@@ -32,7 +38,7 @@ class PreparedDeckServiceTest {
             card.setName(name);
             when(cards.findCardByName(name)).thenReturn(Optional.of(card));
         }
-        PreparedDeckService service = new PreparedDeckService(cards, repository);
+        PreparedDeckService service = new PreparedDeckService(cards, repository, artDirectory.toString());
         String text = "32 Forest\n1 Bolt\n\nSIDEBOARD:\n1 Unknown Sideboard Card\n\n1 Boss\n";
 
         PreparedDeck deck = service.importPreparedDeck(
@@ -50,7 +56,7 @@ class PreparedDeckServiceTest {
         PreparedDeck deck = new PreparedDeck();
         ReflectionTestUtils.setField(deck, "id", 12L);
         when(repository.findById(12L)).thenReturn(Optional.of(deck));
-        PreparedDeckService service = new PreparedDeckService(mock(CardService.class), repository);
+        PreparedDeckService service = new PreparedDeckService(mock(CardService.class), repository, artDirectory.toString());
 
         PreparedDeckDetailsDto updated = service.updateDetails(12L, new PreparedDeckUpdateDto("  New name  ", "Deck notes", null));
 
@@ -63,7 +69,7 @@ class PreparedDeckServiceTest {
     @Test
     void rejectsBlankDeckNames() {
         PreparedDeckService service = new PreparedDeckService(
-                mock(CardService.class), mock(PreparedDeckRepository.class));
+                mock(CardService.class), mock(PreparedDeckRepository.class), artDirectory.toString());
 
         assertThatThrownBy(() -> service.updateDetails(12L, new PreparedDeckUpdateDto("  ", "", null)))
                 .isInstanceOf(ResponseStatusException.class)
@@ -71,18 +77,23 @@ class PreparedDeckServiceTest {
     }
 
     @Test
-    void exposesOnlySafeRelativeCardArtPaths() {
+    void exposesOnlySafeExistingCardArtPaths() throws Exception {
         PreparedDeckRepository repository = mock(PreparedDeckRepository.class);
         PreparedDeck deck = new PreparedDeck();
         DeckCard local = deckCard(1L, "Local", 1, false, false);
         local.getCard().setImagePath("Local-card.jpg");
+        Files.writeString(artDirectory.resolve("Local-card.jpg"), "image");
         DeckCard unsafe = deckCard(2L, "Unsafe", 1, false, false);
         unsafe.getCard().setImagePath("../secret.jpg");
+        DeckCard missing = deckCard(3L, "Missing", 1, false, false);
+        missing.getCard().setImagePath("missing.jpg");
         deck.addCard(local);
         deck.addCard(unsafe);
+        deck.addCard(missing);
         when(repository.findById(12L)).thenReturn(Optional.of(deck));
-        PreparedDeckDetailsDto result = new PreparedDeckService(mock(CardService.class), repository).findDetails(12L);
-        assertThat(result.cards()).extracting("imagePath").containsExactly("Local-card.jpg", null);
+        PreparedDeckDetailsDto result = new PreparedDeckService(mock(CardService.class), repository,
+                artDirectory.toString()).findDetails(12L);
+        assertThat(result.cards()).extracting("imagePath").containsExactly("Local-card.jpg", null, null);
     }
 
     @Test
@@ -97,7 +108,7 @@ class PreparedDeckServiceTest {
         deck.addCard(bolt);
         deck.addCard(commander);
         when(repository.findById(12L)).thenReturn(Optional.of(deck));
-        PreparedDeckService service = new PreparedDeckService(mock(CardService.class), repository);
+        PreparedDeckService service = new PreparedDeckService(mock(CardService.class), repository, artDirectory.toString());
 
         PreparedDeckDetailsDto updated = service.updateDetails(12L, new PreparedDeckUpdateDto("Deck", null, List.of(
                 new PreparedDeckUpdateDto.CardAmount(1L, 7), new PreparedDeckUpdateDto.CardAmount(3L, 1))));

@@ -29,6 +29,7 @@ import java.time.format.DateTimeParseException;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -85,6 +86,14 @@ public class CardArtDownloadService {
     }
 
     public synchronized SyncResult loadCardArtsForDecks() throws IOException, InterruptedException {
+        return sync(cardRepository.findDistinctPreparedDeckCards());
+    }
+
+    public synchronized SyncResult loadCardArtsForDeck(long deckId) throws IOException, InterruptedException {
+        return sync(cardRepository.findDistinctCardsByPreparedDeckId(deckId));
+    }
+
+    private SyncResult sync(List<Card> cards) throws IOException, InterruptedException {
         Files.createDirectories(directory);
         Path root = directory.toRealPath();
         Set<String> seen = new HashSet<>();
@@ -96,7 +105,7 @@ public class CardArtDownloadService {
         int failed = 0;
         int persisted = 0;
         try {
-            for (Card card : cardRepository.findDistinctPreparedDeckCards()) {
+            for (Card card : cards) {
                 String id = card.getSfyllId();
                 if (id == null || !SCRYFALL_ID.matcher(id).matches()) {
                     unmatched++;
@@ -104,11 +113,18 @@ public class CardArtDownloadService {
                     continue;
                 }
                 if (!seen.add(id.toLowerCase(Locale.ROOT)) || isBlank(card.getNormalImageUri())
-                        || !isBlank(card.getImagePath())) {
+                        || CardArtPaths.existingFilename(root, card.getImagePath()) != null) {
                     skipped++;
                     continue;
                 }
-                Path target = root.resolve(filename(card)).normalize();
+                String savedPath = card.getImagePath();
+                String targetName = isBlank(savedPath) ? filename(card) : CardArtPaths.safeFilename(savedPath);
+                if (targetName == null) {
+                    failed++;
+                    LOGGER.warn("Skipping card {}: unsafe saved image path", card.getId());
+                    continue;
+                }
+                Path target = root.resolve(targetName).normalize();
                 try {
                     if (!target.getParent().equals(root)) {
                         throw new IOException("Card art path is outside the configured directory");
@@ -127,7 +143,9 @@ public class CardArtDownloadService {
                     LOGGER.warn("Card art download failed for {} ({}): {}", card.getName(), id, error.getMessage());
                     continue;
                 }
-                pending.put(card.getId(), target.getFileName().toString());
+                if (isBlank(savedPath)) {
+                    pending.put(card.getId(), target.getFileName().toString());
+                }
                 if (pending.size() == BATCH_SIZE) {
                     Map<Long, String> batch = new LinkedHashMap<>(pending);
                     pending.clear();

@@ -5,6 +5,7 @@ import { InputNumberModule } from 'primeng/inputnumber';
 import { GamePageComponent } from './game-page.component';
 import { SearchableCardStackComponent } from './searchable-card-stack.component';
 import { ScryNotificationsComponent } from './scry-notifications.component';
+import { PlayerDecisionNotificationsComponent } from './player-decision-notifications.component';
 import { GameHeaderFooterModule } from './game-header-footer/game-header-footer.module';
 import { CardAreaModule } from '../shared/card-area/card-area.module';
 import { CardDetailViewerModule } from '../shared/card-detail-viewer/card-detail-viewer.module';
@@ -13,7 +14,8 @@ import { CardDetailViewerModule } from '../shared/card-detail-viewer/card-detail
   declarations: [
     GamePageComponent,
     SearchableCardStackComponent,
-    ScryNotificationsComponent
+    ScryNotificationsComponent,
+    PlayerDecisionNotificationsComponent
   ],
   imports: [
     CommonModule,

@@ -76,6 +76,7 @@ public class AiMessageService {
             item.setKind("MOVE");
             item.setMove(new AiAdminQueueDtos.Move(List.of(), message));
             item.setAdminMessage(message);
+            item.setHumanDirectMessage(isHumanTarget);
             // For human targets, mark as COMPLETED immediately (no AI processing needed)
             item.setStatus(isHumanTarget ? AiAdminQueueItem.STATUS_COMPLETED : AiAdminQueueItem.STATUS_PENDING);
             item.setCreatedAt(clock.instant());

@@ -21,6 +21,7 @@ import type { NewSaveConfiguration } from './game-header-footer/game-header-foot
 import { GameMenuService } from '../game-menu.service';
 import { ActiveGameAdministrationApiService } from '../../services/ActiveGameAdministrationApiService';
 import { ScryNotificationsComponent } from './scry-notifications.component';
+import { PlayerControlService, PlayerInteractionAction, PlayerInteractionRequest, PlayerInteractionResult } from '../../services/PlayerControlService';
 
 type PlayerInteraction = 'draw' | 'poison' | 'commander-damage' | 'life' | 'hand' | 'scry' | 'surveil';
 type TopCardDestination = 'top' | 'bottom' | 'graveyard';
@@ -55,6 +56,7 @@ export class GamePageComponent implements OnInit, OnDestroy {
   gameStateStatus = '';
   isSavingGame = false;
   isLoadingGame = false;
+  serverStateChanged = false;
 
   players: Player[] = [];
   selectedPlayerName: string = '';
@@ -64,6 +66,9 @@ export class GamePageComponent implements OnInit, OnDestroy {
   interactionAmount = 1;
   interactionError = '';
   startingScry = false;
+  submittingInteraction = false;
+  handDraft: Card[] = [];
+  deckDraft: Card[] = [];
   commanderDamageSourcePlayerId: number | null = null;
   selectedDeckCard: Card | null = null;
   interactionPreviewCards: Card[] = [];
@@ -84,7 +89,8 @@ export class GamePageComponent implements OnInit, OnDestroy {
     private readonly gameStateApi: GameStateApiService,
     private sharedService: SharedService,
     readonly gameMenu: GameMenuService,
-    private readonly adminApi: ActiveGameAdministrationApiService
+    private readonly adminApi: ActiveGameAdministrationApiService,
+    readonly playerControl: PlayerControlService
   ) {}
 
   toggleExpanded(player: Player): void {
@@ -111,7 +117,6 @@ export class GamePageComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
-    this.gameMenu.cardArtSide.set(null);
     this.menuSubscription.add(this.gameMenu.freshGameRequested.subscribe(() => {
       if (this.isSavingGame) {
         this.gameStateError = 'Wait for the current save to finish before starting a fresh game.';
@@ -143,11 +148,11 @@ export class GamePageComponent implements OnInit, OnDestroy {
           return;
         }
         this.saveSlots = [template, ...slots.filter(slot => !slot.defaultTemplate)];
-        
+
         // Priority: 1) Active game, 2) Last saved slot, 3) Default template
         const activeGame = this.saveSlots.find(slot => slot.activeGame && !slot.defaultTemplate);
         const lastSaved = this.saveSlots.find(slot => slot.slotKey === 'last_saved' && !slot.defaultTemplate);
-        
+
         if (activeGame) {
           this.saveSlot = activeGame.slotKey;
         } else if (lastSaved) {
@@ -156,7 +161,7 @@ export class GamePageComponent implements OnInit, OnDestroy {
         } else {
           this.saveSlot = template.slotKey;
         }
-        
+
         this.isLoadingGame = false;
         this.loadGame();
       },
@@ -192,6 +197,14 @@ export class GamePageComponent implements OnInit, OnDestroy {
     });
   }
 
+  reloadAfterPlayerAction(): void {
+    if (!this.serverStateChanged || !window.confirm('Reload the saved game? Unsaved board changes will be lost.')) {
+      return;
+    }
+    this.saveSlot = this.loadedSlot;
+    this.loadGame();
+  }
+
   private startPendingFreshGame(): void {
     if (!this.pendingFreshGame || this.isLoadingGame) {
       return;
@@ -205,7 +218,7 @@ export class GamePageComponent implements OnInit, OnDestroy {
     this.isLoadingGame = true;
     this.gameStateError = '';
     this.gameStateStatus = '';
-    
+
     // Clear the message queue for the current active game before starting a fresh game
     this.adminApi.deleteAllQueueItems().subscribe({
       next: () => {
@@ -225,7 +238,7 @@ export class GamePageComponent implements OnInit, OnDestroy {
       }
     });
   }
-  
+
   private loadFreshGameTemplate(template: GameSession): void {
     this.gameStateApi.load(template.slotKey).subscribe({
       next: dto => {
@@ -266,6 +279,7 @@ export class GamePageComponent implements OnInit, OnDestroy {
   }
 
   get canSaveGame(): boolean {
+    if (this.serverStateChanged) {return false;}
     if (this.saveSlot === NEW_SAVE_SLOT) {
       return this.players.length >= 2;
     }
@@ -396,6 +410,7 @@ export class GamePageComponent implements OnInit, OnDestroy {
   }
 
   private applyGameState(state: LoadedGameState): void {
+    this.serverStateChanged = false;
     this.players = state.players;
     this.gameRules = state.rules ?? { ...DEFAULT_GAME_RULES };
     this.turnNumber = state.turnNumber;
@@ -685,6 +700,7 @@ export class GamePageComponent implements OnInit, OnDestroy {
   }
 
   toggleInteractionMenu(player: Player): void {
+    if (this.serverStateChanged || !this.playerControl.canUseSeat(player.playerId)) {return;}
     this.interactionMenuPlayerId = this.interactionMenuPlayerId === player.playerId
       ? null
       : player.playerId;
@@ -692,10 +708,16 @@ export class GamePageComponent implements OnInit, OnDestroy {
 
   shuffleDeck(player: Player): void {
     this.interactionMenuPlayerId = null;
+    if (this.serverStateChanged || !this.playerControl.canUseSeat(player.playerId)) {return;}
+    if (this.playerControl.needsPlayerWorkflow(player.playerId)) {
+      this.sendPlayerInteraction(player, 'SHUFFLE');
+      return;
+    }
     player.deck = shuffleDeck(player.deck);
   }
 
   openInteraction(player: Player, interaction: PlayerInteraction): void {
+    if (this.serverStateChanged || !this.playerControl.canUseSeat(player.playerId)) {return;}
     this.interactionMenuPlayerId = null;
     this.interactionPlayer = player;
     this.activeInteraction = interaction;
@@ -708,6 +730,8 @@ export class GamePageComponent implements OnInit, OnDestroy {
     this.selectedDeckCard = player.deck[0] ?? null;
     this.interactionPreviewCards = [];
     this.interactionCardDestinations = [];
+    this.handDraft = [...player.hand];
+    this.deckDraft = [...player.deck];
     this.commanderDamageSourcePlayerId = this.players.find(
       opponent => opponent.playerId !== player.playerId
     )?.playerId ?? null;
@@ -759,6 +783,18 @@ export class GamePageComponent implements OnInit, OnDestroy {
   applyInteraction(): void {
     const player = this.interactionPlayer;
     if (!player || !this.activeInteraction) {
+      return;
+    }
+    if (!this.playerControl.canUseSeat(player.playerId)) {
+      this.interactionError = 'This player seat is not available.';
+      return;
+    }
+    if (this.playerControl.needsPlayerWorkflow(player.playerId)) {
+      const actions: Record<PlayerInteraction, PlayerInteractionAction> = {
+        draw: 'DRAW', poison: 'SET_POISON', 'commander-damage': 'SET_COMMANDER_DAMAGE',
+        life: 'SET_LIFE', hand: 'EDIT_HAND', scry: 'SCRY', surveil: 'SURVEIL'
+      };
+      this.sendPlayerInteraction(player, actions[this.activeInteraction]);
       return;
     }
 
@@ -881,15 +917,17 @@ export class GamePageComponent implements OnInit, OnDestroy {
     const cards = new Map(player?.deck.map(card => [card.gameInstanceId, card]) ?? []);
     if (!player || cards.size !== result.libraryIds.length
         || result.libraryIds.some(id => !cards.has(id))) {
+      this.serverStateChanged = true;
       this.gameStateError = 'Scry completed, but the local library changed. Reload the game before saving.';
       return;
     }
-    player.deck = result.libraryIds.map(id => cards.get(id)!);
-    if (this.gameStateVersion === result.previousGameVersion) {
-      this.gameStateVersion = result.gameVersion;
-    } else {
+    if (this.gameStateVersion !== result.previousGameVersion) {
+      this.serverStateChanged = true;
       this.gameStateError = 'Scry completed, but the game changed elsewhere. Reload it before saving.';
+      return;
     }
+    player.deck = result.libraryIds.map(id => cards.get(id)!);
+    this.gameStateVersion = result.gameVersion;
   }
 
   refreshTopCardPreview(): void {
@@ -902,13 +940,16 @@ export class GamePageComponent implements OnInit, OnDestroy {
   }
 
   moveHandCardToDeck(player: Player, card: Card): void {
-    const cardIndex = player.hand.indexOf(card);
+    if (!this.playerControl.canUseSeat(player.playerId)) {return;}
+    const hand = this.playerControl.needsPlayerWorkflow(player.playerId) ? this.handDraft : player.hand;
+    const deck = this.playerControl.needsPlayerWorkflow(player.playerId) ? this.deckDraft : player.deck;
+    const cardIndex = hand.indexOf(card);
     if (cardIndex === -1) {
       return;
     }
-    const [movedCard] = player.hand.splice(cardIndex, 1);
+    const [movedCard] = hand.splice(cardIndex, 1);
     if (movedCard) {
-      player.deck.unshift(movedCard);
+      deck.unshift(movedCard);
       if (!this.selectedDeckCard) {
         this.selectedDeckCard = movedCard;
       }
@@ -921,17 +962,152 @@ export class GamePageComponent implements OnInit, OnDestroy {
     if (!player || !this.selectedDeckCard) {
       return;
     }
-    const cardIndex = player.deck.indexOf(this.selectedDeckCard);
+    if (!this.playerControl.canUseSeat(player.playerId)) {return;}
+    const hand = this.playerControl.needsPlayerWorkflow(player.playerId) ? this.handDraft : player.hand;
+    const deck = this.playerControl.needsPlayerWorkflow(player.playerId) ? this.deckDraft : player.deck;
+    const cardIndex = deck.indexOf(this.selectedDeckCard);
     if (cardIndex === -1) {
       this.selectedDeckCard = null;
       return;
     }
-    const [movedCard] = player.deck.splice(cardIndex, 1);
+    const [movedCard] = deck.splice(cardIndex, 1);
     if (movedCard) {
-      player.hand.push(movedCard);
+      hand.push(movedCard);
       this.refreshPlayableCardHints();
     }
-    this.selectedDeckCard = player.deck[0] ?? null;
+    this.selectedDeckCard = deck[0] ?? null;
+  }
+
+  interactionHand(player: Player): Card[] {
+    return this.playerControl.needsPlayerWorkflow(player.playerId) ? this.handDraft : player.hand;
+  }
+
+  interactionDeck(player: Player): Card[] {
+    return this.playerControl.needsPlayerWorkflow(player.playerId) ? this.deckDraft : player.deck;
+  }
+
+  private sendPlayerInteraction(player: Player, action: PlayerInteractionAction): void {
+    if (this.submittingInteraction) {return;}
+    if (!this.scrySlotKey) {
+      this.interactionError = 'Load a saved active game before requesting an action.';
+      if (action === 'SHUFFLE') {this.gameStateError = this.interactionError;}
+      return;
+    }
+    const ids = (cards: Card[]): number[] | null =>
+      cards.every(card => card.gameInstanceId !== null) ? cards.map(card => card.gameInstanceId!) : null;
+    const libraryIds = ids(player.deck);
+    const handIds = ids(player.hand);
+    if (!libraryIds || !handIds) {
+      this.interactionError = 'Save the game before requesting an action.';
+      if (action === 'SHUFFLE') {this.gameStateError = this.interactionError;}
+      return;
+    }
+    const request: PlayerInteractionRequest = {
+      slotKey: this.loadedSlot, gameVersion: this.gameStateVersion, seat: player.playerId, action,
+      libraryIds, handIds
+    };
+    if (!['SHUFFLE', 'EDIT_HAND'].includes(action)) {
+      const minimum = action === 'SET_LIFE' ? -999 : action.startsWith('SET_') ? 0 : 1;
+      const amount = this.getInteractionAmount(minimum, 999);
+      if (amount === null) {return;}
+      request.amount = amount;
+    }
+    if (action === 'SET_COMMANDER_DAMAGE') {
+      if (this.commanderDamageSourcePlayerId === null || this.commanderDamageSourcePlayerId === player.playerId) {
+        this.interactionError = 'Choose another player as the commander damage source.';
+        return;
+      }
+      request.commanderSourceSeat = this.commanderDamageSourcePlayerId;
+    }
+    if (action === 'SURVEIL') {
+      const top = this.interactionPreviewCards.filter((_, index) => this.interactionCardDestinations[index] === 'top');
+      const graveyard = this.interactionPreviewCards.filter((_, index) => this.interactionCardDestinations[index] === 'graveyard');
+      const keepOnTop = ids(top);
+      const toGraveyard = ids(graveyard);
+      if (!keepOnTop || !toGraveyard) {
+        this.interactionError = 'Save the game before requesting an action.';
+        return;
+      }
+      request.keepOnTop = keepOnTop;
+      request.toGraveyard = toGraveyard;
+    }
+    if (action === 'EDIT_HAND') {
+      const newHandIds = ids(this.handDraft);
+      const newLibraryIds = ids(this.deckDraft);
+      if (!newHandIds || !newLibraryIds) {
+        this.interactionError = 'Save the game before requesting an action.';
+        return;
+      }
+      request.newHandIds = newHandIds;
+      request.newLibraryIds = newLibraryIds;
+    }
+    this.submittingInteraction = true;
+    this.interactionError = '';
+    const snapshot = {
+      life: player.lifePoints, poison: player.poisonCounters,
+      commanderDamage: JSON.stringify(player.commanderDamageByPlayerId),
+      library: [...player.deck], hand: [...player.hand], graveyard: [...player.graveyard]
+    };
+    this.playerControl.submitInteraction(request).subscribe({
+      next: result => {
+        this.submittingInteraction = false;
+        if (this.loadedSlot !== request.slotKey) {return;}
+        this.closeInteraction();
+        if (result.status === 'PENDING') {
+          this.gameStateStatus = 'Action sent for administrator approval.';
+        } else if (this.reconcileInteraction(player, request, result, snapshot)) {
+          this.gameStateStatus = 'Action completed.';
+        } else {
+          this.serverStateChanged = true;
+          this.gameStateStatus = 'Action completed. Reload the game to see the saved changes before saving.';
+          this.gameStateError = 'The saved game changed. Reload it before making further changes or saving.';
+        }
+      },
+      error: error => {
+        this.submittingInteraction = false;
+        this.interactionError = this.getRequestError(error, 'Could not submit the player action.');
+        if (action === 'SHUFFLE') {this.gameStateError = this.interactionError;}
+      }
+    });
+  }
+
+  private reconcileInteraction(player: Player, request: PlayerInteractionRequest, result: PlayerInteractionResult,
+    before: { life: number; poison: number; commanderDamage: string; library: Card[]; hand: Card[]; graveyard: Card[] }): boolean {
+    const state = result.playerState;
+    if (!state || result.gameVersion === null || state.seat !== player.playerId
+        || this.gameStateVersion !== request.gameVersion || !this.players.includes(player)) {return false;}
+    const unchanged = (current: Card[], previous: Card[]) =>
+      current.length === previous.length && current.every((card, i) => card === previous[i]);
+    switch (request.action) {
+    case 'SET_LIFE':
+      if (player.lifePoints !== before.life) {return false;}
+      player.lifePoints = state.life;
+      break;
+    case 'SET_POISON':
+      if (player.poisonCounters !== before.poison) {return false;}
+      player.poisonCounters = state.poison;
+      break;
+    case 'SET_COMMANDER_DAMAGE':
+      if (JSON.stringify(player.commanderDamageByPlayerId) !== before.commanderDamage) {return false;}
+      player.commanderDamageByPlayerId = state.commanderDamage;
+      break;
+    case 'SCRY':
+      break;
+    default: {
+      if (!unchanged(player.deck, before.library) || !unchanged(player.hand, before.hand)
+          || !unchanged(player.graveyard, before.graveyard)) {return false;}
+      const all = [...player.deck, ...player.hand, ...player.graveyard];
+      const cards = new Map(all.map(card => [card.gameInstanceId, card]));
+      const ids = [...state.libraryIds, ...state.handIds, ...state.graveyardIds];
+      if (cards.size !== all.length || ids.length !== all.length
+          || new Set(ids).size !== ids.length || ids.some(id => !cards.has(id))) {return false;}
+      player.deck = state.libraryIds.map(id => cards.get(id)!);
+      player.hand = state.handIds.map(id => cards.get(id)!);
+      player.graveyard = state.graveyardIds.map(id => cards.get(id)!);
+    }
+    }
+    this.gameStateVersion = result.gameVersion;
+    return true;
   }
 
   private getInteractionAmount(minimum: number, maximum: number): number | null {
@@ -990,7 +1166,7 @@ export class GamePageComponent implements OnInit, OnDestroy {
   }
 
   nextTurn() {
-    if (this.players.length !== this.gameRules.playerCount || this.isSavingGame) {
+    if (this.serverStateChanged || this.players.length !== this.gameRules.playerCount || this.isSavingGame) {
       return;
     }
     const previousTurn = this.turnNumber;

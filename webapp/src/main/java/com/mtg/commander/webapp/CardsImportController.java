@@ -23,7 +23,7 @@ import com.mtg.commander.service.PreparedDeckService;
 @CrossOrigin(origins = "http://localhost:4201")
 public class CardsImportController {
     
-    private static final Logger logger = LoggerFactory.getLogger(CardsImportController.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(CardsImportController.class);
     
     @Autowired
     private CardsImportService cardsImportService;
@@ -40,7 +40,7 @@ public class CardsImportController {
             @RequestParam(defaultValue = "false") boolean testOnly) {
         
         try {
-            logger.info("Starting card import for {} lines", lines);
+            LOGGER.info("Starting card import for {} lines", lines);
             
             if (testOnly) {
                 return ResponseEntity.badRequest().body("Test import is no longer available.");
@@ -53,7 +53,7 @@ public class CardsImportController {
                     CardsFromJsonParserFactory.getUniqueTypesImported(), false);
             return ResponseEntity.ok(String.format("Successfully imported %d new cards", importedCards));
         } catch (Exception e) {
-            logger.error("Error during card import: {}", e.getMessage(), e);
+            LOGGER.error("Error during card import: {}", e.getMessage(), e);
             return ResponseEntity.status(500).body("Import failed: " + e.getMessage());
         }
     }
@@ -88,7 +88,7 @@ public class CardsImportController {
             return ResponseEntity.ok(cardsImportService.loadCardArtsForDecks());
         } catch (InterruptedException error) {
             Thread.currentThread().interrupt();
-            logger.warn("Card art synchronization interrupted", error);
+            LOGGER.warn("Card art synchronization interrupted", error);
             return ResponseEntity.status(503).body("Card art synchronization interrupted.");
         }
     }
@@ -111,13 +111,13 @@ public class CardsImportController {
 
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<String> invalidImport(IllegalArgumentException error) {
-        logger.warn("Invalid import: {}", error.getMessage());
+        LOGGER.warn("Invalid import: {}", error.getMessage());
         return ResponseEntity.badRequest().body(error.getMessage());
     }
 
     @ExceptionHandler(IOException.class)
     public ResponseEntity<String> failedImport(IOException error) {
-        logger.error("Import failed", error);
+        LOGGER.error("Import failed", error);
         return ResponseEntity.internalServerError().body("Import failed: " + error.getMessage());
     }
 }

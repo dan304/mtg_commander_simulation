@@ -20,6 +20,12 @@
             @if (gameMenu.cardArtSide()) {Show Card UI} @else {Show Card Art}
           </button>
         }
+        @if (isAdminAuthenticated$ | async) {
+          <button type="button" role="menuitem" [disabled]="approvalBusy || !playerControl.ready()"
+                  (click)="toggleApproval(); closeGameMenu()">
+            {{playerControl.settings()?.skipApproval ? 'Skip Admin Approval' : 'Require Admin Approval'}}
+          </button>
+        }
       </div>
     }
   </div>
@@ -124,5 +130,8 @@
 
 @if (navigationError) {
   <p role="alert">{{navigationError}}</p>
+}
+@if (playerControl.error()) {
+  <p role="alert">{{playerControl.error()}}</p>
 }
 <router-outlet></router-outlet>

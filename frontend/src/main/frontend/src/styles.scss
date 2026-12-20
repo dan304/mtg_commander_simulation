@@ -124,6 +124,14 @@ app-game-page .interaction-menu button {
   white-space: nowrap;
 }
 
+app-game-page .interaction-menu.admin-controlled button {
+  color: #ffd700;
+}
+
+app-game-page .interaction-menu-button.admin-controlled-button {
+  color: #ffd700;
+}
+
 app-game-page .interaction-menu button:hover,
 app-game-page .dialog-action:hover {
   background: #2980b9;

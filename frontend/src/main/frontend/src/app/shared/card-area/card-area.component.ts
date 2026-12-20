@@ -1,6 +1,9 @@
-import { Component, EventEmitter, Input, Output, ViewChild, ElementRef } from '@angular/core';
+import { Component, EventEmitter, Input, OnDestroy, Output, ViewChild, ElementRef } from '@angular/core';
+import { Subscription, switchMap, tap, timer } from 'rxjs';
 import { Card } from '../../../entities/Card';
 import { tokenStack } from '../../../entities/TokenStacks';
+import { cardArtPreviewPosition } from '../card-art';
+import { CardArtPreviewCacheService } from '../card-art-preview-cache.service';
 import type { PlayCardSubmission } from '../card-play-dialog/card-play-dialog.component';
 
 export type CardAreaKey = 'hand' | 'battlefield' | 'graveyard' | 'exiled' | 'lands';
@@ -36,7 +39,7 @@ export interface CreateTokenEvent {
   styleUrls: ['./card-area.component.scss'],
   standalone: false
 })
-export class CardAreaComponent {
+export class CardAreaComponent implements OnDestroy {
   private static nextPlayOptionsId = 0;
 
   @ViewChild('cardStrip') cardStripRef!: ElementRef<HTMLDivElement>;
@@ -67,6 +70,10 @@ export class CardAreaComponent {
   searchTerm = '';
   isDragOver = false;
   showPlayDialog = false;
+  artPreview: {
+    card: Card; name: string; path: string; url: string | null; loading: boolean; left: number; top: number;
+  } | null = null;
+  private previewSubscription: Subscription | null = null;
   playCardName = '';
   playFromDeck = false;
   playAsToken = false;
@@ -88,6 +95,58 @@ export class CardAreaComponent {
   readonly tokenColourOptions = ['White', 'Blue', 'Black', 'Red', 'Green', 'Colourless'];
   readonly tokenKeywordOptions = ['Flying', 'Deathtouch', 'Trample', 'Lifelink', 'Vigilance', 'Haste', 'Indestructible'];
   readonly tokenTypeOptions = ['Creature', 'Soldier', 'Knight', 'Squirrel', 'Spirit', 'Hero', 'Bird', 'Angel'];
+
+  constructor(private readonly artCache: CardArtPreviewCacheService) {}
+
+  ngOnDestroy(): void {
+    this.hideArtPreview();
+  }
+
+  showArtPreview(card: Card, event: MouseEvent): void {
+    this.hideArtPreview();
+    const target = event.currentTarget;
+    if (!(target instanceof HTMLElement) || !card.imagePath || card.faceDown) {
+      return;
+    }
+    const path = card.imagePath;
+    const { cached, image } = this.artCache.get(path);
+    this.previewSubscription = timer(cached ? 1000 : 3000).pipe(
+      tap(() => {
+        if (target.isConnected && !card.faceDown) {
+          this.artPreview = { card, name: card.getName(), path, url: null, loading: true,
+            ...cardArtPreviewPosition(target) };
+        }
+      }),
+      switchMap(() => image)
+    ).subscribe({
+      next: url => {
+        if (target.isConnected && !card.faceDown) {
+          this.artPreview = { card, name: card.getName(), path, url, loading: false,
+            ...cardArtPreviewPosition(target) };
+        }
+      },
+      error: () => {
+        if (target.isConnected && !card.faceDown) {
+          this.artPreview = { card, name: card.getName(), path, url: null, loading: false,
+            ...cardArtPreviewPosition(target) };
+        }
+      }
+    });
+  }
+
+  hideArtPreview(): void {
+    this.previewSubscription?.unsubscribe();
+    this.previewSubscription = null;
+    this.artPreview = null;
+  }
+
+  artPreviewFailed(): void {
+    if (this.artPreview) {
+      console.warn(`Could not display card art for ${this.artPreview.name}.`);
+      this.artCache.discard(this.artPreview.path);
+      this.artPreview.url = null;
+    }
+  }
 
   get filteredTokenTypes(): string[] {
     const search = this.tokenTypeSearch.trim().toLocaleLowerCase();
@@ -136,6 +195,7 @@ export class CardAreaComponent {
   }
 
   updateSearch(event: Event): void {
+    this.hideArtPreview();
     const target = event.target;
     if (target instanceof HTMLInputElement) {
       this.searchTerm = target.value;
@@ -152,6 +212,7 @@ export class CardAreaComponent {
 
   toggleExpanded(): void {
     if (this.canToggleExpanded()) {
+      this.hideArtPreview();
       this.expanded = !this.expanded;
     }
   }
@@ -392,7 +453,7 @@ export class CardAreaComponent {
 
     // Check if the card strip has horizontal overflow (scrollbar present)
     const hasHorizontalOverflow = cardStrip.scrollWidth > cardStrip.clientWidth;
-    
+
     if (!hasHorizontalOverflow) {
       return; // No scrolling needed, let default behavior occur
     }
@@ -401,7 +462,7 @@ export class CardAreaComponent {
     event.preventDefault();
 
     // Scroll right when scrolling down (positive deltaY), left when scrolling up (negative deltaY)
-    const scrollAmount = Math.abs(event.deltaY) > 0 
+    const scrollAmount = Math.abs(event.deltaY) > 0
       ? event.deltaY * 0.5  // Scale down for smoother scrolling
       : 0;
 

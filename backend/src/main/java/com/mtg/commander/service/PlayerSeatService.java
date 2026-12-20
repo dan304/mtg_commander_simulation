@@ -38,9 +38,39 @@ public class PlayerSeatService {
 
     @Transactional
     public PlayerSeatDto setHuman(int seatNumber, boolean human) {
-        PlayerSeat seat = requireSeat(seatNumber);
+        PlayerSeat seat = lockSeat(seatNumber);
         seat.setHuman(human);
         return toDto(seats.save(seat));
+    }
+
+    @Transactional
+    public List<Integer> adminControlledSeats() {
+        return ensureSeats().stream().filter(seat -> seat.isHuman() && seat.isAdminControlled())
+                .map(PlayerSeat::getSeatNumber).toList();
+    }
+
+    @Transactional
+    public void setAdminControlled(int seatNumber, boolean enabled) {
+        PlayerSeat seat = lockSeat(seatNumber);
+        if (enabled && !seat.isHuman()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only human seats can be controlled by an administrator.");
+        }
+        seat.setAdminControlled(enabled);
+        seats.save(seat);
+    }
+
+    @Transactional
+    public void validateInteractionSeat(int seatNumber, boolean requireAdminControl) {
+        PlayerSeat seat = lockSeat(seatNumber);
+        if (!seat.isHuman() || (requireAdminControl && !seat.isAdminControlled())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The human seat is not available for this interaction.");
+        }
+    }
+
+    private PlayerSeat lockSeat(int seatNumber) {
+        requireSeat(seatNumber);
+        return seats.findLockedBySeatNumber(seatNumber)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown seat " + seatNumber));
     }
 
     @Transactional

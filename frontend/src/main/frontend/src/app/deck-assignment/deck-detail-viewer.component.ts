@@ -1,6 +1,10 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges } from '@angular/core';
+import { Component, EventEmitter, Input, OnChanges, OnDestroy, Output, SimpleChanges } from '@angular/core';
+import { finalize, map, switchMap } from 'rxjs';
 import { DeckCardEntry, PreparedDeckApiService, PreparedDeckDetails, PreparedDeckSummary, PreparedDeckUsage } from '../../services/PreparedDeckApiService';
+import { ImportService } from '../import.service';
+import { cardArtPreviewPosition, cardArtUrl } from '../shared/card-art';
+import { AdminAuthService } from '../../services/AdminAuthService';
 
 @Component({
   selector: 'app-deck-detail-viewer',
@@ -8,7 +12,7 @@ import { DeckCardEntry, PreparedDeckApiService, PreparedDeckDetails, PreparedDec
   styleUrls: ['./deck-detail-viewer.component.scss'],
   standalone: false
 })
-export class DeckDetailViewerComponent implements OnChanges {
+export class DeckDetailViewerComponent implements OnChanges, OnDestroy {
   @Input() deckId!: number;
   @Input('readonly') readOnly = false;
   @Output() closed = new EventEmitter<void>();
@@ -25,9 +29,12 @@ export class DeckDetailViewerComponent implements OnChanges {
   description = '';
   isLoading = false;
   isSaving = false;
+  isSyncingArt = false;
   errorMessage = '';
   statusMessage = '';
   usage: PreparedDeckUsage | null = null;
+  preview: { card: DeckCardEntry; url: string; left: number; top: number } | null = null;
+  private previewTimer: ReturnType<typeof setTimeout> | null = null;
 
   get isInUse(): boolean {
     return !!this.usage && (this.usage.assignedPlayers.length > 0 || this.usage.sessionTitles.length > 0);
@@ -41,12 +48,79 @@ export class DeckDetailViewerComponent implements OnChanges {
     return this.cards.reduce((total, card) => total + card.amount, 0);
   }
 
-  constructor(private readonly deckApi: PreparedDeckApiService) {}
+  constructor(private readonly deckApi: PreparedDeckApiService, private readonly importService: ImportService,
+              readonly adminAuth: AdminAuthService) {}
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['deckId']) {
+      this.hidePreview();
       this.load();
     }
+  }
+
+  ngOnDestroy(): void {
+    this.hidePreview();
+  }
+
+  close(): void {
+    if (!this.isSyncingArt) {
+      this.closed.emit();
+    }
+  }
+
+  syncCardArt(): void {
+    if (!this.adminAuth.isAdminAuthenticated || !this.deck || this.isSyncingArt || this.isSaving || this.isDeleting) {
+      return;
+    }
+    const deckId = this.deck.id;
+    this.isSyncingArt = true;
+    this.errorMessage = '';
+    this.statusMessage = '';
+    this.importService.syncDeckCardArt(deckId).pipe(
+      switchMap(result => this.deckApi.getDeckDetails(deckId).pipe(map(deck => ({ result, deck })))),
+      finalize(() => this.isSyncingArt = false)
+    ).subscribe({
+      next: ({ result, deck }) => {
+        if (this.deckId !== deckId) { return; }
+        const paths = new Map(deck.cards.map(card => [card.id, card.imagePath]));
+        this.cards.forEach(card => card.imagePath = paths.get(card.id) ?? null);
+        this.statusMessage = `Card art sync: ${result.downloaded} downloaded, ${result.reused} reused, `
+          + `${result.skipped} skipped, ${result.unmatched} unmatched, ${result.failed} failed, `
+          + `${result.persisted} paths saved.`;
+      },
+      error: error => this.errorMessage = this.getErrorMessage(error, 'Could not sync or refresh card art.')
+    });
+  }
+
+  showPreview(card: DeckCardEntry, event: Event): void {
+    this.hidePreview();
+    const target = event.currentTarget;
+    const url = cardArtUrl(card.imagePath ?? null);
+    if (!(target instanceof HTMLElement) || !url) { return; }
+    this.previewTimer = setTimeout(() => {
+      const rect = target.getBoundingClientRect();
+      const dialog = target.closest('.deck-dialog')?.getBoundingClientRect();
+      const preferredLeft = Math.max(rect.right + 12, dialog ? dialog.left + dialog.width * 0.55 : 0);
+      this.preview = {
+        card, url,
+        ...cardArtPreviewPosition(target, preferredLeft)
+      };
+      this.previewTimer = null;
+    }, 2000);
+  }
+
+  hidePreview(): void {
+    if (this.previewTimer !== null) {
+      clearTimeout(this.previewTimer);
+      this.previewTimer = null;
+    }
+    this.preview = null;
+  }
+
+  onPreviewError(card: DeckCardEntry): void {
+    card.imagePath = null;
+    this.hidePreview();
+    this.errorMessage = `Could not load card art for ${card.cardName}.`;
   }
 
   load(): void {
@@ -110,7 +184,7 @@ export class DeckDetailViewerComponent implements OnChanges {
   }
 
   deleteDeck(): void {
-    if (this.readOnly || !this.deck || !this.confirmDelete || this.isDeleting) {
+    if (this.readOnly || !this.deck || !this.confirmDelete || this.isDeleting || this.isSyncingArt) {
       return;
     }
     this.isDeleting = true;
@@ -128,7 +202,7 @@ export class DeckDetailViewerComponent implements OnChanges {
   }
 
   save(): void {
-    if (this.readOnly || !this.deck || this.name.trim().length === 0 || this.isSaving) {
+    if (this.readOnly || !this.deck || this.name.trim().length === 0 || this.isSaving || this.isSyncingArt) {
       return;
     }
 

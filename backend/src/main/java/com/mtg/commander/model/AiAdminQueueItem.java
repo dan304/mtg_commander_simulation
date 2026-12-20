@@ -40,6 +40,10 @@ public class AiAdminQueueItem {
     private AiAdminQueueDtos.Decision decision;
     @Column(nullable = false)
     private boolean acknowledged;
+    @Column(name = "human_direct_message", nullable = false)
+    private boolean humanDirectMessage;
+    @Column(name = "human_message_acknowledged", nullable = false)
+    private boolean humanMessageAcknowledged;
     @Column(nullable = false, length = 20)
     private String status = STATUS_COMPLETED;
     @Column(name = "error_message", length = 1000)

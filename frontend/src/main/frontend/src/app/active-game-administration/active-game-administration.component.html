@@ -117,20 +117,21 @@
       (queueRefresh)="queueComponent?.refresh()"></app-orchestrator-decisions>
 
   <section class="panel" aria-labelledby="message-heading">
-    <h2 id="message-heading">Message an AI player</h2>
+    <h2 id="message-heading">Message a player</h2>
     <p *ngIf="loadError" role="alert">{{loadError}} <button type="button" (click)="loadAdministration()">Retry</button></p>
-    <p *ngIf="!loadError && aiSeats.length === 0">No AI seats are configured. Configure them in Deck Assignment.</p>
+    <p *ngIf="!loadError && seatConfigurations.length === 0">No seats are configured. Configure them in Deck Assignment.</p>
     <label for="template">Message template</label>
     <select id="template" [(ngModel)]="selectedTemplateId" (ngModelChange)="selectTemplate()">
       <option [ngValue]="null">Select a template</option>
       <option *ngFor="let template of templates" [ngValue]="template.id">{{template.title}}</option>
     </select>
     <p class="hint">Selecting a template replaces the current draft. Replace placeholders in braces before sending.</p>
-    <label for="target-seat">Target AI player</label>
+    <label for="target-seat">Target player</label>
     <select id="target-seat" [(ngModel)]="targetSeat" (ngModelChange)="markDraftEdited()">
-      <option [ngValue]="null">Select an AI player</option>
-      <option *ngFor="let seat of aiSeats" [ngValue]="seat.seat">Player {{seat.seat}}</option>
+      <option [ngValue]="null">Select a player</option>
+      <option *ngFor="let seat of seatConfigurations" [ngValue]="seat.seat">Player {{seat.seat}} ({{seat.human ? 'human' : 'AI'}})</option>
     </select>
+    <p class="hint">Human messages appear for PIN-authenticated players or administrators controlling that seat.</p>
     <label for="message">Message</label>
     <textarea id="message" rows="10" [(ngModel)]="message" (ngModelChange)="markDraftEdited()"></textarea>
     <button type="button" (click)="send()" [disabled]="sending || targetSeat === null || !message.trim()">

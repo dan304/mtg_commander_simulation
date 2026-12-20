@@ -34,6 +34,8 @@ public class SecurityConfig {
     private static final String ACTIONS_PATH = "/api/actions/";
     private static final String PLAYER_DECISIONS_PATH = "/api/player/decisions";
     private static final String PLAYER_SCRY_PATH = "/api/player/scry";
+    private static final String PLAYER_INTERACTIONS_PATH = "/api/player/interactions";
+    private static final String PLAYER_MESSAGES_PATH = "/api/player/messages";
 
     @Bean
     public PasswordEncoder passwordEncoder() {
@@ -67,7 +69,9 @@ public class SecurityConfig {
                                 || request.getRequestURI().startsWith(ORCHESTRATOR_PATH)
                                 || request.getRequestURI().startsWith(ACTIONS_PATH)
                                 || request.getRequestURI().startsWith(PLAYER_DECISIONS_PATH)
-                                || request.getRequestURI().startsWith(PLAYER_SCRY_PATH))
+                                || request.getRequestURI().startsWith(PLAYER_SCRY_PATH)
+                                || request.getRequestURI().startsWith(PLAYER_MESSAGES_PATH)
+                                || request.getRequestURI().startsWith(PLAYER_INTERACTIONS_PATH))
                                 && !request.getRequestURI().equals(LOGIN_PATH)
                                 && !HttpMethod.GET.matches(request.getMethod())
                                 && !HttpMethod.HEAD.matches(request.getMethod())

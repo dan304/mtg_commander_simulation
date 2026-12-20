@@ -231,4 +231,8 @@ public class CardsImportService {
         return cardArtDownloadService.loadCardArtsForDecks();
     }
 
+    public CardArtDownloadService.SyncResult loadCardArtsForDeck(long deckId) throws IOException, InterruptedException {
+        return cardArtDownloadService.loadCardArtsForDeck(deckId);
+    }
+
 }

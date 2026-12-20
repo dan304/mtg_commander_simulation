@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { API_BASE_URL } from '../environments/api';
+import { AdminApiService } from '../services/AdminApiService';
 
 export interface ImportStats {
   importDate: string | null;
@@ -42,7 +43,7 @@ export interface CardArtSyncResult {
 export class ImportService {
   private readonly baseUrl = `${API_BASE_URL}/import`;
 
-  constructor(private http: HttpClient) { }
+  constructor(private http: HttpClient, private readonly adminApi: AdminApiService) { }
 
   importCards(lines: number): Observable<string> {
     const params = new HttpParams()
@@ -82,6 +83,10 @@ export class ImportService {
 
   syncCardArt(): Observable<CardArtSyncResult> {
     return this.http.post<CardArtSyncResult>(`${this.baseUrl}/card-art-sync`, null);
+  }
+
+  syncDeckCardArt(deckId: number): Observable<CardArtSyncResult> {
+    return this.adminApi.post<CardArtSyncResult>(`/card-art-sync/${deckId}`);
   }
 
   getImportStats(deckImport: boolean): Observable<ImportStats> {

@@ -132,7 +132,7 @@ export class OrchestratorDecisionsComponent implements OnInit, OnChanges, OnDest
       },
       error: () => {
         this.eventBusy = false;
-        if (this.slotKey === slotKey) this.eventError = 'Could not record the public event. Retry.';
+        if (this.slotKey === slotKey) {this.eventError = 'Could not record the public event. Retry.';}
       }
     });
   }
@@ -159,8 +159,8 @@ export class OrchestratorDecisionsComponent implements OnInit, OnChanges, OnDest
       next: () => {
         this.busy = false;
         if (this.slotKey === slotKey) {
-          if (this.reason === reason) this.reason = '';
-          if (isChoice) this.choiceDraft = [this.newRow(), this.newRow()];
+          if (this.reason === reason) {this.reason = '';}
+          if (isChoice) {this.choiceDraft = [this.newRow(), this.newRow()];}
           this.status = 'Decision created. Route it to the player below.';
           this.refresh();
         }
@@ -180,15 +180,15 @@ export class OrchestratorDecisionsComponent implements OnInit, OnChanges, OnDest
   }
 
   addChoiceRow(): void {
-    if (this.choiceDraft.length < 10) this.choiceDraft.push(this.newRow());
+    if (this.choiceDraft.length < 10) {this.choiceDraft.push(this.newRow());}
   }
 
   removeChoiceRow(index: number): void {
-    if (this.choiceDraft.length > 2) this.choiceDraft.splice(index, 1);
+    if (this.choiceDraft.length > 2) {this.choiceDraft.splice(index, 1);}
   }
 
   choiceDraftError(): string {
-    if (this.choiceDraft.length < 2) return 'A choice needs at least two options.';
+    if (this.choiceDraft.length < 2) {return 'A choice needs at least two options.';}
     for (const row of this.choiceDraft) {
       if (!Number.isInteger(row.amount) || row.amount < 1 || row.amount > 99) {
         return 'Every option needs an amount from 1 to 99.';
@@ -221,13 +221,13 @@ export class OrchestratorDecisionsComponent implements OnInit, OnChanges, OnDest
 
   describeOption(option: ChoiceOption): string {
     switch (option.kind) {
-      case 'DRAW': return `Draw ${option.amount} card(s)`;
-      case 'SCRY': return `Scry ${option.amount}`;
-      case 'SURVEIL': return `Surveil ${option.amount}`;
-      case 'TREASURE': return `Create ${option.amount} Treasure token(s)`;
-      case 'TOKENS': return `Create ${option.amount} ${option.name} ${option.power}/${option.toughness} token(s)`;
-      case 'COUNTERS': return `Add ${option.amount} ${option.counterType} counter(s)`;
-      default: return `Search for ${option.amount} card(s)`
+    case 'DRAW': return `Draw ${option.amount} card(s)`;
+    case 'SCRY': return `Scry ${option.amount}`;
+    case 'SURVEIL': return `Surveil ${option.amount}`;
+    case 'TREASURE': return `Create ${option.amount} Treasure token(s)`;
+    case 'TOKENS': return `Create ${option.amount} ${option.name} ${option.power}/${option.toughness} token(s)`;
+    case 'COUNTERS': return `Add ${option.amount} ${option.counterType} counter(s)`;
+    default: return `Search for ${option.amount} card(s)`
         + (option.types.length ? ` of type ${option.types.join(', ')}` : '');
     }
   }
@@ -237,7 +237,7 @@ export class OrchestratorDecisionsComponent implements OnInit, OnChanges, OnDest
   }
 
   route(decision: OrchestratorDecision): void {
-    if (this.busy || decision.status !== 'PENDING') return;
+    if (this.busy || decision.status !== 'PENDING') {return;}
     const slotKey = this.slotKey;
     this.busy = true;
     this.error = '';
@@ -245,13 +245,13 @@ export class OrchestratorDecisionsComponent implements OnInit, OnChanges, OnDest
     this.api.routeDecision(decision.id).subscribe({
       next: () => {
         this.busy = false;
-        if (this.slotKey === slotKey) this.status = 'Decision sent. The AI response will appear in the message queue.';
+        if (this.slotKey === slotKey) {this.status = 'Decision sent. The AI response will appear in the message queue.';}
         this.refresh();
         this.queueRefresh.emit();
       },
       error: () => {
         this.busy = false;
-        if (this.slotKey === slotKey) this.error = 'Could not route the decision. Check the AI seat and model, then retry.';
+        if (this.slotKey === slotKey) {this.error = 'Could not route the decision. Check the AI seat and model, then retry.';}
         this.refresh();
         this.queueRefresh.emit();
       }
@@ -298,7 +298,7 @@ export class OrchestratorDecisionsComponent implements OnInit, OnChanges, OnDest
     const rejectionReason = this.rejectionReasons[decision.id]?.trim() || null;
     if (this.busy || (result === 'REJECTED' && !rejectionReason)
         || (result === 'APPROVED' && !this.canRecordChoice(decision))
-        || (decision.status === 'WAITING' && !this.responseReady(decision))) return;
+        || (decision.status === 'WAITING' && !this.responseReady(decision))) {return;}
     const slotKey = this.slotKey;
     this.busy = true;
     this.error = '';
@@ -321,7 +321,7 @@ export class OrchestratorDecisionsComponent implements OnInit, OnChanges, OnDest
       },
       error: () => {
         this.busy = false;
-        if (this.slotKey === slotKey) this.error = 'Could not resolve the decision. Refresh the queue and retry.';
+        if (this.slotKey === slotKey) {this.error = 'Could not resolve the decision. Refresh the queue and retry.';}
         this.refresh();
         this.queueRefresh.emit();
       }

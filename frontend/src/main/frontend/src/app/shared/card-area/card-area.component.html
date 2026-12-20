@@ -24,6 +24,7 @@
           class="card-strip"
           [class.drag-over]="isDragOver"
           (wheel)="onCardStripWheel($event)"
+          (scroll)="hideArtPreview()"
           (dragover)="allowCardDrop($event)"
           (dragenter)="enterCardDropArea($event)"
           (dragleave)="leaveCardDropArea()"
@@ -47,8 +48,10 @@
               [draggable]="playerId > 0"
               [areaKey]="areaKey"
               [playerName]="playerName"
+              (mouseenter)="showArtPreview(card, $event)"
+              (mouseleave)="hideArtPreview()"
               (cardStateChanged)="cardStateChanged.emit()"
-              (cardDragStarted)="startCardDrag($event, card)"
+              (cardDragStarted)="hideArtPreview(); startCardDrag($event, card)"
               (cardDragEnded)="endCardDrag()"
               (cardSelected)="selectCard(card)">
             </app-card-box>
@@ -62,6 +65,20 @@
         </div>
   }
 </section>
+
+    @if (artPreview; as preview) {
+      @if (expanded && cards.includes(preview.card) && !preview.card.faceDown) {
+        <div class="card-art-preview" role="tooltip" [style.left.px]="preview.left" [style.top.px]="preview.top">
+          @if (preview.url) {
+            <img [src]="preview.url" [alt]="'Card art for ' + preview.name" (error)="artPreviewFailed()">
+          } @else if (preview.loading) {
+            <span>Loading card art for {{preview.name}}…</span>
+          } @else {
+            <span>Could not load card art for {{preview.name}}.</span>
+          }
+        </div>
+      }
+    }
 
     @if (showPlayDialog) {
       <app-card-play-dialog

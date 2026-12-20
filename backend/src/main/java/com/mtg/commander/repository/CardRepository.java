@@ -21,6 +21,9 @@ public interface CardRepository extends JpaRepository<Card, Long> {
     @Query("select distinct card from DeckCard deckCard join deckCard.card card")
     List<Card> findDistinctPreparedDeckCards();
 
+    @Query("select distinct card from DeckCard deckCard join deckCard.card card where deckCard.preparedDeck.id = :deckId")
+    List<Card> findDistinctCardsByPreparedDeckId(@Param("deckId") Long deckId);
+
     @Modifying
     @Query("update Card card set card.imagePath = :path "
             + "where card.id = :id and (card.imagePath is null or trim(card.imagePath) = '')")

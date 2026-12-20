@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
@@ -55,7 +56,7 @@ public class GameController {
     @PostMapping("/playable-card-indices")
     public List<Integer> getPlayableCardIndices(@RequestBody GameStateDto state) {
         if (state == null || state.currentPlayerId() == null || state.players() == null) {
-            throw new org.springframework.web.server.ResponseStatusException(
+            throw new ResponseStatusException(
                     org.springframework.http.HttpStatus.BAD_REQUEST,
                     "Game state with a current player is required.");
         }
@@ -63,7 +64,7 @@ public class GameController {
         GameStateDto.PlayerStateDto currentPlayer = state.players().stream()
                 .filter(player -> player != null && player.playerId() == currentPlayerId)
                 .findFirst()
-                .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
+                .orElseThrow(() -> new ResponseStatusException(
                         org.springframework.http.HttpStatus.BAD_REQUEST,
                         "The current player is missing from the game state."));
         seatAccess.authorizeSeat(currentPlayerId, "view playable card hints");
@@ -77,7 +78,7 @@ public class GameController {
     public GameStateDto createSave(@RequestBody NewSaveRequest request) {
         seatAccess.authorizeMutation("create a save");
         if (request == null) {
-            throw new org.springframework.web.server.ResponseStatusException(
+            throw new ResponseStatusException(
                     org.springframework.http.HttpStatus.BAD_REQUEST, "Save request is required.");
         }
         GameStateDto original = gameStateService.load(request.state().slotKey());
@@ -89,7 +90,7 @@ public class GameController {
     public GameStateDto saveLatest(@RequestBody GameStateDto state) {
         seatAccess.authorizeMutation("save the latest game");
         if (state == null) {
-            throw new org.springframework.web.server.ResponseStatusException(
+            throw new ResponseStatusException(
                     org.springframework.http.HttpStatus.BAD_REQUEST, "Game state is required.");
         }
         GameStateDto original = gameStateService.load(state.slotKey());
@@ -101,7 +102,7 @@ public class GameController {
     public GameStateDto saveGame(@PathVariable String slot, @RequestBody GameStateDto state) {
         seatAccess.authorizeMutation("save the game");
         if (state == null) {
-            throw new org.springframework.web.server.ResponseStatusException(
+            throw new ResponseStatusException(
                     org.springframework.http.HttpStatus.BAD_REQUEST, "Game state is required.");
         }
         GameStateDto original = gameStateService.load(slot);
@@ -133,7 +134,7 @@ public class GameController {
     public GameStateDto createTokens(@PathVariable String slot,
             @RequestBody BattlefieldFeatureDtos.CreateTokenRequest request) {
         if (request == null) {
-            throw new org.springframework.web.server.ResponseStatusException(
+            throw new ResponseStatusException(
                     org.springframework.http.HttpStatus.BAD_REQUEST, "Token request is required.");
         }
         seatAccess.authorizeSeat(request.playerSeatId(), "create tokens");
@@ -145,7 +146,7 @@ public class GameController {
     public BattlefieldFeatureDtos.StackActionResult actOnStack(@PathVariable String slot,
             @RequestBody BattlefieldFeatureDtos.StackActionRequest request) {
         if (request == null) {
-            throw new org.springframework.web.server.ResponseStatusException(
+            throw new ResponseStatusException(
                     org.springframework.http.HttpStatus.BAD_REQUEST, "Stack action is required.");
         }
         seatAccess.authorizeCardInstance(slot, request.sourceInstanceId(), "act on the battlefield");

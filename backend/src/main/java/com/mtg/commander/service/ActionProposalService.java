@@ -48,6 +48,7 @@ public class ActionProposalService {
     private final PublicGameEventService publicEvents;
     private final BattlefieldFeatureService battlefield;
     private final AiLeaseService leases;
+    private final HumanInteractionService humanInteractions;
 
     public ActionProposalService(ActiveGameService activeGames,
                                  OrchestratorService orchestratorService,
@@ -56,7 +57,7 @@ public class ActionProposalService {
                                  Clock clock,
                                  ObjectMapper objectMapper, EntityManager entityManager,
                                  PublicGameEventService publicEvents, BattlefieldFeatureService battlefield,
-                                 AiLeaseService leases) {
+                                 AiLeaseService leases, HumanInteractionService humanInteractions) {
         this.activeGames = activeGames;
         this.orchestratorService = orchestratorService;
         this.decisionQueueRepository = decisionQueueRepository;
@@ -67,6 +68,7 @@ public class ActionProposalService {
         this.publicEvents = publicEvents;
         this.battlefield = battlefield;
         this.leases = leases;
+        this.humanInteractions = humanInteractions;
     }
 
     /**
@@ -371,6 +373,7 @@ public class ActionProposalService {
     @Transactional
     public void approveActionProposal(long decisionId) {
         GameSession game = activeGames.getActiveGame();
+        entityManager.refresh(game, LockModeType.PESSIMISTIC_WRITE);
         
         DecisionQueueItem item = decisionQueueRepository.findByIdAndGameSessionId(decisionId, game.getId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, 
@@ -387,6 +390,26 @@ public class ActionProposalService {
         }
         if (payload == null || !payload.isObject() || !payload.path("action").isTextual()) {
             throw new IllegalStateException("The stored action proposal is invalid.");
+        }
+        if ("HUMAN_INTERACTION".equals(payload.path("action").asText())) {
+            if (!DecisionQueueItem.STATUS_PENDING.equals(item.getStatus())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Decision is already resolved.");
+            }
+            try {
+                HumanInteractionService.Request request = objectMapper.treeToValue(payload.required("request"),
+                        HumanInteractionService.Request.class);
+                if (request.seat() == null || request.seat() != item.getPlayerSeat()) {
+                    throw new IllegalStateException("The stored interaction seat is invalid.");
+                }
+                humanInteractions.approve(request);
+            } catch (JsonProcessingException exception) {
+                throw new IllegalStateException("The stored interaction is invalid.", exception);
+            }
+            orchestratorService.resolveExecutedAction(decisionId);
+            sendHumanInteractionOutcome(game.getId(), item.getPlayerSeat(),
+                    "Your interaction was approved. Reload the game to see the updated state.");
+            entityManager.flush();
+            return;
         }
         entityManager.lock(game, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
         PlayerGameState player = requirePlayer(game, item.getPlayerSeat());
@@ -569,6 +592,7 @@ public class ActionProposalService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, 
                         "Decision not found"));
 
+        boolean humanInteraction = isHumanInteraction(item);
         LOG.info("Admin rejected action proposal {}: {}", decisionId, rejectionReason);
 
         // Resolve the decision as rejected
@@ -579,15 +603,43 @@ public class ActionProposalService {
         );
 
         orchestratorService.resolveDecision(decisionId, resolveRequest);
+        if (humanInteraction) {
+            return;
+        }
         AiAdminQueueItem feedback = new AiAdminQueueItem();
         feedback.setGameSessionId(game.getId());
         feedback.setSenderSeat(item.getPlayerSeat());
         feedback.setKind("MOVE");
-        feedback.setMove(new AiAdminQueueDtos.Move(List.of(),
-                "Action rejected by administrator: " + rejectionReason.trim()));
+        String text = "Action rejected by administrator: " + rejectionReason.trim();
+        feedback.setMove(new AiAdminQueueDtos.Move(List.of(), text));
         feedback.setStatus(AiAdminQueueItem.STATUS_COMPLETED);
         feedback.setCreatedAt(clock.instant());
         queueItems.save(feedback);
+    }
+
+    private boolean isHumanInteraction(DecisionQueueItem item) {
+        if (item.getActionPayload() == null) {
+            return false;
+        }
+        try {
+            JsonNode payload = objectMapper.readTree(item.getActionPayload());
+            return payload != null && "HUMAN_INTERACTION".equals(payload.path("action").asText());
+        } catch (JsonProcessingException exception) {
+            return false;
+        }
+    }
+
+    private void sendHumanInteractionOutcome(Long gameId, int seat, String text) {
+        AiAdminQueueItem message = new AiAdminQueueItem();
+        message.setGameSessionId(gameId);
+        message.setSenderSeat(seat);
+        message.setKind("MOVE");
+        message.setMove(new AiAdminQueueDtos.Move(List.of(), text));
+        message.setAdminMessage(text);
+        message.setHumanDirectMessage(true);
+        message.setStatus(AiAdminQueueItem.STATUS_COMPLETED);
+        message.setCreatedAt(clock.instant());
+        queueItems.save(message);
     }
 
     private void setActionPayload(long decisionId, Map<String, ?> payload) {

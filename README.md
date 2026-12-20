@@ -64,6 +64,18 @@ normal card images for prepared decks. Without a selected file, the import uses
 the sync can take considerable time. Uploaded files are limited to 2 GB by default.
 The deck import and card-art import/sync buttons are enabled only while logged in as an admin.
 This is a UI restriction; it does not add authentication to the import API endpoints.
+In a deck's detail dialog, **Sync Scryfall Normal Card Art** syncs only that saved deck
+(`/api/admin/card-art-sync/{deckId}`, protected by the admin session and CSRF); unsaved deck edits
+are not included. Hover or focus the image icon for two seconds to preview a locally available
+image. The preview fits smaller windows.
+In game card areas, hover a card with available art for three seconds to preview it. Art is
+cached in the browser until the page is reloaded or closed (up to 50 images, oldest first);
+cached images show after one second. Face-down cards do not show previews.
+The light/dark theme and the Game menu's Show Card Art/Show Card UI choice are saved in a
+browser cookie and restored on reload. The cookie expires after 400 days of inactivity, subject
+to browser cookie policies; individual card flips remain temporary.
+The cookie also tracks the last server-confirmed admin-controlled seats. The database remains
+authoritative: after admin login, its current seat settings replace any stale cookie values.
 
 Local JPEGs are available at `/api/card-art/{filename}`; API card responses expose the relative
 filename as `imagePath`. Use the circular flip button at the bottom of a card to switch between
@@ -73,6 +85,7 @@ upright cards slightly. Cards without available art display a bundled placeholde
 `card-arts.user-agent` (default: `CommanderSimulator/0.8.5`) as Spring properties. Database paths are
 filenames relative to that directory. Already recorded paths are preserved, and valid files left by
 an interrupted sync are reused.
+If a recorded image file is missing, sync attempts to restore it at its existing safe filename.
 
 The sync sends sequential HTTPS requests only to `cards.scryfall.io`, at least two seconds apart,
 with a descriptive User-Agent and an image Accept header. A 429 skips that image and delays the

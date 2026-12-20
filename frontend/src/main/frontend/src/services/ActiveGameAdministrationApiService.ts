@@ -100,7 +100,7 @@ export class ActiveGameAdministrationApiService {
   }
 
   createChoiceDecision(slotKey: string, playerSeat: number, decisionReason: string,
-                       options: ChoiceOption[]): Observable<{ decisionId: number }> {
+    options: ChoiceOption[]): Observable<{ decisionId: number }> {
     return this.admin.post<{ decisionId: number }>(
       `/orchestrator/decisions/choice?slotKey=${encodeURIComponent(slotKey)}`,
       { playerSeat, decisionReason, options });
@@ -119,7 +119,7 @@ export class ActiveGameAdministrationApiService {
   }
 
   resolveDecision(id: number, result: 'APPROVED' | 'REJECTED', rejectionReason: string | null,
-                  decisionText: string | null = null): Observable<void> {
+    decisionText: string | null = null): Observable<void> {
     return this.admin.post<void>(`/orchestrator/decisions/${id}/resolve`,
       { result, rejectionReason, decisionText });
   }

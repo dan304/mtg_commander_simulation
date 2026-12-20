@@ -34,7 +34,7 @@ export class ActiveGameAdministrationComponent implements OnInit, OnDestroy {
   sending = false;
   administrationReady = false;
   isAdminAuthenticated = false;
-  
+
   // Summary panel state
   summaryExpanded = false;
   selectedSummarySeat: number | null = null;
@@ -44,7 +44,7 @@ export class ActiveGameAdministrationComponent implements OnInit, OnDestroy {
   summaryGenerating = false;
   summaryError = '';
   summaryStatus = '';
-  
+
   // Save slot management state
   saveSlots: GameSession[] = [];
   selectedSaveSlot: string | null = null;
@@ -53,7 +53,7 @@ export class ActiveGameAdministrationComponent implements OnInit, OnDestroy {
   showDeleteDialog = false;
   slotError = '';
   slotStatus = '';
-  
+
   private draftRevision = 0;
   private authSubscription?: Subscription;
 
@@ -98,7 +98,7 @@ export class ActiveGameAdministrationComponent implements OnInit, OnDestroy {
         this.administrationReady = true;
         this.refreshGame();
         this.loadSaveSlots(); // Load save slots for the dropdown
-        if (!this.aiSeats.some(seat => seat.seat === this.targetSeat)) {
+        if (!this.seatConfigurations.some(seat => seat.seat === this.targetSeat)) {
           this.targetSeat = null;
         }
         return this.api.listTemplates();
@@ -139,8 +139,8 @@ export class ActiveGameAdministrationComponent implements OnInit, OnDestroy {
       return;
     }
     if (this.targetSeat === null || !this.message.trim() ||
-        !this.aiSeats.some(seat => seat.seat === this.targetSeat)) {
-      this.sendError = 'Select an AI player and enter a message before sending.';
+        !this.seatConfigurations.some(seat => seat.seat === this.targetSeat)) {
+      this.sendError = 'Select a player and enter a message before sending.';
       return;
     }
     this.sendError = '';
@@ -186,8 +186,8 @@ export class ActiveGameAdministrationComponent implements OnInit, OnDestroy {
   }
 
   loadSummary(): void {
-    if (this.selectedSummarySeat === null) return;
-    
+    if (this.selectedSummarySeat === null) {return;}
+
     this.summaryLoading = true;
     this.summaryError = '';
     this.api.getSummary(this.selectedSummarySeat).subscribe({
@@ -203,12 +203,12 @@ export class ActiveGameAdministrationComponent implements OnInit, OnDestroy {
   }
 
   saveSummary(): void {
-    if (this.selectedSummarySeat === null || !this.summaryText.trim()) return;
-    
+    if (this.selectedSummarySeat === null || !this.summaryText.trim()) {return;}
+
     this.summarySaving = true;
     this.summaryError = '';
     this.summaryStatus = '';
-    
+
     this.api.updateSummary(this.selectedSummarySeat, this.summaryText).subscribe({
       next: () => {
         this.summaryStatus = 'Summary saved successfully.';
@@ -223,12 +223,12 @@ export class ActiveGameAdministrationComponent implements OnInit, OnDestroy {
   }
 
   generateSummary(): void {
-    if (this.selectedSummarySeat === null) return;
-    
+    if (this.selectedSummarySeat === null) {return;}
+
     this.summaryGenerating = true;
     this.summaryError = '';
     this.summaryStatus = '';
-    
+
     this.api.generateSummary(this.selectedSummarySeat).subscribe({
       next: () => {
         this.summaryStatus = 'Summary generation started. Refresh in a few seconds.';
@@ -298,11 +298,11 @@ export class ActiveGameAdministrationComponent implements OnInit, OnDestroy {
     if (!this.selectedSaveSlot || this.isLoadingSlot) {
       return;
     }
-    
+
     this.isLoadingSlot = true;
     this.slotError = '';
     this.slotStatus = '';
-    
+
     // For now, just show a message that loading would happen here
     // In a full implementation, this would navigate to the game page or load the game state
     setTimeout(() => {
@@ -327,11 +327,11 @@ export class ActiveGameAdministrationComponent implements OnInit, OnDestroy {
     if (!this.selectedSaveSlot || this.isDeletingSlot) {
       return;
     }
-    
+
     this.isDeletingSlot = true;
     this.slotError = '';
     this.slotStatus = '';
-    
+
     this.sharedService.deleteSaveSlot(this.selectedSaveSlot).subscribe({
       next: () => {
         this.slotStatus = `Save slot "${this.getSlotLabel(this.saveSlots.find(s => s.slotKey === this.selectedSaveSlot)!)}" deleted successfully.`;
@@ -339,7 +339,7 @@ export class ActiveGameAdministrationComponent implements OnInit, OnDestroy {
         this.showDeleteDialog = false;
         this.selectedSaveSlot = null;
         this.loadSaveSlots(); // Refresh the list
-        
+
         setTimeout(() => this.slotStatus = '', 3000);
       },
       error: error => {

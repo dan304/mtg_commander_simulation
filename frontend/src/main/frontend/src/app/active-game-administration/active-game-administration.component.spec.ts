@@ -31,7 +31,7 @@ describe('ActiveGameAdministrationComponent', () => {
     component.ngOnInit();
   });
 
-  it('loads templates and limits targets to AI seats, then copies the selected template into the draft', () => {
+  it('loads templates and AI seats, then copies the selected template into the draft', () => {
     expect(component.aiSeats).toEqual([{ seat: 2, human: false }]);
     component.selectedTemplateId = 1;
     component.selectTemplate();
@@ -117,13 +117,15 @@ describe('ActiveGameAdministrationComponent', () => {
     expect(api.sendMessage).toHaveBeenCalledWith(2, 'New draft');
   });
 
-  it('does not send to a human or an empty message', () => {
+  it('sends messages to human seats and rejects empty messages', () => {
+    api.sendMessage.and.returnValue(of({}));
     component.targetSeat = 1;
     component.message = 'Hello';
     component.send();
+    expect(api.sendMessage).toHaveBeenCalledOnceWith(1, 'Hello');
     component.targetSeat = 2;
     component.message = '  ';
     component.send();
-    expect(api.sendMessage).not.toHaveBeenCalled();
+    expect(api.sendMessage).toHaveBeenCalledTimes(1);
   });
 });

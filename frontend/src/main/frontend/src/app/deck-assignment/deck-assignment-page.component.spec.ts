@@ -2,14 +2,17 @@ import { of, throwError } from 'rxjs';
 import { PlayerSeatApiService } from '../../services/PlayerSeatApiService';
 import { PreparedDeckApiService } from '../../services/PreparedDeckApiService';
 import { DeckAssignmentPageComponent } from './deck-assignment-page.component';
+import { PlayerControlService } from '../../services/PlayerControlService';
 
 describe('DeckAssignmentPageComponent model selection', () => {
   let component: DeckAssignmentPageComponent;
   let seats: jasmine.SpyObj<PlayerSeatApiService>;
+  let control: jasmine.SpyObj<PlayerControlService>;
 
   beforeEach(() => {
     seats = jasmine.createSpyObj<PlayerSeatApiService>('PlayerSeatApiService', ['listOllamaModels', 'setOllamaModel']);
-    component = new DeckAssignmentPageComponent({} as PreparedDeckApiService, seats);
+    control = jasmine.createSpyObj('PlayerControlService', ['setControlled', 'isControlled', 'forgetControlledSeat']);
+    component = new DeckAssignmentPageComponent({} as PreparedDeckApiService, seats, control);
     component.seats = [{ seat: 1, human: false, ollamaModel: 'old' }, { seat: 2, human: true }];
   });
 
@@ -47,5 +50,17 @@ describe('DeckAssignmentPageComponent model selection', () => {
     expect(component.modelForSeat(1)).toBe('old');
     expect(component.errorMessage).toContain('save failed');
     expect(component.savingModels.has(1)).toBeFalse();
+  });
+
+  it('saves admin control and restores the checkbox if the request fails', () => {
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.checked = true;
+    control.setControlled.and.returnValue(throwError(() => new Error('offline')));
+    control.isControlled.and.returnValue(false);
+    component.onAdminControlChange(2, { target: checkbox } as unknown as Event);
+    expect(control.setControlled).toHaveBeenCalledWith(2, true);
+    expect(checkbox.checked).toBeFalse();
+    expect(component.errorMessage).toContain('offline');
   });
 });

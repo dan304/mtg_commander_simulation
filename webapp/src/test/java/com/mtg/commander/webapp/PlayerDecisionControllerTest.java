@@ -2,6 +2,9 @@ package com.mtg.commander.webapp;
 
 import com.mtg.commander.dto.PlayerSeatDto;
 import com.mtg.commander.dto.OrchestratorDtos.DecisionView;
+import com.mtg.commander.dto.OrchestratorDtos.ChoiceOption;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.mockito.ArgumentCaptor;
 import com.mtg.commander.service.PlayerSeatService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,9 +45,39 @@ class PlayerDecisionControllerTest {
     @Test
     void administratorCanAccessHumanSeatsButNotAiSeats() {
         when(access.authenticatedAsHumanAdmin()).thenReturn(true);
+        when(seats.adminControlledSeats()).thenReturn(List.of(2));
         controller.pending(2);
         verify(decisions).pendingForSeat(2);
         assertForbidden(() -> controller.pending(3));
+    }
+
+    @Test
+    void replyBuildsChoiceRequestFromStoredOption() throws Exception {
+        when(access.authenticatedPlayerSeat()).thenReturn(1);
+        ChoiceOption option = new ChoiceOption("DRAW", 3, null, null, null,
+                List.of(), List.of(), List.of(), null);
+        DecisionView delivered = new DecisionView(1L, 7L, 1, "CHOICE", "Choose",
+                "WAITING", null, null, 2L, false, false, List.of(option));
+        when(decisions.pendingForSeat(1)).thenReturn(List.of(delivered));
+        controller.reply(1, new PlayerDecisionController.Reply(1, "slot", "Choose draw", 1));
+        ArgumentCaptor<String> captured = ArgumentCaptor.forClass(String.class);
+        verify(decisions).respondStructured(org.mockito.ArgumentMatchers.eq(1),
+                org.mockito.ArgumentMatchers.eq(1L), org.mockito.ArgumentMatchers.eq("slot"), captured.capture());
+        assertThat(new ObjectMapper().readTree(captured.getValue()).path("actions").get(1).path("data")
+                .path("amount").asInt()).isEqualTo(3);
+    }
+
+    @Test
+    void genericReplyWrapsTextWithoutRequestingActions() throws Exception {
+        when(access.authenticatedPlayerSeat()).thenReturn(1);
+        DecisionView delivered = new DecisionView(1L, 7L, 1, "ADMIN_REQUEST", "Choose",
+                "WAITING", null, null, 2L, false, false);
+        when(decisions.pendingForSeat(1)).thenReturn(List.of(delivered));
+        controller.reply(1, new PlayerDecisionController.Reply(1, "slot", "Pass", null));
+        ArgumentCaptor<String> captured = ArgumentCaptor.forClass(String.class);
+        verify(decisions).respondStructured(org.mockito.ArgumentMatchers.eq(1),
+                org.mockito.ArgumentMatchers.eq(1L), org.mockito.ArgumentMatchers.eq("slot"), captured.capture());
+        assertThat(new ObjectMapper().readTree(captured.getValue()).path("actions").size()).isZero();
     }
 
     @Test

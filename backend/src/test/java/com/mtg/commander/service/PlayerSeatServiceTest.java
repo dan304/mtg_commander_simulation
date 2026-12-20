@@ -11,6 +11,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -21,6 +22,8 @@ class PlayerSeatServiceTest {
     private PlayerSeatRepository repository() {
         PlayerSeatRepository repo = mock(PlayerSeatRepository.class);
         when(repo.findAll()).thenAnswer(call -> new ArrayList<>(store));
+        when(repo.findLockedBySeatNumber(anyInt())).thenAnswer(call -> store.stream()
+                .filter(seat -> seat.getSeatNumber() == (int) call.getArgument(0)).findFirst());
         when(repo.save(any(PlayerSeat.class))).thenAnswer(call -> {
             PlayerSeat seat = call.getArgument(0);
             if (!store.contains(seat)) {

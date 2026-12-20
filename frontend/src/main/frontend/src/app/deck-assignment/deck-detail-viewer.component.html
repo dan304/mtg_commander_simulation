@@ -1,4 +1,4 @@
-<div class="dialog-backdrop" (click)="closed.emit()">
+<div class="dialog-backdrop" (click)="close()">
   <section
     class="deck-dialog"
     role="dialog"
@@ -7,7 +7,7 @@
     (click)="$event.stopPropagation()">
     <header class="dialog-header">
       <h2 id="deck-detail-title">Deck details</h2>
-      <button type="button" class="close-button" aria-label="Close deck details" (click)="closed.emit()">×</button>
+      <button type="button" class="close-button" aria-label="Close deck details" [disabled]="isSyncingArt" (click)="close()">×</button>
     </header>
 
     @if (isLoading) {
@@ -28,7 +28,7 @@
         </label>
 
         <h3>Cards ({{individualCardCount}} individual | {{totalCardCount}} total)</h3>
-        <div class="card-table-scroll">
+        <div class="card-table-scroll" (scroll)="hidePreview()">
           <table>
             <thead>
               <tr>
@@ -40,7 +40,18 @@
             <tbody>
               @for (card of cards; track card.id) {
                 <tr [class.commander]="card.commander">
-                  <td>{{card.cardName}}</td>
+                  <td>
+                    {{card.cardName}}
+                    @if (card.imagePath) {
+                      <button type="button" class="icon-button art-icon"
+                              [attr.aria-label]="'Preview card art for ' + card.cardName"
+                              [attr.aria-describedby]="preview?.card?.id === card.id ? 'card-art-preview' : null"
+                              (mouseenter)="showPreview(card, $event)" (mouseleave)="hidePreview()"
+                              (focus)="showPreview(card, $event)" (blur)="hidePreview()" (keydown.escape)="hidePreview()">
+                        <i class="fa-solid fa-image" aria-hidden="true"></i>
+                      </button>
+                    }
+                  </td>
                   <td>
                     @if (editingCardId === card.id) {
                       <input
@@ -93,6 +104,12 @@
           <p class="message status" role="status">{{statusMessage}}</p>
         }
         <footer class="dialog-actions">
+          <button type="button" class="save-button"
+                  [disabled]="!(adminAuth.isAdminAuthenticated$ | async) || isSyncingArt || isSaving || isDeleting"
+                  title="Log in as an administrator to sync card art"
+                  (click)="syncCardArt()">
+            {{isSyncingArt ? 'Syncing card art…' : 'Sync Scryfall Normal Card Art'}}
+          </button>
           @if (!readOnly) {
             @if (isInUse && usage) {
               <p class="message error delete-warning" role="alert">
@@ -114,18 +131,24 @@
               <button
                 type="button"
                 class="delete-button"
-                [disabled]="!confirmDelete || isSaving || isDeleting"
+                [disabled]="!confirmDelete || isSaving || isDeleting || isSyncingArt"
                 (click)="deleteDeck()">
                 {{isDeleting ? 'Deleting…' : 'Delete Deck'}}
               </button>
             </div>
-            <button type="submit" class="save-button" [disabled]="isSaving || isDeleting || name.trim().length === 0">
+            <button type="submit" class="save-button" [disabled]="isSaving || isDeleting || isSyncingArt || name.trim().length === 0">
               {{isSaving ? 'Saving…' : 'Save deck details'}}
             </button>
           }
-          <button type="button" class="cancel-button" [disabled]="isSaving" (click)="closed.emit()">Close</button>
+          <button type="button" class="cancel-button" [disabled]="isSaving || isSyncingArt" (click)="close()">Close</button>
         </footer>
       </form>
     }
   </section>
+  @if (preview; as art) {
+    <div id="card-art-preview" class="card-art-preview" role="tooltip"
+         [style.left.px]="art.left" [style.top.px]="art.top">
+      <img [src]="art.url" [alt]="'Card art for ' + art.card.cardName" (error)="onPreviewError(art.card)">
+    </div>
+  }
 </div>

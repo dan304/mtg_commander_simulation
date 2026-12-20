@@ -1,0 +1,8 @@
+.decision-notifications { position: fixed; top: 6rem; right: 1rem; z-index: 2100; display: grid; gap: .5rem; max-width: min(360px, calc(100vw - 32px)); }
+.decision-toast { background: #188548; color: white; font-weight: bold; border: 0; border-radius: .4rem; padding: .8rem; cursor: pointer; }
+.decision-toast span { display: block; }
+.decision-backdrop { position: fixed; inset: 0; z-index: 2200; background: #0009; display: grid; place-items: center; }
+.decision-dialog { background: var(--theme-surface); color: var(--theme-text); border-radius: .5rem; padding: 1.25rem; width: min(36rem, 95vw); max-height: 90vh; overflow: auto; }
+.decision-dialog label { display: block; margin: .5rem 0; }
+.decision-dialog textarea { display: block; width: 100%; min-height: 5rem; }
+.decision-dialog footer { display: flex; gap: .5rem; justify-content: flex-end; }

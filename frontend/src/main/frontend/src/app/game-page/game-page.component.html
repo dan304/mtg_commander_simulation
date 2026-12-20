@@ -20,7 +20,12 @@
   </app-game-footer>
 
   @if (gameStateError) {
-    <p class="game-state-message game-state-error" role="alert">{{gameStateError}}</p>
+    <p class="game-state-message game-state-error" role="alert">
+      {{gameStateError}}
+      @if (serverStateChanged) {
+        <button type="button" (click)="reloadAfterPlayerAction()">Reload saved game</button>
+      }
+    </p>
   }
   @if (gameStateStatus) {
     <p class="game-state-message" role="status">{{gameStateStatus}}</p>
@@ -81,6 +86,7 @@
             inputStyleClass="player-life-points-input"
             [(ngModel)]="player.lifePoints"
             (ngModelChange)="onPlayerStateChanged()"
+            [disabled]="serverStateChanged || !playerControl.canUseSeat(player.playerId) || playerControl.needsPlayerWorkflow(player.playerId)"
             [min]="0"
             [max]="999"
             [step]="1"
@@ -199,12 +205,16 @@
           <button
             type="button"
             class="interaction-menu-button"
+            [class.admin-controlled-button]="playerControl.isControlled(player.playerId)"
             [attr.aria-expanded]="interactionMenuPlayerId === player.playerId"
+            [disabled]="serverStateChanged || !playerControl.canUseSeat(player.playerId)"
             (click)="toggleInteractionMenu(player)">
             Interaction Menu
+            @if (playerControl.isControlled(player.playerId)) { (admin-controlled player) }
           </button>
           @if (interactionMenuPlayerId === player.playerId) {
-            <div class="interaction-menu" role="group" [attr.aria-label]="player.name + ' interactions'">
+            <div class="interaction-menu" [class.admin-controlled]="playerControl.isControlled(player.playerId)"
+                 role="group" [attr.aria-label]="player.name + ' interactions'">
               <button type="button" (click)="openInteraction(player, 'draw')">Draw cards</button>
               <button type="button" (click)="openInteraction(player, 'poison')">Set poison counters</button>
               <button type="button" (click)="openInteraction(player, 'commander-damage')">Set commander damage</button>
@@ -302,11 +312,11 @@
         }
         @if (activeInteraction === 'hand') {
           <div class="hand-editor">
-            <h3>Cards in hand ({{player.hand.length}})</h3>
-            @if (player.hand.length === 0) {
+            <h3>Cards in hand ({{interactionHand(player).length}})</h3>
+            @if (interactionHand(player).length === 0) {
               <p>The hand is empty.</p>
             }
-            @for (card of player.hand; track $index) {
+            @for (card of interactionHand(player); track $index) {
               <div class="hand-card-row">
                 <span>{{card.getName()}}</span>
                 <button type="button" (click)="moveHandCardToDeck(player, card)">Return to deck</button>
@@ -316,7 +326,7 @@
               Add a card from the deck
               <select [(ngModel)]="selectedDeckCard">
                 <option [ngValue]="null">Select a card</option>
-                @for (card of player.deck; track $index) {
+                @for (card of interactionDeck(player); track $index) {
                   <option [ngValue]="card">{{card.getName()}}</option>
                 }
               </select>
@@ -372,8 +382,8 @@
           <p class="interaction-error" role="alert">{{interactionError}}</p>
         }
         <footer class="game-dialog-actions">
-          @if (activeInteraction !== 'hand') {
-            <button type="button" class="dialog-action" [disabled]="startingScry" (click)="applyInteraction()">
+          @if (activeInteraction !== 'hand' || playerControl.needsPlayerWorkflow(player.playerId)) {
+            <button type="button" class="dialog-action" [disabled]="startingScry || submittingInteraction" (click)="applyInteraction()">
               {{activeInteraction === 'scry' && player.humanPlayer ? 'Send' : 'Apply'}}
             </button>
           }
@@ -408,4 +418,6 @@
   }
   <app-scry-notifications [slotKey]="scrySlotKey" [players]="players"
     (completed)="onScryCompleted($event)"></app-scry-notifications>
+  <app-player-decision-notifications [slotKey]="scrySlotKey" [players]="players">
+  </app-player-decision-notifications>
 </div>

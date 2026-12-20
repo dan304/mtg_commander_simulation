@@ -75,6 +75,7 @@ class CardArtDownloadServiceTest {
         Card duplicate = card(1, "duplicate");
         Card alreadySaved = card(2, "Existing");
         alreadySaved.setImagePath("existing.jpg");
+        Files.write(directory.resolve("existing.jpg"), jpeg);
         Card missingUri = card(3, "Missing");
         missingUri.setNormalImageUri(null);
         Card unsafe = card(4, "Unsafe");
@@ -93,8 +94,23 @@ class CardArtDownloadServiceTest {
         assertThat(first.getImagePath()).isNull();
         verify(client, times(1)).send(any(), any());
         try (Stream<Path> files = Files.list(directory)) {
-            assertThat(files.map(p -> p.getFileName().toString())).containsExactly(path);
+            assertThat(files.map(p -> p.getFileName().toString())).containsExactlyInAnyOrder(path, "existing.jpg");
         }
+    }
+
+    @Test
+    void syncsOnlyTheSelectedDeckAndRestoresMissingSavedArt() throws Exception {
+        Card selected = card(1, "Selected");
+        selected.setImagePath("missing.jpg");
+        when(repository.findDistinctCardsByPreparedDeckId(42L)).thenReturn(List.of(selected));
+        respond(200, Map.of(), jpeg);
+
+        assertThat(service.loadCardArtsForDeck(42))
+                .isEqualTo(new CardArtDownloadService.SyncResult(1, 0, 0, 0, 0, 0));
+        assertThat(directory.resolve("missing.jpg")).hasBinaryContent(jpeg);
+        verify(repository).findDistinctCardsByPreparedDeckId(42L);
+        verify(repository, never()).findDistinctPreparedDeckCards();
+        assertThat(saved).isEmpty();
     }
 
     @Test

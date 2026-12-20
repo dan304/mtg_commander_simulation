@@ -33,7 +33,8 @@ public class AiHumanMessageController {
     /*
     * this one is for the humans, they will use this endpoint later to read messages that the admin sent them - 
     * Later TODO: connection with orchestrator, and popup event in bottom right of card detail view for that human player, maybe? 
-    * should later on work for humans that connected to this webapp from a second PC, they might need a sort of push notification via Event to know that they have a new message
+    * should later on work for humans that connected to this webapp from a second PC; they might need
+    * a push notification via Event to know that they have a new message.
      */
     @GetMapping("/from-admin")
     public List<AiAdminQueueDtos.Reply> listMessagesFromAdmin(

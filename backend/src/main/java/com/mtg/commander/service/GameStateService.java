@@ -18,6 +18,8 @@ import com.mtg.commander.repository.CardRepository;
 import com.mtg.commander.repository.GameCardInstanceRepository;
 import com.mtg.commander.repository.GameSessionRepository;
 import com.mtg.commander.repository.PendingScryRepository;
+import com.mtg.commander.repository.DecisionQueueRepository;
+import com.mtg.commander.model.DecisionQueueItem;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 
@@ -50,6 +52,7 @@ public class GameStateService {
     private final AiVisibilityService aiVisibilityService;
     private final AiMemoryService aiMemoryService;
     private final PendingScryRepository pendingScries;
+    private final DecisionQueueRepository decisions;
 
     public GameStateService(
             GameSessionRepository gameSessionRepository,
@@ -61,7 +64,7 @@ public class GameStateService {
             ActiveGameService activeGameService,
             AiVisibilityService aiVisibilityService,
             AiMemoryService aiMemoryService,
-            PendingScryRepository pendingScries) {
+            PendingScryRepository pendingScries, DecisionQueueRepository decisions) {
         this.gameSessionRepository = gameSessionRepository;
         this.gameCardInstanceRepository = gameCardInstanceRepository;
         this.cardRepository = cardRepository;
@@ -72,6 +75,7 @@ public class GameStateService {
         this.aiVisibilityService = aiVisibilityService;
         this.aiMemoryService = aiMemoryService;
         this.pendingScries = pendingScries;
+        this.decisions = decisions;
     }
 
     @Transactional
@@ -159,6 +163,7 @@ public class GameStateService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "This save slot changed since it was loaded. Reload it before saving.");
         }
+        requireNoPendingHumanInteractions(session);
         if (session.isActiveGame() && session.getTurnNumber() < 2 && state.turnNumber() >= 2
                 && session.getPlayers().stream().anyMatch(player ->
                     (player.getMulliganCount() > 2 && !player.isMulliganKept())
@@ -504,7 +509,17 @@ public class GameStateService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "The active game changed since it was loaded. Reload it before saving.");
         }
+        requireNoPendingHumanInteractions(source);
         return source;
+    }
+
+    private void requireNoPendingHumanInteractions(GameSession session) {
+        if (decisions.existsByGameSessionIdAndStatusInAndActionPayloadContaining(session.getId(),
+                List.of(DecisionQueueItem.STATUS_PENDING, DecisionQueueItem.STATUS_WAITING),
+                "\"action\":\"HUMAN_INTERACTION\"")) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Resolve pending human interactions before saving the game.");
+        }
     }
 
     private void copyMulliganProgress(GameSession source, GameSession target) {

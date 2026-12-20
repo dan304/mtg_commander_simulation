@@ -1338,4 +1338,22 @@
             <column name="game_session_id"/><column name="player_seat"/><column name="completed"/>
         </createIndex>
     </changeSet>
+    <changeSet id="admin-controlled-human-seats" author="copilot">
+        <addColumn tableName="player_seats">
+            <column name="admin_controlled" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+    <changeSet id="human-direct-message-delivery" author="copilot">
+        <addColumn tableName="ai_admin_queue_items">
+            <column name="human_direct_message" type="BOOLEAN" defaultValueBoolean="false"><constraints nullable="false"/></column>
+            <column name="human_message_acknowledged" type="BOOLEAN" defaultValueBoolean="false"><constraints nullable="false"/></column>
+        </addColumn>
+    </changeSet>
+    <changeSet id="decision-history-direct-completion" author="copilot">
+        <sql>ALTER TABLE decision_history DROP CONSTRAINT decision_history_result_check</sql>
+        <sql>ALTER TABLE decision_history ADD CONSTRAINT decision_history_result_check
+             CHECK (result IN ('APPROVED', 'REJECTED', 'TIMEOUT', 'COMPLETED'))</sql>
+    </changeSet>
 </databaseChangeLog>

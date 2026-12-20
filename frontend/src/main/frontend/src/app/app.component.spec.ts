@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { HttpClientTestingModule } from '@angular/common/http/testing';
 import { FormsModule } from '@angular/forms';
 import { TestBed } from '@angular/core/testing';
@@ -7,15 +7,44 @@ import { Router } from '@angular/router';
 import { RouterTestingModule } from '@angular/router/testing';
 import { DialogModule } from 'primeng/dialog';
 import { PasswordModule } from 'primeng/password';
-import { Subject, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { AppComponent } from './app.component';
 import { GameMenuService } from './game-menu.service';
 import { AdminApiService } from '../services/AdminApiService';
+import { AdminAuthService } from '../services/AdminAuthService';
+import { PlayerControlService } from '../services/PlayerControlService';
+import { DisplayPreferencesService } from './display-preferences.service';
 
 @Component({ template: '', standalone: false })
 class TestPageComponent {}
 
 describe('AppComponent game menu', () => {
+  const clearPreferences = () => document.cookie = 'commander_display_preferences=; Max-Age=0; Path=/; SameSite=Lax';
+  beforeEach(clearPreferences);
+  afterEach(clearPreferences);
+
+  it('restores display preferences and persists later menu choices', async () => {
+    document.cookie = 'commander_display_preferences=dark.art; Max-Age=34560000; Path=/; SameSite=Lax';
+    await TestBed.configureTestingModule({
+      declarations: [AppComponent],
+      imports: [HttpClientTestingModule, FormsModule, NoopAnimationsModule, DialogModule, PasswordModule,
+        RouterTestingModule]
+    }).compileComponents();
+    const fixture = TestBed.createComponent(AppComponent);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.classList.contains('dark-mode')).toBeTrue();
+    expect(fixture.componentInstance.gameMenu.cardArtSide()).toBeTrue();
+    fixture.componentInstance.toggleTheme();
+    fixture.componentInstance.flipAllCards();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.classList.contains('dark-mode')).toBeFalse();
+    expect(document.cookie).toContain('commander_display_preferences=light.ui');
+    const reloadedPreferences = new DisplayPreferencesService(document);
+    expect(reloadedPreferences.read()).toEqual({ darkMode: false, cardArtSide: false, adminControlledSeats: null });
+    expect(new GameMenuService(reloadedPreferences).cardArtSide()).toBeFalse();
+    expect(TestBed.createComponent(AppComponent).componentInstance.isDarkMode).toBeFalse();
+  });
+
   it('shows game actions only on the game route and toggles bulk card sides', async () => {
     await TestBed.configureTestingModule({
       declarations: [AppComponent, TestPageComponent],
@@ -137,5 +166,27 @@ describe('AppComponent game menu', () => {
     expect(component.loginError).toContain('Too many login attempts');
     expect(component.loginBusy).toBeFalse();
     expect(component.adminPassword).toBe('');
+  });
+
+  it('switches approval mode through the admin session', async () => {
+    const control = {
+      ready: signal(true), error: signal(''),
+      settings: signal({ adminControlledSeats: [1], skipApproval: false }),
+      setSkipApproval: jasmine.createSpy().and.returnValue(of({ adminControlledSeats: [1], skipApproval: true }))
+    };
+    await TestBed.configureTestingModule({
+      declarations: [AppComponent],
+      imports: [HttpClientTestingModule, FormsModule, NoopAnimationsModule, DialogModule, PasswordModule,
+        RouterTestingModule],
+      providers: [{ provide: PlayerControlService, useValue: control }]
+    }).compileComponents();
+    const fixture = TestBed.createComponent(AppComponent);
+    TestBed.inject(AdminAuthService).setAuthenticated(true);
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    Array.from(root.querySelectorAll('button')).find(button => button.textContent?.trim() === 'Game')!.click();
+    fixture.detectChanges();
+    Array.from(root.querySelectorAll('button')).find(button => button.textContent?.includes('Require Admin Approval'))!.click();
+    expect(control.setSkipApproval).toHaveBeenCalledOnceWith(true);
   });
 });

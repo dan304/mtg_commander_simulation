@@ -3,6 +3,7 @@ import { Component, OnInit } from '@angular/core';
 import { forkJoin } from 'rxjs';
 import { PlayerDeckAssignment, PreparedDeckApiService, PreparedDeckSummary } from '../../services/PreparedDeckApiService';
 import { PlayerSeat, PlayerSeatApiService } from '../../services/PlayerSeatApiService';
+import { PlayerControlService } from '../../services/PlayerControlService';
 
 @Component({
   selector: 'app-deck-assignment-page',
@@ -26,13 +27,29 @@ export class DeckAssignmentPageComponent implements OnInit {
   modelListError = '';
   savingModels = new Set<number>();
   savingHumans = new Set<number>();
+  savingControls = new Set<number>();
   keyDialog: { seat: number; apiKey: string; copied: boolean } | null = null;
   pinDialog: { seat: number; pin: string } | null = null;
 
   constructor(
     private readonly deckApi: PreparedDeckApiService,
-    private readonly seatApi: PlayerSeatApiService
+    private readonly seatApi: PlayerSeatApiService,
+    readonly playerControl: PlayerControlService
   ) {}
+
+  onAdminControlChange(seat: number, event: Event): void {
+    const checkbox = event.target as HTMLInputElement;
+    this.savingControls.add(seat);
+    this.errorMessage = '';
+    this.playerControl.setControlled(seat, checkbox.checked).subscribe({
+      next: () => this.savingControls.delete(seat),
+      error: error => {
+        checkbox.checked = this.playerControl.isControlled(seat);
+        this.savingControls.delete(seat);
+        this.errorMessage = this.getErrorMessage(error, 'Could not change admin control.');
+      }
+    });
+  }
 
   isHuman(seat: number): boolean {
     return this.seats.find(entry => entry.seat === seat)?.human ?? true;
@@ -84,6 +101,7 @@ export class DeckAssignmentPageComponent implements OnInit {
     this.seatApi.setHuman(seat, human).subscribe({
       next: updated => {
         this.seats = this.seats.map(entry => entry.seat === seat ? { ...entry, human: updated.human } : entry);
+        if (!updated.human) {this.playerControl.forgetControlledSeat(seat);}
         this.savingHumans.delete(seat);
       },
       error: error => {

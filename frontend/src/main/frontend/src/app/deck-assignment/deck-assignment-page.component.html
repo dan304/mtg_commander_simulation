@@ -55,6 +55,13 @@
             </label>
             @if (isHuman(assignment.playerId)) {
               <label class="human-toggle">
+                <input type="checkbox"
+                  [checked]="playerControl.isControlled(assignment.playerId)"
+                  [disabled]="!playerControl.ready() || !playerControl.admin() || isSaving || savingHumans.has(assignment.playerId) || savingControls.has(assignment.playerId)"
+                  (change)="onAdminControlChange(assignment.playerId, $event)" />
+                Admin controls this player
+              </label>
+              <label class="human-toggle">
                 <input
                   type="checkbox"
                   [checked]="pinEnabled(assignment.playerId)"

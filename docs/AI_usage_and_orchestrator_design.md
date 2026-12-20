@@ -54,9 +54,8 @@ are not inferred from saves, and admin reports are not independently verified. E
 saved game and is not copied to new snapshots. Stack size remains unavailable rather than being inferred.
 
 Human players use their own player area and interaction menu on `/cmdgame`; ordinary moves remain
-drag-and-drop and do not require a separate announcement. Future orchestrator-backed interactions
-use the seat associated with that menu and the clicked on option (scry, draw cards, etc...) and resolve its player identity internally, without asking the
-human player to enter an API key. The interaction menu will be expanded in a later step.
+drag-and-drop and do not require a separate announcement. Interaction requests use the menu's seat
+without asking for an API key.
 Shared-device play requires no login by default. When an administrator enables login for a human seat,
 the generated four-digit PIN should be shown once and stored as a hash; a forgotten PIN must be
 regenerated. The game-state API now projects private deck and hand zones for seats that are not the authenticated
@@ -65,8 +64,32 @@ saved game. Unauthenticated mutations are blocked while PIN-protected seats exis
 actions are restricted to the authenticated seat or the administrator. Default shared-device mode is
 preserved while no human seat has PIN protection enabled.
 
+For development, an authenticated administrator can mark multiple human seats as **Admin controls this
+player** in Deck Assignment. Those menus are gold and use the human-player workflow; other menus retain
+administrator behavior. The Game menu switches between requiring and skipping approval for actions
+initiated as a controlled player. Skipping is checked on the server and lasts only until that admin
+login ends. Other protected human players cannot use opponents' interaction menus. Shared-device mode
+without protected seats continues to be trust-based.
+
+Controlled and PIN-authenticated players can request draw, life/poison/commander-damage changes,
+scry, surveil, shuffle, and hand edits against a saved active game. Approval is required by default.
+Immediately executed actions update the displayed player state when it can be reconciled safely; if
+the local board changed concurrently, the page asks for an explicit reload instead of overwriting edits.
+Actions approved later change the saved game; reload the game to display those changes. Approved scry
+opens the existing scry notification and arrangement workflow. Stale game versions or changed card
+lists are rejected and must be requested again after loading the current game. Saving the affected
+game or copying it to another slot is blocked while human interaction proposals remain pending.
+
+The administration message composer can also target a human seat. New direct messages and delivered
+decisions appear on the game page for the PIN-authenticated player or an administrator controlling
+that seat; direct messages remain visible until acknowledged. Older messages are not backfilled.
+Approval and rejection of an interaction generate a message; timeout outcomes do not yet do so.
+Free-text decision responses and draw, scry, surveil, and token choice options are supported;
+search and counter choices still require additional UI and are not submitted as if supported.
+The new seat and message fields and decision-history result require applying the database migrations.
+
 For delivered human decisions, `GET /api/player/decisions?seat=N` requires either that seat's
-PIN-authenticated session or an administrator session. A structured response can be submitted to
+PIN-authenticated session or an administrator controlling that seat. A structured response can be submitted to
 `POST /api/player/decisions/{id}/respond` with `seat`, `slotKey`, and `response` (the same JSON
 action-response format used by AI players). The response uses the existing action validator and is
 recorded in the administration queue; any action approvals required by that validator still apply.

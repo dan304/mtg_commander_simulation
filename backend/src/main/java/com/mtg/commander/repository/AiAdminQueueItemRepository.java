@@ -13,6 +13,9 @@ import java.util.Optional;
 public interface AiAdminQueueItemRepository extends JpaRepository<AiAdminQueueItem, Long> {
     List<AiAdminQueueItem> findByGameSessionIdOrderByIdDesc(Long gameSessionId);
     List<AiAdminQueueItem> findByStatus(String status);
+
+    List<AiAdminQueueItem> findByGameSessionIdAndSenderSeatAndHumanDirectMessageTrueAndHumanMessageAcknowledgedFalseAndStatusOrderByIdAsc(
+            Long gameSessionId, int senderSeat, String status);
     
     List<AiAdminQueueItem> findByGameSessionIdAndSenderSeatAndStatusOrderByCreatedAtDesc(
             Long gameSessionId, Integer senderSeat, String status);

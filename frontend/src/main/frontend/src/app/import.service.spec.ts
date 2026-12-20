@@ -22,6 +22,12 @@ describe('ImportService', () => {
     const sync = http.expectOne('http://localhost:8082/api/import/card-art-sync');
     expect(sync.request.method).toBe('POST');
     sync.flush({ downloaded: 1, reused: 0, skipped: 0, unmatched: 0, failed: 2, persisted: 1 });
+    service.syncDeckCardArt(7).subscribe();
+    const deckSync = http.expectOne('http://localhost:8082/api/admin/card-art-sync/7');
+    expect(deckSync.request.method).toBe('POST');
+    expect(deckSync.request.withCredentials).toBeTrue();
+    expect(deckSync.request.headers.has('X-XSRF-TOKEN')).toBeTrue();
+    deckSync.flush({ downloaded: 1, reused: 0, skipped: 0, unmatched: 0, failed: 0, persisted: 1 });
     http.verify();
   });
 });

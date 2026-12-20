@@ -51,7 +51,7 @@ public class SeatAccessService {
 
     public boolean authenticatedAsHumanAdmin() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        return authentication != null && authentication.getAuthorities().stream()
+        return authentication != null && authentication.isAuthenticated() && authentication.getAuthorities().stream()
                 .anyMatch(authority -> HUMAN_AUTHORITY.equals(authority.getAuthority()));
     }
 
@@ -183,6 +183,6 @@ public class SeatAccessService {
             }
         }
         return new GameStateDto(submitted.slotKey(), submitted.turnNumber(), submitted.currentPhase(),
-                submitted.currentPlayerId(), original.version(), merged, submitted.rules());
+                submitted.currentPlayerId(), submitted.version(), merged, submitted.rules());
     }
 }

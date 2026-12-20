@@ -61,13 +61,13 @@ public class PlayerLoginController {
 
     @GetMapping("/session")
     public Map<String, Object> session(CsrfToken csrfToken) {
+        csrfToken.getToken();
         Integer seat = access.authenticatedPlayerSeat();
         if (seat == null || seats.listSeats().stream().noneMatch(entry ->
                 entry.seat() == seat && entry.human() && entry.pinEnabled())) {
-            return Map.of("authenticated", false);
+            return Map.of("authenticated", false, "hasProtectedSeats", seats.hasProtectedSeats());
         }
-        csrfToken.getToken();
-        return Map.of("authenticated", true, "seat", seat);
+        return Map.of("authenticated", true, "seat", seat, "hasProtectedSeats", seats.hasProtectedSeats());
     }
 
     @PostMapping("/logout")

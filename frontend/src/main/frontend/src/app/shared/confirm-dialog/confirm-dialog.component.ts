@@ -39,7 +39,7 @@ export interface ConfirmDialogData {
       align-items: center;
       z-index: 1000;
     }
-    
+
     .confirm-dialog {
       background: white;
       border-radius: 8px;
@@ -48,25 +48,25 @@ export interface ConfirmDialogData {
       max-width: 500px;
       padding: 20px;
     }
-    
+
     h2 {
       margin: 0 0 16px 0;
       font-size: 1.25rem;
       color: #333;
     }
-    
+
     .dialog-content p {
       margin: 0 0 20px 0;
       line-height: 1.5;
       color: #666;
     }
-    
+
     .dialog-actions {
       display: flex;
       justify-content: flex-end;
       gap: 8px;
     }
-    
+
     button {
       padding: 8px 16px;
       border: none;
@@ -75,22 +75,22 @@ export interface ConfirmDialogData {
       font-size: 0.9rem;
       transition: background-color 0.2s ease;
     }
-    
+
     button:first-child {
       background-color: #f8f9fa;
       color: #6c757d;
       border: 1px solid #dee2e6;
     }
-    
+
     button:first-child:hover {
       background-color: #e9ecef;
     }
-    
+
     .confirm-button {
       background-color: #dc3545;
       color: white;
     }
-    
+
     .confirm-button:hover {
       background-color: #c82333;
     }

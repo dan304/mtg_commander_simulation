@@ -28,6 +28,9 @@ public class PlayerSeat {
     @Column(name = "pin_hash", length = 255)
     private String pinHash;
 
+    @Column(name = "admin_controlled", nullable = false)
+    private boolean adminControlled;
+
     protected PlayerSeat() {
     }
 
@@ -46,6 +49,17 @@ public class PlayerSeat {
 
     public void setHuman(boolean human) {
         this.human = human;
+        if (!human) {
+            this.adminControlled = false;
+        }
+    }
+
+    public boolean isAdminControlled() {
+        return adminControlled;
+    }
+
+    public void setAdminControlled(boolean adminControlled) {
+        this.adminControlled = adminControlled;
     }
 
     public String getApiKey() {

@@ -8,6 +8,7 @@ import com.mtg.commander.repository.DeckCardRepository;
 import com.mtg.commander.repository.PreparedDeckRepository;
 import com.mtg.commander.service.CardArtDownloadService;
 import jakarta.persistence.EntityManager;
+import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,17 +17,21 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.http.MediaType.APPLICATION_JSON;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -37,7 +42,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.datasource.password=",
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect",
         "spring.jpa.hibernate.ddl-auto=create-drop",
-        "spring.liquibase.enabled=false"
+        "spring.liquibase.enabled=false",
+        "app.admin.password=card-art-test"
 })
 class CardArtIntegrationTest {
     @Autowired MockMvc mvc;
@@ -82,6 +88,49 @@ class CardArtIntegrationTest {
                 .andExpect(jsonPath("$.downloaded").value(1))
                 .andExpect(jsonPath("$.failed").value(5))
                 .andExpect(jsonPath("$.persisted").value(6));
+    }
+
+    @Test
+    @Transactional
+    void deckSyncUsesOnlyTheSelectedDeckAndRejectsMissingDecks() throws Exception {
+        Card selected = cards.saveAndFlush(card("selected"));
+        Card other = cards.saveAndFlush(card("other"));
+        PreparedDeck deck = new PreparedDeck();
+        deck.setName("Selected deck");
+        DeckCard entry = new DeckCard();
+        entry.setCard(selected);
+        entry.setAmount(1);
+        deck.addCard(entry);
+        decks.saveAndFlush(deck);
+        PreparedDeck otherDeck = new PreparedDeck();
+        otherDeck.setName("Other deck");
+        DeckCard otherEntry = new DeckCard();
+        otherEntry.setCard(other);
+        otherEntry.setAmount(1);
+        otherDeck.addCard(otherEntry);
+        decks.saveAndFlush(otherDeck);
+        assertThat(cards.findDistinctCardsByPreparedDeckId(deck.getId())).extracting(Card::getId)
+                .containsExactly(selected.getId());
+
+        when(downloader.loadCardArtsForDeck(deck.getId()))
+                .thenReturn(new CardArtDownloadService.SyncResult(1, 0, 0, 0, 0, 1));
+        MvcResult login = mvc.perform(post("/api/admin/login").contentType(APPLICATION_JSON)
+                .content("{\"password\":\"card-art-test\"}")).andExpect(status().isOk()).andReturn();
+        MockHttpSession session = (MockHttpSession) login.getRequest().getSession(false);
+        Cookie xsrf = login.getResponse().getCookie("XSRF-TOKEN");
+        assertThat(xsrf).isNotNull();
+        mvc.perform(post("/api/admin/card-art-sync/{deckId}", deck.getId())
+                .cookie(xsrf).header("X-XSRF-TOKEN", xsrf.getValue()))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/admin/card-art-sync/{deckId}", deck.getId()).session(session))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/admin/card-art-sync/{deckId}", deck.getId()).session(session)
+                .cookie(xsrf).header("X-XSRF-TOKEN", xsrf.getValue()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.downloaded").value(1));
+        verify(downloader).loadCardArtsForDeck(deck.getId());
+        mvc.perform(post("/api/admin/card-art-sync/{deckId}", 99999999).session(session)
+                .cookie(xsrf).header("X-XSRF-TOKEN", xsrf.getValue()))
+                .andExpect(status().isNotFound());
     }
 
     @Test

@@ -10,6 +10,8 @@ import { SharedService } from '../shared.service';
 import { ActiveGameAdministrationApiService } from '../../services/ActiveGameAdministrationApiService';
 import { GamePageComponent } from './game-page.component';
 import { GameMenuService } from '../game-menu.service';
+import { DisplayPreferencesService } from '../display-preferences.service';
+import { PlayerControlService } from '../../services/PlayerControlService';
 
 describe('GamePageComponent game loading', () => {
   const slots = [
@@ -20,6 +22,7 @@ describe('GamePageComponent game loading', () => {
   let shared: jasmine.SpyObj<SharedService>;
   let adminApi: jasmine.SpyObj<ActiveGameAdministrationApiService>;
   let component: GamePageComponent;
+  let control: jasmine.SpyObj<PlayerControlService>;
 
   beforeEach(() => {
     api = jasmine.createSpyObj('GameStateApiService', [
@@ -31,15 +34,122 @@ describe('GamePageComponent game loading', () => {
     shared.getSaveSlots.and.returnValue(of(slots));
     adminApi = jasmine.createSpyObj('ActiveGameAdministrationApiService', ['deleteAllQueueItems']);
     adminApi.deleteAllQueueItems.and.returnValue(of(undefined));
+    control = jasmine.createSpyObj('PlayerControlService', ['canUseSeat', 'needsPlayerWorkflow', 'submitInteraction']);
+    control.canUseSeat.and.returnValue(true);
+    control.needsPlayerWorkflow.and.returnValue(false);
     api.load.and.callFake(slot => of({ slotKey: slot } as GameStateDto));
     api.hydrate.and.callFake(dto => ({
       slotKey: dto.slotKey, turnNumber: 1, currentPhase: Phase.UPKEEP, currentPlayer: 1, version: 1,
       players: [1, 2, 3, 4].map(id => new Player(`Player ${id}`, id))
     } as LoadedGameState));
-    component = new GamePageComponent(api, shared, new GameMenuService(), adminApi);
+    const preferences = jasmine.createSpyObj<DisplayPreferencesService>('DisplayPreferencesService',
+      { read: { darkMode: false, cardArtSide: null, adminControlledSeats: null }, setCardArtSide: undefined });
+    component = new GamePageComponent(api, shared, new GameMenuService(preferences), adminApi, control);
   });
 
   afterEach(() => component.ngOnDestroy());
+
+  it('keeps the selected card side when the game page initializes', () => {
+    component.gameMenu.toggleCardArtSide();
+    component.ngOnInit();
+    expect(component.gameMenu.cardArtSide()).toBeTrue();
+  });
+
+  it('submits a controlled player draw without mutating the hand before approval', () => {
+    component.loadedSlot = 'old';
+    component.saveSlots = [{ ...slots[0], activeGame: true }];
+    component.gameStateVersion = 2;
+    const player = new Player('Human', 1);
+    const card = new Card('Top', '', '', []);
+    card.gameInstanceId = 11;
+    player.deck = [card];
+    component.players = [player];
+    control.needsPlayerWorkflow.and.returnValue(true);
+    control.submitInteraction.and.returnValue(of({ status: 'PENDING', decisionId: 7, gameVersion: null, playerState: null }));
+
+    component.openInteraction(player, 'draw');
+    component.interactionAmount = 1;
+    component.applyInteraction();
+
+    expect(control.submitInteraction).toHaveBeenCalledWith(jasmine.objectContaining({
+      seat: 1, action: 'DRAW', amount: 1, slotKey: 'old', libraryIds: [11], handIds: []
+    }));
+    expect(player.deck).toEqual([card]);
+    expect(player.hand).toEqual([]);
+    expect(component.gameStateStatus).toContain('approval');
+  });
+
+  it('does not open another seat interaction for an authenticated player', () => {
+    control.canUseSeat.and.returnValue(false);
+    component.openInteraction(new Player('Opponent', 2), 'life');
+    expect(component.activeInteraction).toBeNull();
+  });
+
+  it('keeps hand-editor changes in a draft until the player action is approved', () => {
+    component.loadedSlot = 'old';
+    component.saveSlots = [{ ...slots[0], activeGame: true }];
+    const player = new Player('Human', 1);
+    const card = new Card('Hand card', '', '', []);
+    card.gameInstanceId = 12;
+    player.hand = [card];
+    component.players = [player];
+    control.needsPlayerWorkflow.and.returnValue(true);
+    control.submitInteraction.and.returnValue(of({ status: 'PENDING', decisionId: 8, gameVersion: null, playerState: null }));
+    component.openInteraction(player, 'hand');
+    component.moveHandCardToDeck(player, card);
+    expect(player.hand).toEqual([card]);
+    expect(player.deck).toEqual([]);
+    component.applyInteraction();
+    expect(control.submitInteraction).toHaveBeenCalledWith(jasmine.objectContaining({
+      action: 'EDIT_HAND', handIds: [12], newHandIds: [], newLibraryIds: [12]
+    }));
+  });
+
+  it('applies an immediately completed draw without overwriting other board edits', () => {
+    component.loadedSlot = 'old';
+    component.saveSlots = [{ ...slots[0], activeGame: true }];
+    component.gameStateVersion = 2;
+    const player = new Player('Human', 1);
+    const card = new Card('Top', '', '', []);
+    card.gameInstanceId = 11;
+    player.deck = [card];
+    player.lifePoints = 35;
+    component.players = [player];
+    control.needsPlayerWorkflow.and.returnValue(true);
+    control.submitInteraction.and.returnValue(of({
+      status: 'COMPLETED', decisionId: 7, gameVersion: 3,
+      playerState: { seat: 1, life: 40, poison: 0, commanderDamage: {}, libraryIds: [], handIds: [11], graveyardIds: [] }
+    }));
+    component.openInteraction(player, 'draw');
+    component.interactionAmount = 1;
+    component.applyInteraction();
+    expect(player.deck).toEqual([]);
+    expect(player.hand).toEqual([card]);
+    expect(player.lifePoints).toBe(35);
+    expect(component.gameStateVersion).toBe(3);
+    expect(component.serverStateChanged).toBeFalse();
+  });
+
+  it('requires reload rather than overwrite an in-flight local card edit', () => {
+    component.loadedSlot = 'old';
+    component.saveSlots = [{ ...slots[0], activeGame: true }];
+    component.gameStateVersion = 2;
+    const player = new Player('Human', 1);
+    const card = new Card('Top', '', '', []);
+    card.gameInstanceId = 11;
+    player.deck = [card];
+    component.players = [player];
+    const response = new Subject<import('../../services/PlayerControlService').PlayerInteractionResult>();
+    control.needsPlayerWorkflow.and.returnValue(true);
+    control.submitInteraction.and.returnValue(response);
+    component.openInteraction(player, 'draw');
+    component.applyInteraction();
+    player.deck = [];
+    response.next({ status: 'COMPLETED', decisionId: 7, gameVersion: 3,
+      playerState: { seat: 1, life: 40, poison: 0, commanderDamage: {}, libraryIds: [], handIds: [11], graveyardIds: [] } });
+    expect(component.serverStateChanged).toBeTrue();
+    expect(component.gameStateVersion).toBe(2);
+  });
 
   it('updates the scry library without accepting an unrelated newer game version', () => {
     component.loadedSlot = 'old';
@@ -56,8 +166,9 @@ describe('GamePageComponent game loading', () => {
       slotKey: 'old', seat: 1, previousGameVersion: 3, gameVersion: 4, libraryIds: [12, 11]
     });
 
-    expect(player.deck).toEqual([second, first]);
+    expect(player.deck).toEqual([first, second]);
     expect(component.gameStateVersion).toBe(2);
+    expect(component.serverStateChanged).toBeTrue();
     expect(component.gameStateError).toContain('changed elsewhere');
   });
 

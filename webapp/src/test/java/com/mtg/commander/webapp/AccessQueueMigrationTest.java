@@ -20,6 +20,39 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class AccessQueueMigrationTest {
     @Test
+    void humanControlAndMessageMigrationsDefaultExistingRowsToFalse() throws Exception {
+        try (Connection connection = DriverManager.getConnection("jdbc:h2:mem:human_control_migration;MODE=PostgreSQL", "sa", "");
+             Statement statement = connection.createStatement()) {
+            statement.execute("CREATE TABLE player_seats (seat_number INT PRIMARY KEY)");
+            statement.execute("INSERT INTO player_seats VALUES (1)");
+            statement.execute("CREATE TABLE ai_admin_queue_items (id BIGINT PRIMARY KEY)");
+            statement.execute("INSERT INTO ai_admin_queue_items VALUES (1)");
+            statement.execute("CREATE TABLE decision_history (result VARCHAR(20), "
+                    + "CONSTRAINT decision_history_result_check CHECK (result IN ('APPROVED','REJECTED','TIMEOUT')))");
+            Database database = DatabaseFactory.getInstance()
+                    .findCorrectDatabaseImplementation(new JdbcConnection(connection));
+            Liquibase liquibase = new Liquibase("db/changelog/iteration.xml", new ClassLoaderResourceAccessor(), database);
+            DatabaseChangeLog changelog = liquibase.getDatabaseChangeLog();
+            for (String id : new String[] {"admin-controlled-human-seats", "human-direct-message-delivery",
+                    "decision-history-direct-completion"}) {
+                changelog.getChangeSets().stream().filter(item -> item.getId().equals(id))
+                        .findFirst().orElseThrow().execute(changelog, database);
+            }
+            statement.execute("INSERT INTO decision_history VALUES ('COMPLETED')");
+            try (ResultSet row = statement.executeQuery("SELECT admin_controlled FROM player_seats")) {
+                assertThat(row.next()).isTrue();
+                assertThat(row.getBoolean(1)).isFalse();
+            }
+            try (ResultSet row = statement.executeQuery(
+                    "SELECT human_direct_message, human_message_acknowledged FROM ai_admin_queue_items")) {
+                assertThat(row.next()).isTrue();
+                assertThat(row.getBoolean(1)).isFalse();
+                assertThat(row.getBoolean(2)).isFalse();
+            }
+        }
+    }
+
+    @Test
     void pendingScryMigrationCreatesSessionScopedRecords() throws Exception {
         try (Connection connection = DriverManager.getConnection("jdbc:h2:mem:scry_migration;MODE=PostgreSQL", "sa", "");
              Statement statement = connection.createStatement()) {

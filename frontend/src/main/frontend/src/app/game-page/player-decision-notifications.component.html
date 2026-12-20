@@ -1,0 +1,57 @@
+<div class="decision-notifications" aria-live="polite">
+  @for (decision of decisions; track decision.id) {
+    <button type="button" class="decision-toast" (click)="open(decision)">
+      Action sent by Admin: {{decision.decisionReason}}
+      <span>{{playerName(decision.playerSeat)}}</span>
+    </button>
+  }
+  @for (item of messages; track item.id) {
+    <button type="button" class="decision-toast" (click)="openMessage(item)">
+      Message from Admin <span>{{playerName(item.seat)}}</span>
+    </button>
+  }
+  @if (error && !active && !activeMessage) { <p role="alert">{{error}}</p> }
+</div>
+@if (activeMessage; as item) {
+  <div class="decision-backdrop">
+    <section class="decision-dialog" role="dialog" aria-modal="true" aria-labelledby="player-message-title">
+      <h2 id="player-message-title">Message for {{playerName(item.seat)}}</h2>
+      <p>{{item.message}}</p>
+      @if (error) { <p role="alert">{{error}}</p> }
+      <footer>
+        <button type="button" [disabled]="busy" (click)="acknowledge()">Acknowledge</button>
+        <button type="button" [disabled]="busy" (click)="activeMessage = null">Show field</button>
+      </footer>
+    </section>
+  </div>
+}
+@if (active; as decision) {
+  <div class="decision-backdrop">
+    <section class="decision-dialog" role="dialog" aria-modal="true" aria-labelledby="player-decision-title">
+      <h2 id="player-decision-title">Decision for {{playerName(decision.playerSeat)}}</h2>
+      <p>{{decision.decisionReason}}</p>
+      @if (decision.choiceOptions?.length) {
+        <fieldset>
+          <legend>Choose one option</legend>
+          @for (option of decision.choiceOptions; track $index) {
+            <label>
+              <input type="radio" name="decision-option" [value]="$index + 1" [(ngModel)]="optionNumber"
+                     [disabled]="option.kind === 'SEARCH' || option.kind === 'COUNTERS'">
+              {{describe(option)}}
+              @if (option.kind === 'SEARCH' || option.kind === 'COUNTERS') { (not yet supported) }
+            </label>
+          }
+        </fieldset>
+      }
+      <label>Response
+        <textarea [(ngModel)]="message" maxlength="4000"></textarea>
+      </label>
+      @if (error) { <p role="alert">{{error}}</p> }
+      <footer>
+        <button type="button" [disabled]="busy || !message.trim() || (!!decision.choiceOptions?.length && optionNumber === null)"
+                (click)="submit()">Confirm</button>
+        <button type="button" [disabled]="busy" (click)="showField()">Show field</button>
+      </footer>
+    </section>
+  </div>
+}

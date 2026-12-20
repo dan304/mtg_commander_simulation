@@ -7,6 +7,8 @@ import { GameMenuService } from './game-menu.service';
 import { AdminAuthService } from '../services/AdminAuthService';
 import { AdminApiService } from '../services/AdminApiService';
 import { API_BASE_URL } from '../environments/api';
+import { PlayerControlService } from '../services/PlayerControlService';
+import { DisplayPreferencesService } from './display-preferences.service';
 
 @Component({
   selector: 'app-root',
@@ -28,19 +30,37 @@ export class AppComponent {
   playerSeat = 1;
   loginError = '';
   loginBusy = false;
+  approvalBusy = false;
 
-  constructor(private readonly http: HttpClient, private readonly router: Router, readonly gameMenu: GameMenuService, 
-              private readonly adminAuth: AdminAuthService, private readonly adminApi: AdminApiService) {
+  constructor(private readonly http: HttpClient, private readonly router: Router, readonly gameMenu: GameMenuService,
+              private readonly adminAuth: AdminAuthService, private readonly adminApi: AdminApiService,
+              readonly playerControl: PlayerControlService, private readonly preferences: DisplayPreferencesService) {
+    this.isDarkMode = preferences.read().darkMode;
     this.version = http.get<{version: string}>(`${API_BASE_URL}/version`).pipe(
       map(response => `version ${response.version}`),
       catchError(() => of(APP_VERSION))
     );
-    
+
     this.isAdminAuthenticated$ = adminAuth.isAdminAuthenticated$;
   }
 
   flipAllCards(): void {
-    this.gameMenu.cardArtSide.update(side => !side);
+    this.gameMenu.toggleCardArtSide();
+  }
+
+  toggleApproval(): void {
+    if (this.approvalBusy || !this.playerControl.settings()) {
+      return;
+    }
+    this.approvalBusy = true;
+    this.navigationError = '';
+    this.playerControl.setSkipApproval(!this.playerControl.settings()!.skipApproval).subscribe({
+      next: () => this.approvalBusy = false,
+      error: () => {
+        this.approvalBusy = false;
+        this.navigationError = 'Could not change the approval setting.';
+      }
+    });
   }
 
   isOnGamePage(): boolean {
@@ -85,6 +105,7 @@ export class AppComponent {
 
   toggleTheme(): void {
     this.isDarkMode = !this.isDarkMode;
+    this.preferences.setDarkMode(this.isDarkMode);
   }
 
   openLogin(): void {

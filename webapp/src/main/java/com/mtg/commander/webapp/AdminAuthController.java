@@ -23,6 +23,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
@@ -36,7 +37,7 @@ import java.util.Map;
 @RequestMapping("/api/admin")
 public class AdminAuthController {
     public static final String HUMAN_ROLE = "ROLE_HUMAN";
-    private static final Logger logger = LoggerFactory.getLogger(AdminAuthController.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(AdminAuthController.class);
     private static final int MAX_FAILURES = 5;
     private static final Duration LOCKOUT = Duration.ofMinutes(1);
 
@@ -53,7 +54,7 @@ public class AdminAuthController {
             byte[] random = new byte[18];
             new SecureRandom().nextBytes(random);
             password = Base64.getUrlEncoder().withoutPadding().encodeToString(random);
-            logger.warn("app.admin.password is not set; the human admin password for this run is: {}", password);
+            LOGGER.warn("app.admin.password is not set; the human admin password for this run is: {}", password);
         }
         this.passwordDigest = digest(password);
         this.clock = clock;
@@ -68,6 +69,7 @@ public class AdminAuthController {
         }
         request.getSession(true);
         request.changeSessionId();
+        request.getSession().removeAttribute(AdminControlController.SKIP_APPROVAL);
         SecurityContext context = contextStrategy.createEmptyContext();
         context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
                 "human", null, List.of(new SimpleGrantedAuthority(HUMAN_ROLE))));
@@ -110,7 +112,7 @@ public class AdminAuthController {
     private static byte[] digest(String value) {
         try {
             return MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
-        } catch (java.security.NoSuchAlgorithmException e) {
+        } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
     }

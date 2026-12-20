@@ -5,7 +5,9 @@ import { CounterType } from '../../../entities/CounterType';
 import { CardBoxComponent } from './card-box.component';
 import { CommonModule } from '@angular/common';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { fakeAsync, TestBed, tick } from '@angular/core/testing';
+import { of, Subject, throwError } from 'rxjs';
+import { CardArtPreviewCacheService } from '../card-art-preview-cache.service';
 
 describe('CardAreaComponent exile visibility', () => {
   it('marks foretold cards face down and clears both flags when revealed', () => {
@@ -32,13 +34,104 @@ describe('CardAreaComponent exile visibility', () => {
   });
 
   describe('CardAreaComponent card boxes', () => {
+    let artCache: jasmine.SpyObj<CardArtPreviewCacheService>;
+
     beforeEach(async () => {
+      artCache = jasmine.createSpyObj('CardArtPreviewCacheService', ['get', 'discard']);
+      artCache.get.and.returnValue({
+        cached: false,
+        image: of('data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg"/%3E')
+      });
       await TestBed.configureTestingModule({
         declarations: [CardAreaComponent, CardBoxComponent],
         imports: [CommonModule],
+        providers: [{ provide: CardArtPreviewCacheService, useValue: artCache }],
         schemas: [NO_ERRORS_SCHEMA]
       }).compileComponents();
     });
+
+    it('shows art after three seconds on first hover and one second when cached', fakeAsync(() => {
+      const fixture = TestBed.createComponent(CardAreaComponent);
+      const card = new Card('Preview', '', '', []);
+      card.imagePath = 'preview.jpg';
+      fixture.componentInstance.cards = [card];
+      fixture.componentInstance.expanded = true;
+      fixture.detectChanges();
+      const box: HTMLElement = fixture.nativeElement.querySelector('app-card-box');
+      box.dispatchEvent(new MouseEvent('mouseenter'));
+      expect(artCache.get).toHaveBeenCalledOnceWith('preview.jpg');
+      tick(2999);
+      expect(fixture.componentInstance.artPreview).toBeNull();
+      tick(1);
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.card-art-preview img')).not.toBeNull();
+      const preview = (fixture.nativeElement.querySelector('.card-art-preview') as HTMLElement).getBoundingClientRect();
+      expect(preview.right).toBeLessThanOrEqual(window.innerWidth);
+      expect(preview.bottom).toBeLessThanOrEqual(window.innerHeight);
+      card.faceDown = true;
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.card-art-preview')).toBeNull();
+      card.faceDown = false;
+      box.dispatchEvent(new MouseEvent('mouseleave'));
+      expect(fixture.componentInstance.artPreview).toBeNull();
+      artCache.get.and.returnValue({ cached: true, image: of('data:image/svg+xml,%3Csvg/%3E') });
+      box.dispatchEvent(new MouseEvent('mouseenter'));
+      tick(999);
+      expect(fixture.componentInstance.artPreview).toBeNull();
+      tick(1);
+      expect(fixture.componentInstance.artPreview?.name).toBe('Preview');
+      fixture.destroy();
+    }));
+
+    it('cancels previews on leave, scrolling or drag, and skips face-down or artless cards', fakeAsync(() => {
+      const fixture = TestBed.createComponent(CardAreaComponent);
+      const card = new Card('Preview', '', '', []);
+      card.imagePath = 'preview.jpg';
+      fixture.componentInstance.cards = [card];
+      fixture.componentInstance.expanded = true;
+      fixture.detectChanges();
+      const box: HTMLElement = fixture.nativeElement.querySelector('app-card-box');
+      const pending = new Subject<string>();
+      artCache.get.and.returnValue({ cached: false, image: pending });
+      box.dispatchEvent(new MouseEvent('mouseenter'));
+      tick(3000);
+      expect(fixture.componentInstance.artPreview?.loading).toBeTrue();
+      box.dispatchEvent(new MouseEvent('mouseleave'));
+      pending.next('data:image/svg+xml,%3Csvg/%3E');
+      expect(fixture.componentInstance.artPreview).toBeNull();
+      card.faceDown = true;
+      box.dispatchEvent(new MouseEvent('mouseenter'));
+      card.faceDown = false;
+      card.imagePath = null;
+      box.dispatchEvent(new MouseEvent('mouseenter'));
+      expect(artCache.get).toHaveBeenCalledTimes(1);
+      card.imagePath = 'preview.jpg';
+      artCache.get.and.returnValue({ cached: true, image: of('data:image/svg+xml,%3Csvg/%3E') });
+      box.dispatchEvent(new MouseEvent('mouseenter'));
+      tick(1000);
+      (fixture.nativeElement.querySelector('.card-strip') as HTMLElement).dispatchEvent(new Event('scroll'));
+      expect(fixture.componentInstance.artPreview).toBeNull();
+      box.dispatchEvent(new MouseEvent('mouseenter'));
+      tick(1000);
+      (box.querySelector('.card-box') as HTMLElement).dispatchEvent(new DragEvent('dragstart', { bubbles: true }));
+      expect(fixture.componentInstance.artPreview).toBeNull();
+      fixture.destroy();
+    }));
+
+    it('reports preview download failures', fakeAsync(() => {
+      const fixture = TestBed.createComponent(CardAreaComponent);
+      const card = new Card('Missing', '', '', []);
+      card.imagePath = 'missing.jpg';
+      fixture.componentInstance.cards = [card];
+      fixture.componentInstance.expanded = true;
+      artCache.get.and.returnValue({ cached: false, image: throwError(() => new Error('offline')) });
+      fixture.detectChanges();
+      (fixture.nativeElement.querySelector('app-card-box') as HTMLElement).dispatchEvent(new MouseEvent('mouseenter'));
+      tick(3000);
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.card-art-preview').textContent).toContain('Could not load');
+      fixture.destroy();
+    }));
 
     it('preserves selection, keyboard and drag events with per-card flips', () => {
       const fixture = TestBed.createComponent(CardAreaComponent);
@@ -218,7 +311,7 @@ describe('CardAreaComponent exile visibility', () => {
 
   describe('battlefield token stacks', () => {
     it('creates local copies of unsaved battlefield cards without making an immediate API request', () => {
-      const component = new CardAreaComponent();
+      const component = new CardAreaComponent(jasmine.createSpyObj('CardArtPreviewCacheService', ['get', 'discard']));
       component.areaKey = 'battlefield';
       const source = new Card('Spirit', 'Flying', '', ['Creature', 'Spirit'], 1, 1);
       source.colour = ['Blue'];
@@ -239,7 +332,7 @@ describe('CardAreaComponent exile visibility', () => {
     });
 
     it('groups only identical independent tokens and never drops unsaved cards', () => {
-      const component = new CardAreaComponent();
+      const component = new CardAreaComponent(jasmine.createSpyObj('CardArtPreviewCacheService', ['get', 'discard']));
       component.areaKey = 'battlefield';
       const token = () => {
         const card = new Card('Spirit', 'Flying', '', ['Creature', 'Spirit'], 1, 1);
