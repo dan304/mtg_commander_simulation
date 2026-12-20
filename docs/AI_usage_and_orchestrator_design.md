@@ -43,8 +43,15 @@ It requires Docker and a local PostgreSQL 15 image; it does not modify the activ
 
 Decision and direct admin-message prompts describe the saved game, not unsaved browser changes. They include public zone cards and
 counts, the decision owner's hand and face-down foretold cards, and up to ten of that seat's reviews and
-twenty of its recorded reveals. Reveals may be stale. Public event history, playable-card legality, mana
-availability and stack size remain unavailable rather than being inferred.
+twenty of its recorded reveals. Reveals may be stale. They also include the existing playable-hand-card
+estimate and the same estimator's available tap sources, including alternative outputs, damage and creature-spell
+restrictions, for the MTG mana rule only. Other mana rules are explicitly reported as unsupported. These are not
+legality checks: timing, land drops, additional and alternative costs, mana already
+in a pool and unsupported abilities are not verified; X is estimated as zero and Phyrexian mana is not paid with life.
+The last 20 public events are included: token creation and token-stack actions are recorded automatically,
+and administrators can add public reports in Active Game Administration. Coverage is incomplete; browser moves
+are not inferred from saves, and admin reports are not independently verified. Event history is scoped to the
+saved game and is not copied to new snapshots. Stack size remains unavailable rather than being inferred.
 
 Human players use their own player area and interaction menu on `/cmdgame`; ordinary moves remain
 drag-and-drop and do not require a separate announcement. Future orchestrator-backed interactions
@@ -58,16 +65,110 @@ saved game. Unauthenticated mutations are blocked while PIN-protected seats exis
 actions are restricted to the authenticated seat or the administrator. Default shared-device mode is
 preserved while no human seat has PIN protection enabled.
 
-Single-request approvals from the queue grant one use for ten minutes. The request's scope, target,
+For delivered human decisions, `GET /api/player/decisions?seat=N` requires either that seat's
+PIN-authenticated session or an administrator session. A structured response can be submitted to
+`POST /api/player/decisions/{id}/respond` with `seat`, `slotKey`, and `response` (the same JSON
+action-response format used by AI players). The response uses the existing action validator and is
+recorded in the administration queue; any action approvals required by that validator still apply.
+The POST requires the `X-XSRF-TOKEN` header. Player login issues the matching cookie.
+`GET /api/player/session` reports the currently authenticated protected seat.
+Admin-initiated human scry uses a separate session-scoped workflow. On the game page an authenticated
+administrator selects a human player's Scry action and enters an amount. The saved library must match
+the board; save first if it has unsaved library changes. A persistent green notification opens the
+stack dialog for the administrator or the PIN-authenticated target player. Card placements are saved
+after each move, and Show field dismisses the dialog without losing them. Confirmation validates the
+exact preview and ordering, updates the library and records the result in the administration queue.
+Pending human scry arrangements survive refresh and switching away from and back to the same session.
+They are not yet copied when a game is saved to a different slot or snapshot. This workflow does not
+yet send admin-initiated scry actions to AI players.
+No notification is shown for an empty pending list. A backend connection or version failure is reported
+separately because it is not possible to determine whether choices are outstanding.
+These endpoints do not yet preserve other decisions in copied saves.
+For AI decisions, a response generated against an older active-game version is discarded and the
+decision becomes pending for retry, including when a user switches away from a game and back.
+
+Single-request approvals from the queue grant one use for ten minutes of active-game time. When the
+active game changes or is cleared, pending access requests and active leases stop expiring until that
+game is loaded again; their remaining time resumes on activation. Permissions already expired at
+the moment of the switch are not revived. Existing inactive games begin pausing when the migration runs.
+The request's scope, target,
 zone and filter are bound server-side; a hand-view lease reveals the whole hand rather than limiting
 the number of cards. An approval or denial is saved for the requesting seat's next prompt, but does
 not automatically wake the AI. Clearing the queue removes notifications, not the underlying access
 requests; outstanding requests remain available in Endpoints Overview. Batched requests, automatic
 delivery, and the orchestrator-only tool boundary remain unimplemented.
-Action proposals are now validated against the saved game for hand membership, battlefield targets,
-owned attackers, supported phases and trigger choices. Rejections require a reason and persist the
-proposal in decision history while sending rejection feedback to the queue. Approved proposal execution
-still returns an explicit not-implemented response and does not claim that game state changed.
+Action proposals are validated against the saved game. Admin approval executes supported cast, attack,
+phase-advance and custom-token proposals, and rejection records feedback without executing them. Casts
+move a uniquely named card out of hand; attacks tap eligible attackers; phase changes use the phases
+represented by the game. Mana payment, spell effects, combat resolution and ability effects are still
+admin-managed. Token proposals specify quantity, type, numeric power/toughness, colours and ability text;
+the abilities are not automatically enforced. Generic choices remain unsupported.
+
+AI decision and direct administrator-message prompts now describe a structured JSON action response.
+The server validates a batch of up to ten actions transactionally and submits individual cast, attack,
+phase and token proposals for separate review. It also supports draw requests and use of an approved
+draw lease. Mulligan requests and keep choices use the workflow below. A draw lease use or mulligan
+request must be sent alone because it changes the game or reveals a new hand. Free-text responses remain
+visible for manual review and do not execute actions. Model replies are not given player API keys.
+
+### AI scry and surveil
+
+The AI can request scry or surveil with a target and amount. Once the administrator grants the lease,
+the AI can call `PREVIEW_LIBRARY` and, on a subsequent explicitly sent prompt, see the approved top
+batch. It submits the complete batch as `LIBRARY_CHOICE`, specifying top order and cards for the bottom
+(scry) or graveyard (surveil). The administrator separately approves or rejects that exact choice.
+The server checks the requester, game, lease, batch membership and original library order again before
+moving cards. If the preview becomes stale, revoke the lease and grant a new request. An exhausted,
+revoked or expired lease cannot be used. The direct resolution endpoint remains blocked.
+
+### AI library searches
+
+The AI submits `SEARCH_REQUEST` with a target, amount, search method and its destination, reveal,
+shuffle and battlefield-tapped settings. Review and approve it in **Endpoints Overview**, not the
+message queue: the administrator must explicitly choose either all library cards or eligibility
+restrictions. The searchable type selector supports multiple supertypes, card types and subtypes;
+selections are ORed within a category and ANDed across categories. An optional exact-card whitelist
+can further restrict the result. Both restrictions are persisted in the lease and enforced independently
+of the AI's preferences, including for fallback results.
+
+1. **Filtered search:** accept a card-text filter and a comma-separated list of card types. A card
+   matches if its text matches or at least one requested type matches. Return all matches for the AI
+   to inspect and let it select up to the approved quantity. If fewer matches exist than the approved
+   quantity, include a message stating that and automatically offer the second method for the
+   remaining quantity. The AI specifies the fallback section in the original request.
+2. **Section search:** `searchFirstHalf` selects the first or second section of the library. The
+   first section contains `min(library size, max(40, ceil(library size / 2)))` cards; the second
+   contains the remaining cards, with no overlap. Either section can therefore be empty. Show that
+   section to the AI and allow it to choose up to the approved quantity.
+
+After the grant, the AI calls `PREVIEW_LIBRARY` and sees candidates in its next explicitly sent prompt.
+It submits `SEARCH_CHOICE` with the selected card IDs in desired order. A separate administrator approval
+executes the stored choice; rejection moves nothing. The server rechecks the full library snapshot,
+lease, eligibility, candidate membership and fallback limit. A stale preview requires a new request and
+lease. Destinations are hand, battlefield, library top or library bottom; when shuffle is selected for
+a library destination, the remaining library is shuffled before the selected cards are placed. A
+requested reveal is recorded as public game events. Only permanent cards can be moved to the battlefield.
+Apply the new database migration before using search calls.
+
+AI responses may propose a batch of actions; each action needs its own review. The administrator
+explicitly sends approval or rejection responses to resume the AI rather than automatically waking it.
+Batch items must not bypass their individual approvals, and stale actions must be revalidated when
+executed. AI models must not receive player API keys.
+
+### AI mulligan flow
+
+At game start, an administrator can send the **Opening Hand - Mulligan** template. The AI can request
+a mulligan, then the administrator approves or denies it in Endpoints Overview. After approval, an
+explicitly sent follow-up lets the AI call the mulligan action again to draw; the next prompt includes
+its updated hand. The existing seven-card hand goes on the bottom, the next seven cards are drawn, and
+the remaining library is shuffled before the draw result is returned. At least seven other cards must
+be in the library, so none of the previous hand can be redrawn.
+
+The first and second mulligans allow seven cards to be kept; the third allows six, the fourth five,
+and so on. The AI submits exactly the number of bottom cards required, in order (an empty list keeps all
+seven). This choice is persisted for administrator approval, not applied immediately. A changed hand,
+rejected or repeated decision cannot apply the old selection. Mulligan requests and choices are blocked
+from turn 2 onward. The new database migrations must be applied before using these features.
 
 ## Purpose
 
@@ -993,3 +1094,8 @@ Reason:
 Path to Exile Resolution
 
 Later this will make debugging and replaying games dramatically easier because you can immediately see why a decision request existed.
+## Choice decisions and hidden-information memory
+
+- Admin creates a CHOICE decision (POST /orchestrator/decisions/choice) with 2-10 options: DRAW, SCRY, SURVEIL, TOKENS, TREASURE, COUNTERS, SEARCH. The AI answers with exactly two actions: CHOOSE_OPTION plus the matching request (DRAW/SCRY/SURVEIL/token/ADD_COUNTERS/search request), whose values must match the chosen option. Admin lease/proposal approval still gates execution.
+- New AI actions: CHOOSE_OPTION, ADD_COUNTERS, HAND_VIEW_REQUEST, LIBRARY_TOP_REQUEST, USE_VIEW_LEASE. Viewing results are stored as per-session, per-seat memories with a turn number.
+- Memories are marked outdated once 4 turns have passed; the job runs when the turn number advances (GameStateService.save). GET /revealed-information accepts includeOutdated (default false).

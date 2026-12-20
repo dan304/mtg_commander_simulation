@@ -21,9 +21,13 @@ public interface AccessLeaseRepository extends JpaRepository<AccessLease, Long> 
 
     List<AccessLease> findByGameSessionIdAndStatusOrderByCreatedAtAsc(Long gameSessionId, AccessLeaseStatus status);
 
+    List<AccessLease> findByGameSessionIdAndRequesterSeatAndStatusOrderByCreatedAtAsc(
+            Long gameSessionId, int requesterSeat, AccessLeaseStatus status);
+
     List<AccessLease> findByGameSessionIdOrderByCreatedAtDesc(Long gameSessionId);
 
-    List<AccessLease> findByStatusAndExpiresAtBefore(AccessLeaseStatus status, Instant now);
+    List<AccessLease> findByGameSessionIdAndStatusAndExpiresAtBefore(
+            Long gameSessionId, AccessLeaseStatus status, Instant now);
 
     @Query("""
             select l from AccessLease l
@@ -41,7 +45,7 @@ public interface AccessLeaseRepository extends JpaRepository<AccessLease, Long> 
      * Atomically spends one use. Returns 0 when the lease belongs to another seat or game, is not active,
      * has expired or has no uses left, so every failed check fails closed.
      */
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Modifying(flushAutomatically = true)
     @Query("""
             update AccessLease l
                set l.usesConsumed = l.usesConsumed + 1,

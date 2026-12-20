@@ -46,6 +46,8 @@ export class CardAreaComponent {
   @Input() playerId = 0;
   @Input() playerName = '';
   @Input() isHumanPlayer = true;
+  @Input() isCurrentPlayer = false;
+  @Input() payLifePlayableCards: Card[] = [];
   @Input() cards: Card[] = [];
   @Input() playerHand: Card[] = [];
   @Input() playerDeck: Card[] = [];
@@ -54,6 +56,7 @@ export class CardAreaComponent {
   @Input() battlefieldCards: Card[] = [];
   @Input() bulkArtSide: boolean | null = null;
   @Output() cardSelected = new EventEmitter<Card>();
+  @Output() cardStateChanged = new EventEmitter<void>();
   @Output() cardDragStarted = new EventEmitter<CardDragStartedEvent>();
   @Output() cardDragEnded = new EventEmitter<void>();
   @Output() cardDropped = new EventEmitter<CardDropTargetEvent>();
@@ -163,6 +166,13 @@ export class CardAreaComponent {
 
   isAttachedToSelected(card: Card): boolean {
     return this.selectedCard?.attached.includes(card) ?? false;
+  }
+
+  isPayLifePlayable(card: Card): boolean {
+    return this.areaKey === 'hand'
+      && this.isHumanPlayer
+      && this.isCurrentPlayer
+      && this.payLifePlayableCards.includes(card);
   }
 
   openPlayDialog(): void {

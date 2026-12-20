@@ -11,6 +11,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.context.SecurityContextHolderStrategy;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.security.web.csrf.CsrfToken;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -26,16 +28,18 @@ public class PlayerLoginController {
     private static final String PLAYER_ROLE_PREFIX = "ROLE_PLAYER_SEAT_";
 
     private final PlayerSeatService seats;
+    private final SeatAccessService access;
     private final SecurityContextRepository contextRepository = new HttpSessionSecurityContextRepository();
     private final SecurityContextHolderStrategy contextStrategy = SecurityContextHolder.getContextHolderStrategy();
 
-    public PlayerLoginController(PlayerSeatService seats) {
+    public PlayerLoginController(PlayerSeatService seats, SeatAccessService access) {
         this.seats = seats;
+        this.access = access;
     }
 
     @PostMapping("/login")
     public Map<String, Object> login(@RequestBody(required = false) Map<String, Object> body,
-                                     HttpServletRequest request, HttpServletResponse response) {
+                                     HttpServletRequest request, HttpServletResponse response, CsrfToken csrfToken) {
         Integer seat = body == null || !(body.get("seat") instanceof Number)
                 ? null : ((Number) body.get("seat")).intValue();
         String pin = body == null ? null : (body.get("pin") instanceof String
@@ -51,6 +55,18 @@ public class PlayerLoginController {
                 List.of(new SimpleGrantedAuthority(PLAYER_ROLE_PREFIX + seat))));
         contextStrategy.setContext(context);
         contextRepository.saveContext(context, request, response);
+        csrfToken.getToken();
+        return Map.of("authenticated", true, "seat", seat);
+    }
+
+    @GetMapping("/session")
+    public Map<String, Object> session(CsrfToken csrfToken) {
+        Integer seat = access.authenticatedPlayerSeat();
+        if (seat == null || seats.listSeats().stream().noneMatch(entry ->
+                entry.seat() == seat && entry.human() && entry.pinEnabled())) {
+            return Map.of("authenticated", false);
+        }
+        csrfToken.getToken();
         return Map.of("authenticated", true, "seat", seat);
     }
 

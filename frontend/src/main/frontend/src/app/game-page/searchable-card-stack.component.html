@@ -1,0 +1,40 @@
+<div class="scry-zones">
+  @for (zone of zones; track zone) {
+    <section class="scry-zone" [attr.aria-label]="labels[zone] + ' cards'">
+      <h3>{{labels[zone]}} ({{cards[zone].length}})</h3>
+      <label>
+        Search {{labels[zone]}}
+        <input type="search" [(ngModel)]="filters[zone]" [attr.aria-label]="'Search ' + labels[zone]">
+      </label>
+      <label>
+        Bring a card to the front
+        <select #selection (change)="selectCard(zone, +selection.value); selection.value = ''"
+          [attr.aria-label]="'Select card in ' + labels[zone]">
+          <option value="">Select a card</option>
+          @for (card of filteredCards(zone); track card) {
+            <option [value]="cards[zone].indexOf(card)">{{card.getName()}}</option>
+          }
+        </select>
+      </label>
+      <div class="card-pile" [class.destination]="zone !== 'stack'"
+        (dragover)="$event.preventDefault()" (drop)="drop($event, zone)">
+        @for (card of visibleCards(zone); track card; let i = $index) {
+          <img class="pile-card" [src]="imageUrl(card)" [alt]="card.getName()"
+            (error)="imageFailed($event)"
+            [style.left.px]="(visibleCards(zone).length - 1 - i) * 9"
+            [style.z-index]="visibleCards(zone).length - i"
+            [draggable]="i === 0" (dragstart)="startDrag($event, zone)" (dragend)="endDrag()">
+        }
+      </div>
+      <div class="move-actions">
+        @for (target of zones; track target) {
+          @if (target !== zone) {
+            <button type="button" [disabled]="!cards[zone].length" (click)="move(zone, target)">
+              Move to {{labels[target]}}
+            </button>
+          }
+        }
+      </div>
+    </section>
+  }
+</div>

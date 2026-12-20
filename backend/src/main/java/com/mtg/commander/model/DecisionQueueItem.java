@@ -26,6 +26,7 @@ public class DecisionQueueItem {
     public static final String TYPE_ADMIN_REQUEST = "ADMIN_REQUEST";
     public static final String TYPE_STACK_RESOLUTION = "STACK_RESOLUTION";
     public static final String TYPE_PHASE_CHANGE = "PHASE_CHANGE";
+    public static final String TYPE_CHOICE = "CHOICE";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -57,6 +58,12 @@ public class DecisionQueueItem {
 
     @Column(name = "action_payload", columnDefinition = "text")
     private String actionPayload;
+
+    @Column(name = "structured_response", nullable = false)
+    private boolean structuredResponse;
+
+    @Column(name = "choice_options", columnDefinition = "text")
+    private String choiceOptions;
 
     @PrePersist
     private void beforeInsert() {

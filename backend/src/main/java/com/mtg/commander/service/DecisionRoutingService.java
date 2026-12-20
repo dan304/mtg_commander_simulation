@@ -72,7 +72,7 @@ public class DecisionRoutingService {
                 return;
             }
             worker.process(delivery.decisionId(), delivery.messageId(), delivery.gameId(),
-                    delivery.seat(), delivery.model(), delivery.prompt());
+                    delivery.gameVersion(), delivery.seat(), delivery.model(), delivery.prompt());
         } catch (TaskRejectedException exception) {
             worker.fail(delivery.decisionId(), delivery.messageId(), delivery.gameId(),
                     "The AI message queue is full. Retry the decision.");
@@ -87,6 +87,9 @@ public class DecisionRoutingService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Decision not found in the active game."));
         if (!DecisionQueueItem.STATUS_PENDING.equals(decision.getStatus())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The decision has already been delivered.");
+        }
+        if (decision.getActionPayload() != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Action proposals require administrator review.");
         }
         int seat = decision.getPlayerSeat();
         boolean isHuman = playerSeatService.listSeats().stream()
@@ -110,7 +113,7 @@ public class DecisionRoutingService {
             message = messages.save(message);
             decision.setMessageQueueItemId(message.getId());
             decision.setStatus(DecisionQueueItem.STATUS_WAITING);
-            return new Delivery(decisionId, message.getId(), game.getId(), seat, null, null);
+            return new Delivery(decisionId, message.getId(), game.getId(), game.getVersion(), seat, null, null);
         }
         String assigned = playerSeatService.getOllamaModel(seat);
         String model = assigned == null || assigned.isBlank() ? defaultModel : assigned;
@@ -129,10 +132,11 @@ public class DecisionRoutingService {
         message = messages.save(message);
         decision.setMessageQueueItemId(message.getId());
         decision.setStatus(DecisionQueueItem.STATUS_WAITING);
-        return new Delivery(decisionId, message.getId(), game.getId(), seat, model, prompt);
+        return new Delivery(decisionId, message.getId(), game.getId(), game.getVersion(), seat, model, prompt);
     }
 
-    private record Delivery(long decisionId, long messageId, long gameId, int seat, String model, String prompt) {}
+    private record Delivery(long decisionId, long messageId, long gameId, long gameVersion,
+                            int seat, String model, String prompt) {}
 
     /**
      * Get the next pending decision for a player, considering their controller type.

@@ -25,6 +25,11 @@
   @if (gameStateStatus) {
     <p class="game-state-message" role="status">{{gameStateStatus}}</p>
   }
+  @if (playableCardHintError) {
+    <p class="game-state-message" role="status">
+      Playable-card hint unavailable: {{playableCardHintError}}
+    </p>
+  }
 
   <main class="main-content">
     <!-- Player Grid -->
@@ -75,6 +80,7 @@
             styleClass="player-life-points"
             inputStyleClass="player-life-points-input"
             [(ngModel)]="player.lifePoints"
+            (ngModelChange)="onPlayerStateChanged()"
             [min]="0"
             [max]="999"
             [step]="1"
@@ -104,6 +110,8 @@
             areaKey="hand"
             [playerName]="player.name" [playerId]="player.playerId"
             [isHumanPlayer]="player.humanPlayer"
+            [isCurrentPlayer]="player.playerId === currentPlayer"
+            [payLifePlayableCards]="payLifePlayableCards"
             [cards]="player.hand"
             [playerHand]="player.hand"
             [playerDeck]="player.deck"
@@ -113,7 +121,8 @@
             (cardDragStarted)="startCardDrag($event)"
             (cardDragEnded)="endCardDrag()"
             (cardDropped)="dropCardOnArea($event)"
-            (cardPlayed)="onCardPlayed($event)">
+            (cardPlayed)="onCardPlayed($event)"
+            (cardStateChanged)="onPlayerStateChanged()">
           </app-card-area>
           <app-card-area
             areaTitle="Battlefield"
@@ -131,7 +140,8 @@
             (cardDragStarted)="startCardDrag($event)"
             (cardDragEnded)="endCardDrag()"
             (cardDropped)="dropCardOnArea($event)"
-            (cardPlayed)="onCardPlayed($event)">
+            (cardPlayed)="onCardPlayed($event)"
+            (cardStateChanged)="onPlayerStateChanged()">
           </app-card-area>
           <app-card-area
             areaTitle="Graveyard"
@@ -147,7 +157,8 @@
             (cardDragStarted)="startCardDrag($event)"
             (cardDragEnded)="endCardDrag()"
             (cardDropped)="dropCardOnArea($event)"
-            (cardPlayed)="onCardPlayed($event)">
+            (cardPlayed)="onCardPlayed($event)"
+            (cardStateChanged)="onPlayerStateChanged()">
           </app-card-area>
           <app-card-area
             areaTitle="In Exile"
@@ -163,7 +174,8 @@
             (cardDragStarted)="startCardDrag($event)"
             (cardDragEnded)="endCardDrag()"
             (cardDropped)="dropCardOnArea($event)"
-            (cardPlayed)="onCardPlayed($event)">
+            (cardPlayed)="onCardPlayed($event)"
+            (cardStateChanged)="onPlayerStateChanged()">
           </app-card-area>
           <app-card-area
             areaTitle="Lands"
@@ -179,7 +191,8 @@
             (cardDragStarted)="startCardDrag($event)"
             (cardDragEnded)="endCardDrag()"
             (cardDropped)="dropCardOnArea($event)"
-            (cardPlayed)="onCardPlayed($event)">
+            (cardPlayed)="onCardPlayed($event)"
+            (cardStateChanged)="onPlayerStateChanged()">
           </app-card-area>
         </div>
         <div class="player-controls">
@@ -317,7 +330,14 @@
             </button>
           </div>
         }
-        @if (activeInteraction === 'scry' || activeInteraction === 'surveil') {
+        @if (activeInteraction === 'scry' && player.humanPlayer) {
+          <label class="interaction-field">
+            Cards to scry
+            <input [(ngModel)]="interactionAmount" type="number" min="1" max="999" step="1">
+          </label>
+          <p>Cards in deck: {{player.deck.length}}</p>
+        }
+        @if ((activeInteraction === 'scry' && !player.humanPlayer) || activeInteraction === 'surveil') {
           <label class="interaction-field">
             Cards to inspect
             <input
@@ -353,7 +373,9 @@
         }
         <footer class="game-dialog-actions">
           @if (activeInteraction !== 'hand') {
-            <button type="button" class="dialog-action" (click)="applyInteraction()">Apply</button>
+            <button type="button" class="dialog-action" [disabled]="startingScry" (click)="applyInteraction()">
+              {{activeInteraction === 'scry' && player.humanPlayer ? 'Send' : 'Apply'}}
+            </button>
           }
           <button type="button" class="dialog-secondary" (click)="closeInteraction()">Close</button>
         </footer>
@@ -384,4 +406,6 @@
       </section>
     </div>
   }
+  <app-scry-notifications [slotKey]="scrySlotKey" [players]="players"
+    (completed)="onScryCompleted($event)"></app-scry-notifications>
 </div>

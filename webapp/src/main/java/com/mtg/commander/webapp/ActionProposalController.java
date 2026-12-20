@@ -13,7 +13,7 @@ import org.springframework.web.server.ResponseStatusException;
  * Actions are proposed but require admin approval before execution.
  */
 @RestController
-@RequestMapping("/api/actions")
+@RequestMapping({"/api/actions", "/api/admin/actions"})
 public class ActionProposalController {
 
     private final ActionProposalService actionProposalService;
@@ -77,6 +77,14 @@ public class ActionProposalController {
         int playerSeat = resolveSeatFromApiKey(apiKey);
         
         ActionProposalResponse response = actionProposalService.proposeChoice(playerSeat, request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    @PostMapping("/request-tokens")
+    public ResponseEntity<ActionProposalResponse> proposeTokens(
+            @RequestHeader(value = "X-Api-Key", required = false) String apiKey,
+            @RequestBody ProposeTokenRequest request) {
+        ActionProposalResponse response = actionProposalService.proposeTokens(resolveSeatFromApiKey(apiKey), request);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 

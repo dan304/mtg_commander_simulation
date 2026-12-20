@@ -36,7 +36,7 @@ public class AiLeaseController {
     public AiLeaseService.ResolutionResult resolve(
             @RequestHeader(value = "X-Api-Key", required = false) String apiKey, @PathVariable long leaseId,
             @RequestBody(required = false) AiLeaseService.Resolution body) {
-        return leaseService.resolve(leaseId, requireSeat(apiKey), body);
+        return leaseService.resolveDirect(leaseId, requireSeat(apiKey), body);
     }
 
     private int requireSeat(String apiKey) {

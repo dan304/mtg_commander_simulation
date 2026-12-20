@@ -4,6 +4,7 @@ import { MessageService } from 'primeng/api';
 import { ActiveGameAdministrationApiService } from '../../services/ActiveGameAdministrationApiService';
 import { PlayerSeatApiService } from '../../services/PlayerSeatApiService';
 import { AdminAuthService } from '../../services/AdminAuthService';
+import { SharedService } from '../shared.service';
 import { ActiveGameAdministrationComponent } from './active-game-administration.component';
 
 describe('ActiveGameAdministrationComponent', () => {
@@ -11,6 +12,7 @@ describe('ActiveGameAdministrationComponent', () => {
   let seats: jasmine.SpyObj<PlayerSeatApiService>;
   let adminAuth: jasmine.SpyObj<AdminAuthService>;
   let messageService: jasmine.SpyObj<MessageService>;
+  let sharedService: jasmine.SpyObj<SharedService>;
   let component: ActiveGameAdministrationComponent;
 
   beforeEach(() => {
@@ -23,7 +25,9 @@ describe('ActiveGameAdministrationComponent', () => {
     api.getActiveGame.and.returnValue(of({
       slotKey: 'save', turnNumber: 1, currentPhase: 'UPKEEP', currentPlayerId: 2, version: 3
     }));
-    component = new ActiveGameAdministrationComponent(api, seats, adminAuth, messageService);
+    sharedService = jasmine.createSpyObj('sharedService', ['getSaveSlots', 'deleteSaveSlot']);
+    sharedService.getSaveSlots.and.returnValue(of([]));
+    component = new ActiveGameAdministrationComponent(api, seats, adminAuth, messageService, sharedService);
     component.ngOnInit();
   });
 

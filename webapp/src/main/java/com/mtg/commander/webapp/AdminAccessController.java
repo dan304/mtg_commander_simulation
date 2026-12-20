@@ -6,6 +6,7 @@ import com.mtg.commander.model.AccessRequest;
 import com.mtg.commander.model.AccessRequestStatus;
 import com.mtg.commander.model.AccessScope;
 import com.mtg.commander.service.AccessRecordService;
+import com.mtg.commander.service.LibrarySearchService;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -35,12 +36,13 @@ public class AdminAccessController {
 
     public record RequestView(Long id, int requesterSeat, int targetSeat, AccessScope scope, String sourceCardName,
                               String reason, int requestedAmount, String cardFilter, String status, int turnNumber,
-                              Instant createdAt, Instant expiresAt, Instant decidedAt, String decisionReason) {
-        static RequestView of(AccessRequest r) {
+                              Instant createdAt, Instant expiresAt, Instant decidedAt, String decisionReason,
+                              LibrarySearchService.Spec searchSpec) {
+        static RequestView of(AccessRequest r, AccessRecordService accessRecords) {
             return new RequestView(r.getId(), r.getRequesterSeat(), r.getTargetSeat(), r.getScope(),
                     r.getSourceCardName(), r.getReason(), r.getRequestedAmount(), r.getCardFilter(),
                     r.getStatus().name(), r.getTurnNumber(), r.getCreatedAt(), r.getExpiresAt(), r.getDecidedAt(),
-                    r.getDecisionReason());
+                    r.getDecisionReason(), accessRecords.searchSpec(r));
         }
     }
 
@@ -64,7 +66,8 @@ public class AdminAccessController {
     }
 
     public record GrantBody(AccessScope scope, Integer targetSeat, Integer maxAmount, String allowedZones,
-                            String cardFilter, Integer validMinutes, Integer maxUses) {
+                            String cardFilter, Integer validMinutes, Integer maxUses,
+                            List<Long> searchTypeIds, List<Long> searchCardIds) {
     }
 
     public record DecisionBody(Boolean approve, String reason, List<GrantBody> grants) {
@@ -98,7 +101,17 @@ public class AdminAccessController {
                     ? accessRecords.listPendingRequests()
                     : accessRecords.listRequestHistory().stream().filter(r -> r.getStatus() == parsed).toList();
         }
-        return found.stream().map(RequestView::of).toList();
+        return found.stream().map(request -> RequestView.of(request, accessRecords)).toList();
+    }
+
+    @GetMapping("/search-types")
+    public List<LibrarySearchService.TypeOption> searchTypes() {
+        return accessRecords.searchTypeOptions();
+    }
+
+    @GetMapping("/access-requests/{id}/search-library")
+    public List<AccessRecordService.LibraryCardOption> searchLibrary(@PathVariable long id) {
+        return accessRecords.searchLibraryOptions(id);
     }
 
     @PostMapping("/access-requests/{id}/decision")
@@ -143,6 +156,7 @@ public class AdminAccessController {
                     "Every grant needs targetSeat, maxAmount, validMinutes and maxUses.");
         }
         return new AccessRecordService.GrantDefinition(grant.scope(), grant.targetSeat(), grant.maxAmount(),
-                grant.allowedZones(), grant.cardFilter(), Duration.ofMinutes(grant.validMinutes()), grant.maxUses());
+                grant.allowedZones(), grant.cardFilter(), Duration.ofMinutes(grant.validMinutes()), grant.maxUses(),
+                grant.searchTypeIds(), grant.searchCardIds());
     }
 }

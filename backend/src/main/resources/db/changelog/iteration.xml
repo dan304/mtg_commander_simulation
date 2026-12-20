@@ -1245,4 +1245,97 @@
             FROM access_requests WHERE status = 'PENDING' AND expires_at &gt; CURRENT_TIMESTAMP</sql>
     </changeSet>
 
+    <changeSet id="public-game-events" author="developer">
+        <createTable tableName="public_game_events">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" primaryKeyName="public_game_events_pkey" nullable="false"/>
+            </column>
+            <column name="game_session_id" type="BIGINT">
+                <constraints nullable="false" foreignKeyName="fk_public_game_event_game"
+                             references="game_sessions(id)" deleteCascade="true"/>
+            </column>
+            <column name="turn_number" type="INTEGER"><constraints nullable="false"/></column>
+            <column name="phase" type="VARCHAR(30)"><constraints nullable="false"/></column>
+            <column name="source" type="VARCHAR(20)"><constraints nullable="false"/></column>
+            <column name="description" type="VARCHAR(1000)"><constraints nullable="false"/></column>
+            <column name="created_at" type="TIMESTAMP WITH TIME ZONE"><constraints nullable="false"/></column>
+        </createTable>
+        <createIndex tableName="public_game_events" indexName="idx_public_game_events_game">
+            <column name="game_session_id"/>
+            <column name="id"/>
+        </createIndex>
+    </changeSet>
+    <changeSet id="mulligan-bottom-approval" author="copilot">
+        <addColumn tableName="player_game_states">
+            <column name="mulligan_choice" type="TEXT"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="ai-structured-action-response" author="copilot">
+        <addColumn tableName="decision_queue">
+            <column name="structured_response" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <sql>INSERT INTO admin_message_templates (title, content)
+            SELECT 'Opening Hand - Mulligan', 'Player {player}, review your opening hand. Request a mulligan or submit the cards you would put on the bottom when keeping. Each request and final choice requires administrator review.'
+            WHERE NOT EXISTS (SELECT 1 FROM admin_message_templates WHERE title = 'Opening Hand - Mulligan')</sql>
+    </changeSet>
+    <changeSet id="ai-library-preview" author="copilot">
+        <addColumn tableName="access_leases">
+            <column name="library_preview" type="TEXT"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="ai-search-lease-options" author="copilot">
+        <addColumn tableName="access_requests">
+            <column name="search_spec" type="TEXT"/>
+        </addColumn>
+        <addColumn tableName="access_leases">
+            <column name="search_spec" type="TEXT"/>
+            <column name="search_eligibility" type="TEXT"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="ai-choice-decisions-and-memory-expiry" author="copilot">
+        <addColumn tableName="decision_queue">
+            <column name="choice_options" type="TEXT"/>
+        </addColumn>
+        <sql>ALTER TABLE decision_queue DROP CONSTRAINT decision_queue_type_check</sql>
+        <sql>ALTER TABLE decision_queue ADD CONSTRAINT decision_queue_type_check
+             CHECK (decision_type IN ('PLAYER_ACTION', 'CARD_TRIGGER', 'ADMIN_REQUEST', 'STACK_RESOLUTION', 'PHASE_CHANGE', 'CHOICE'))</sql>
+        <addColumn tableName="ai_revealed_observations">
+            <column name="outdated" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <createIndex tableName="ai_revealed_observations" indexName="idx_ai_revealed_outdated">
+            <column name="game_session_id"/>
+            <column name="recipient_seat"/>
+            <column name="outdated"/>
+        </createIndex>
+    </changeSet>
+    <changeSet id="pause-inactive-game-permissions" author="copilot">
+        <addColumn tableName="game_sessions">
+            <column name="inactive_since" type="TIMESTAMP WITH TIME ZONE"/>
+        </addColumn>
+        <sql>UPDATE game_sessions SET inactive_since = CURRENT_TIMESTAMP
+             WHERE active_game = FALSE AND default_template = FALSE</sql>
+    </changeSet>
+    <changeSet id="pending-human-scry" author="copilot">
+        <createTable tableName="pending_scries">
+            <column name="id" type="BIGINT" autoIncrement="true"><constraints primaryKey="true" nullable="false"/></column>
+            <column name="game_session_id" type="BIGINT"><constraints nullable="false" references="game_sessions(id)" foreignKeyName="fk_scry_game" deleteCascade="true"/></column>
+            <column name="player_seat" type="INT"><constraints nullable="false"/></column>
+            <column name="amount" type="INT"><constraints nullable="false"/></column>
+            <column name="preview_ids" type="TEXT"><constraints nullable="false"/></column>
+            <column name="stack_ids" type="TEXT"><constraints nullable="false"/></column>
+            <column name="top_ids" type="TEXT"><constraints nullable="false"/></column>
+            <column name="bottom_ids" type="TEXT"><constraints nullable="false"/></column>
+            <column name="message_id" type="BIGINT"><constraints nullable="false"/></column>
+            <column name="completed" type="BOOLEAN" defaultValueBoolean="false"><constraints nullable="false"/></column>
+            <column name="created_at" type="TIMESTAMP WITH TIME ZONE"><constraints nullable="false"/></column>
+            <column name="version" type="BIGINT" defaultValueNumeric="0"><constraints nullable="false"/></column>
+        </createTable>
+        <createIndex tableName="pending_scries" indexName="idx_pending_scry_seat">
+            <column name="game_session_id"/><column name="player_seat"/><column name="completed"/>
+        </createIndex>
+    </changeSet>
 </databaseChangeLog>

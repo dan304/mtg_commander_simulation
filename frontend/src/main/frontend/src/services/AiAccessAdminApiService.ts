@@ -14,6 +14,19 @@ export interface MulliganStatus {
   status: string;
   mulliganCount: number;
   cardsToBottom: number;
+  selectedCards: { id: number; name: string }[];
+}
+
+export interface SearchTypeOption {
+  id: number;
+  name: string;
+  category: string;
+}
+
+export interface SearchCardOption {
+  id: number;
+  name: string;
+  typeLine: string | null;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -32,6 +45,14 @@ export class AiAccessAdminApiService {
     return this.admin.get<AccessRequestView[]>(
       `/ai/access-requests?status=${encodeURIComponent(status)}`
     );
+  }
+
+  listSearchTypes(): Observable<SearchTypeOption[]> {
+    return this.admin.get<SearchTypeOption[]>('/ai/search-types');
+  }
+
+  listSearchLibrary(requestId: number): Observable<SearchCardOption[]> {
+    return this.admin.get<SearchCardOption[]>(`/ai/access-requests/${requestId}/search-library`);
   }
 
   approve(id: number, grants: GrantDefinition[]): Observable<AccessLeaseView[]> {

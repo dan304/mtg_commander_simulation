@@ -1,6 +1,6 @@
 <section class="panel" aria-labelledby="decisions-heading">
   <h2 id="decisions-heading">Orchestrator decisions</h2>
-  <p>AI responses are proposals. Recording a choice does not execute a game action.</p>
+  <p>AI responses are proposals. Spell effects, mana payment, and combat require manual resolution.</p>
   <p *ngIf="!slotKey">Load an active game to manage decisions.</p>
   <ng-container *ngIf="slotKey">
     <label for="decision-seat">Player seat</label>
@@ -15,7 +15,43 @@
       <option value="STACK_RESOLUTION">Stack resolution</option>
       <option value="PLAYER_ACTION">Player action</option>
       <option value="PHASE_CHANGE">Phase change</option>
+      <option value="CHOICE">Choice (AI picks one option)</option>
     </select>
+    <fieldset *ngIf="decisionType === 'CHOICE'">
+      <legend>Options (the AI picks exactly one and requests its lease or action)</legend>
+      <div *ngFor="let row of choiceDraft; let i = index">
+        <label [attr.for]="'choice-kind-' + i">Option {{i + 1}} kind</label>
+        <select [id]="'choice-kind-' + i" [(ngModel)]="row.kind">
+          <option *ngFor="let kind of choiceKinds" [value]="kind">{{kind}}</option>
+        </select>
+        <label [attr.for]="'choice-amount-' + i">Amount</label>
+        <input [id]="'choice-amount-' + i" type="number" min="1" max="99" [(ngModel)]="row.amount">
+        <ng-container *ngIf="row.kind === 'TOKENS'">
+          <label [attr.for]="'choice-name-' + i">Token name</label>
+          <input [id]="'choice-name-' + i" maxlength="255" [(ngModel)]="row.name">
+          <label [attr.for]="'choice-power-' + i">Power</label>
+          <input [id]="'choice-power-' + i" [(ngModel)]="row.power">
+          <label [attr.for]="'choice-toughness-' + i">Toughness</label>
+          <input [id]="'choice-toughness-' + i" [(ngModel)]="row.toughness">
+          <label [attr.for]="'choice-types-' + i">Types (comma separated)</label>
+          <input [id]="'choice-types-' + i" [(ngModel)]="row.types">
+          <label [attr.for]="'choice-keywords-' + i">Keywords (comma separated)</label>
+          <input [id]="'choice-keywords-' + i" [(ngModel)]="row.keywords">
+          <label [attr.for]="'choice-colours-' + i">Colours (comma separated, optional)</label>
+          <input [id]="'choice-colours-' + i" [(ngModel)]="row.colours">
+        </ng-container>
+        <ng-container *ngIf="row.kind === 'COUNTERS'">
+          <label [attr.for]="'choice-counter-' + i">Counter type</label>
+          <input [id]="'choice-counter-' + i" maxlength="40" [(ngModel)]="row.counterType">
+        </ng-container>
+        <ng-container *ngIf="row.kind === 'SEARCH'">
+          <label [attr.for]="'choice-search-types-' + i">Card types (comma separated, optional)</label>
+          <input [id]="'choice-search-types-' + i" [(ngModel)]="row.types">
+        </ng-container>
+        <button type="button" (click)="removeChoiceRow(i)" [disabled]="choiceDraft.length <= 2">Remove option</button>
+      </div>
+      <button type="button" (click)="addChoiceRow()" [disabled]="choiceDraft.length >= 10">Add option</button>
+    </fieldset>
     <label for="decision-reason">Request</label>
     <textarea id="decision-reason" rows="3" maxlength="4000" [(ngModel)]="reason"></textarea>
     <button type="button" (click)="create()" [disabled]="busy || playerSeat === null || !reason.trim()">Create decision</button>
@@ -27,12 +63,19 @@
     <article *ngFor="let decision of decisions">
       <h3>Player {{decision.playerSeat}} &middot; {{decision.decisionType}}</h3>
       <p>{{decision.decisionReason}}</p>
+      <ol *ngIf="decision.choiceOptions?.length">
+        <li *ngFor="let option of decision.choiceOptions">{{describeOption(option)}}</li>
+      </ol>
       <p *ngIf="decision.status === 'PENDING'">Not yet sent or ready to retry.</p>
       <p *ngIf="decision.status === 'WAITING'">
         {{responseReady(decision) ? 'Response available in the message queue.' : 'Waiting for the AI response.'}}
       </p>
-      <button *ngIf="decision.status === 'PENDING'" type="button" (click)="route(decision)" [disabled]="busy">Route to AI</button>
-      <button *ngIf="canRecordChoice(decision)" type="button" (click)="resolve(decision, 'APPROVED')" [disabled]="busy">Record choice</button>
+      <button *ngIf="decision.status === 'PENDING' && !decision.actionProposal" type="button" (click)="route(decision)" [disabled]="busy">Route to AI</button>
+      <button *ngIf="decision.status === 'PENDING' && decision.actionProposal && (decision.decisionType === 'PLAYER_ACTION' || decision.decisionType === 'PHASE_CHANGE')"
+              type="button" (click)="approveAction(decision)" [disabled]="busy">Approve and execute action</button>
+      <button *ngIf="canRecordChoice(decision)" type="button" (click)="resolve(decision, 'APPROVED')" [disabled]="busy">
+        {{decision.structuredResponse ? 'Record response (review actions separately)' : 'Record choice'}}
+      </button>
       <p *ngIf="responseReady(decision) && !canRecordChoice(decision)">
         Action execution is not available yet. Review the proposal manually.
       </p>
@@ -44,4 +87,19 @@
       </button>
     </article>
   </ng-container>
+</section>
+<section class="panel" aria-labelledby="public-events-heading" *ngIf="slotKey">
+  <h2 id="public-events-heading">Recent public events</h2>
+  <p>These events are shared with every AI player. Never include private information.
+    Token actions are recorded automatically; other moves may need an admin entry.</p>
+  <label for="public-event">Public event</label>
+  <textarea id="public-event" rows="2" maxlength="1000" [(ngModel)]="eventDraft"></textarea>
+  <button type="button" (click)="addEvent()" [disabled]="eventBusy || !eventDraft.trim()">Record public event</button>
+  <p *ngIf="eventError" role="alert">{{eventError}}</p>
+  <p *ngIf="eventStatus" role="status">{{eventStatus}}</p>
+  <p *ngIf="events.length === 0 && !eventError">No public events recorded.</p>
+  <ul>
+    <li *ngFor="let event of events">Turn {{event.turnNumber}}, {{event.phase}} ({{event.source}}):
+      {{event.description}}</li>
+  </ul>
 </section>

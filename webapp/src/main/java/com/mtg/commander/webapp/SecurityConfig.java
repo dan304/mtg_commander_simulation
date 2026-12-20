@@ -32,6 +32,8 @@ public class SecurityConfig {
     private static final String LOGIN_PATH = "/api/admin/login";
     private static final String ORCHESTRATOR_PATH = "/api/orchestrator/";
     private static final String ACTIONS_PATH = "/api/actions/";
+    private static final String PLAYER_DECISIONS_PATH = "/api/player/decisions";
+    private static final String PLAYER_SCRY_PATH = "/api/player/scry";
 
     @Bean
     public PasswordEncoder passwordEncoder() {
@@ -63,7 +65,9 @@ public class SecurityConfig {
                 .requireCsrfProtectionMatcher(request ->
                         (request.getRequestURI().startsWith(ADMIN_PATH)
                                 || request.getRequestURI().startsWith(ORCHESTRATOR_PATH)
-                                || request.getRequestURI().startsWith(ACTIONS_PATH))
+                                || request.getRequestURI().startsWith(ACTIONS_PATH)
+                                || request.getRequestURI().startsWith(PLAYER_DECISIONS_PATH)
+                                || request.getRequestURI().startsWith(PLAYER_SCRY_PATH))
                                 && !request.getRequestURI().equals(LOGIN_PATH)
                                 && !HttpMethod.GET.matches(request.getMethod())
                                 && !HttpMethod.HEAD.matches(request.getMethod())

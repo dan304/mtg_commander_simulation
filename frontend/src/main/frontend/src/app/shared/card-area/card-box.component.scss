@@ -59,6 +59,16 @@
   box-shadow: 0 0 0 2px rgba(79, 195, 247, 0.4);
 }
 
+.card-box.pay-life-playable::after {
+  position: absolute;
+  z-index: 1;
+  inset: 4px;
+  border: 2px solid #d4af37;
+  border-radius: 3px;
+  content: '';
+  pointer-events: none;
+}
+
 :host-context(.dark-mode) .card-box.selected-card {
   border-color: #f0a050;
   box-shadow: 0 0 0 2px rgba(240, 160, 80, 0.4);
@@ -156,7 +166,7 @@
 
 .flip-button {
   position: absolute;
-  z-index: 1;
+  z-index: 2;
   bottom: 5px;
   left: 50%;
   transform: translateX(-50%);

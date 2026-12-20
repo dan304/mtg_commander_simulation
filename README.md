@@ -416,7 +416,10 @@ Lands in hand are always included as candidates: the game does not track land pl
 `withLandDropPossibleCheck` is true, the caller asserts a land drop is available; each spell is also
 checked with at most one suitable untapped land from hand. Common basic-land check conditions are
 recognized; other conditional entry rules are conservatively treated as tapped. `wantsToPayLife`
-allows mixing mana and life for phyrexian symbols, while keeping life above zero.
+allows mixing mana and life for phyrexian symbols, while keeping life above zero. During a human
+player's turn, the hand also shows a gold inset border on cards returned by this estimate with
+`withLandDropPossibleCheck=false` and `wantsToPayLife=true`. The preview evaluates the current client
+snapshot without saving it and remains a visual hint, not a legality check.
 
 This is not a full rules engine: it does not evaluate timing, targets, cost reductions, additional or
 alternative casting costs, mana already floating, filter lands, conditional/granted mana abilities,

@@ -52,7 +52,17 @@ public class AiRevealedObservation {
     @Column(name = "observed_at", nullable = false)
     private Instant observedAt;
 
+    @Column(nullable = false)
+    private boolean outdated;
+
     public AiRevealedObservation() {
+    }
+
+    public boolean isOutdated() {
+        return outdated;
+    }
+    public void setOutdated(boolean outdated) {
+        this.outdated = outdated;
     }
 
     public Long getId() {

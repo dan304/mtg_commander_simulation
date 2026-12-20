@@ -23,16 +23,18 @@ public class AiMessageWorker {
     private final AiAdminQueueItemRepository items;
     private final TransactionTemplate transactions;
     private final AiConversationService conversationService;
+    private final AiActionCallService actionCalls;
 
     public AiMessageWorker(OllamaClient ollama, ActiveGameService activeGames, PlayerSeatService seats,
                            AiAdminQueueItemRepository items, TransactionTemplate transactions,
-                           AiConversationService conversationService) {
+                           AiConversationService conversationService, AiActionCallService actionCalls) {
         this.ollama = ollama;
         this.activeGames = activeGames;
         this.seats = seats;
         this.items = items;
         this.transactions = transactions;
         this.conversationService = conversationService;
+        this.actionCalls = actionCalls;
     }
 
     @Async("aiMessageExecutor")
@@ -46,9 +48,17 @@ public class AiMessageWorker {
                 if (seats.listSeats().stream().noneMatch(entry -> entry.seat() == seat && !entry.human())) {
                     throw new IllegalStateException("The target seat is no longer AI-controlled.");
                 }
-                AiAdminQueueItem item = items.findById(itemId)
+                AiAdminQueueItem item = items.findByIdAndGameSessionId(itemId, gameId)
                         .orElseThrow(() -> new IllegalStateException("The queue item no longer exists."));
-                item.setMove(new AiAdminQueueDtos.Move(List.of(), response));
+                if (!AiAdminQueueItem.STATUS_PENDING.equals(item.getStatus())) {
+                    LOG.info("Discarded stale response for AI message {}", itemId);
+                    return;
+                }
+                if (item.getSenderSeat() != seat) {
+                    throw new IllegalStateException("The AI message belongs to a different seat.");
+                }
+                AiActionCallService.ProcessedResponse processed = actionCalls.process(seat, response);
+                item.setMove(new AiAdminQueueDtos.Move(List.of(), processed.text()));
                 item.setStatus(AiAdminQueueItem.STATUS_COMPLETED);
                 items.save(item);
             });
@@ -62,8 +72,11 @@ public class AiMessageWorker {
 
     public void fail(Long itemId, String reason) {
         transactions.executeWithoutResult(status -> {
-            AiAdminQueueItem item = items.findById(itemId)
+            AiAdminQueueItem item = items.findByIdForUpdate(itemId)
                     .orElseThrow(() -> new IllegalStateException("Queue item not found: " + itemId));
+            if (!AiAdminQueueItem.STATUS_PENDING.equals(item.getStatus())) {
+                return;
+            }
             item.setStatus(AiAdminQueueItem.STATUS_FAILED);
             item.setErrorMessage(reason.length() > 1000 ? reason.substring(0, 1000) : reason);
             items.save(item);

@@ -23,6 +23,31 @@ export interface OrchestratorDecision {
   createdAt: string;
   expiresAt: string | null;
   messageQueueItemId: number | null;
+  actionProposal: boolean;
+  structuredResponse?: boolean;
+  choiceOptions?: ChoiceOption[];
+}
+
+export type ChoiceKind = 'DRAW' | 'SCRY' | 'SURVEIL' | 'TOKENS' | 'TREASURE' | 'COUNTERS' | 'SEARCH';
+
+export interface ChoiceOption {
+  kind: ChoiceKind;
+  amount: number;
+  name: string | null;
+  power: string | null;
+  toughness: string | null;
+  types: string[];
+  keywords: string[];
+  colours: string[];
+  counterType: string | null;
+}
+
+export interface PublicGameEvent {
+  description: string;
+  timestamp: string;
+  turnNumber: number;
+  phase: string;
+  source: 'ADMIN' | 'AUTOMATIC';
 }
 
 @Injectable({ providedIn: 'root' })
@@ -61,13 +86,36 @@ export class ActiveGameAdministrationApiService {
     return this.admin.get<OrchestratorDecision[]>(`/orchestrator/decisions/pending?slotKey=${encodeURIComponent(slotKey)}`);
   }
 
+  listPublicEvents(slotKey: string): Observable<PublicGameEvent[]> {
+    return this.admin.get<PublicGameEvent[]>(`/orchestrator/events?slotKey=${encodeURIComponent(slotKey)}`);
+  }
+
+  addPublicEvent(slotKey: string, description: string): Observable<void> {
+    return this.admin.post<void>(`/orchestrator/events?slotKey=${encodeURIComponent(slotKey)}`, { description });
+  }
+
   createDecision(slotKey: string, playerSeat: number, decisionType: string, decisionReason: string): Observable<{ decisionId: number }> {
     return this.admin.post<{ decisionId: number }>(`/orchestrator/decisions?slotKey=${encodeURIComponent(slotKey)}`,
       { playerSeat, decisionType, decisionReason });
   }
 
+  createChoiceDecision(slotKey: string, playerSeat: number, decisionReason: string,
+                       options: ChoiceOption[]): Observable<{ decisionId: number }> {
+    return this.admin.post<{ decisionId: number }>(
+      `/orchestrator/decisions/choice?slotKey=${encodeURIComponent(slotKey)}`,
+      { playerSeat, decisionReason, options });
+  }
+
   routeDecision(id: number): Observable<void> {
     return this.admin.post<void>(`/orchestrator/decisions/${id}/route`);
+  }
+
+  approveAction(id: number): Observable<void> {
+    return this.admin.post<void>(`/actions/proposals/${id}/approve`);
+  }
+
+  rejectAction(id: number, reason: string): Observable<void> {
+    return this.admin.post<void>(`/actions/proposals/${id}/reject?reason=${encodeURIComponent(reason)}`);
   }
 
   resolveDecision(id: number, result: 'APPROVED' | 'REJECTED', rejectionReason: string | null,

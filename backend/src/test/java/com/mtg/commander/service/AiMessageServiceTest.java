@@ -49,6 +49,7 @@ class AiMessageServiceTest {
         @Bean AiAdminQueueItemRepository items() { return mock(AiAdminQueueItemRepository.class); }
         @Bean AiConversationService conversationService() { return mock(AiConversationService.class); }
         @Bean ContextAssemblyService contextAssembly() { return mock(ContextAssemblyService.class); }
+        @Bean AiActionCallService actionCalls() { return mock(AiActionCallService.class); }
         @Bean Clock clock() { return Clock.systemUTC(); }
         @Bean TransactionTemplate transactions() {
             PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
@@ -65,13 +66,14 @@ class AiMessageServiceTest {
     @Autowired AiAdminQueueItemRepository items;
     @Autowired AiConversationService conversationService;
     @Autowired ContextAssemblyService contextAssembly;
+    @Autowired AiActionCallService actionCalls;
     @Autowired TransactionTemplate transactions;
     private final ConcurrentHashMap<Long, AiAdminQueueItem> stored = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<Long, CountDownLatch> completions = new ConcurrentHashMap<>();
 
     @BeforeEach
     void setUp() {
-        reset(activeGames, seats, ollama, items, conversationService, contextAssembly);
+        reset(activeGames, seats, ollama, items, conversationService, contextAssembly, actionCalls);
         stored.clear();
         completions.clear();
         GameSession game = new GameSession();
@@ -82,6 +84,8 @@ class AiMessageServiceTest {
         when(seats.getOllamaModel(3)).thenReturn("fast-model");
         when(contextAssembly.assembleMessage(any(), anyInt(), any()))
                 .thenAnswer(invocation -> invocation.getArgument(2));
+        when(actionCalls.process(anyInt(), any())).thenAnswer(invocation ->
+                new AiActionCallService.ProcessedResponse(invocation.getArgument(1), false));
         AtomicLong ids = new AtomicLong();
         when(items.save(any(AiAdminQueueItem.class))).thenAnswer(invocation -> {
             AiAdminQueueItem item = invocation.getArgument(0);
@@ -96,6 +100,9 @@ class AiMessageServiceTest {
             return item;
         });
         when(items.findById(any())).thenAnswer(invocation -> Optional.ofNullable(stored.get(invocation.getArgument(0))));
+        when(items.findByIdForUpdate(any())).thenAnswer(invocation -> Optional.ofNullable(stored.get(invocation.getArgument(0))));
+        when(items.findByIdAndGameSessionId(any(), any()))
+                .thenAnswer(invocation -> Optional.ofNullable(stored.get(invocation.getArgument(0))));
     }
 
     @Test
@@ -134,6 +141,7 @@ class AiMessageServiceTest {
     void failuresAndChangedSeatsAreVisibleInTheQueue() throws InterruptedException {
         AiAdminQueueItem pending = new AiAdminQueueItem();
         pending.setId(7L);
+        pending.setStatus(AiAdminQueueItem.STATUS_PENDING);
         stored.put(7L, pending);
         when(ollama.generate("model", "prompt")).thenReturn("response");
         when(seats.listSeats()).thenReturn(List.of(new PlayerSeatDto(2, true)));
@@ -147,6 +155,7 @@ class AiMessageServiceTest {
     void changedGameCannotReceiveResponse() throws InterruptedException {
         AiAdminQueueItem pending = new AiAdminQueueItem();
         pending.setId(8L);
+        pending.setStatus(AiAdminQueueItem.STATUS_PENDING);
         stored.put(8L, pending);
         GameSession otherGame = new GameSession();
         otherGame.setId(2L);
@@ -162,6 +171,7 @@ class AiMessageServiceTest {
     void generationFailureRecordsReasonAndKeepsPrompt() throws InterruptedException {
         AiAdminQueueItem pending = new AiAdminQueueItem();
         pending.setId(9L);
+        pending.setStatus(AiAdminQueueItem.STATUS_PENDING);
         pending.setMove(new AiAdminQueueDtos.Move(List.of(), "prompt"));
         stored.put(9L, pending);
         when(ollama.generate("model", "prompt")).thenThrow(

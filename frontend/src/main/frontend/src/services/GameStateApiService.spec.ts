@@ -30,6 +30,37 @@ describe('GameStateApiService', () => {
     http.verify();
   });
 
+  it('requests playable hand indexes from the current client snapshot', () => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), GameStateApiService]
+    });
+    const service = TestBed.inject(GameStateApiService);
+    const http = TestBed.inject(HttpTestingController);
+    const player = new Player('Human', 1);
+    player.hand = [new Card('Hand card', '', '{W/P}', ['Instant'])];
+    player.deck = [new Card('Private deck card', '', '{2}', ['Sorcery'])];
+    const opponent = new Player('Opponent', 2);
+    opponent.hand = [new Card('Private hand card', '', '{0}', ['Artifact'])];
+    const state = {
+      slotKey: 'game', turnNumber: 3, currentPhase: Phase.MAIN, currentPlayer: 1,
+      version: 4, players: [player, opponent], rules: DEFAULT_GAME_RULES
+    };
+
+    let indexes: number[] | undefined;
+    service.getPlayableCardIndices(state).subscribe(result => indexes = result);
+
+    const request = http.expectOne('http://localhost:8082/api/game/playable-card-indices');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body.currentPlayerId).toBe(1);
+    expect(request.request.body.players).toHaveSize(1);
+    expect(request.request.body.players[0].hand).toHaveSize(1);
+    expect(request.request.body.players[0].deck).toEqual([]);
+    expect(request.request.body.players[0].hand[0].name).toBe('Hand card');
+    request.flush([0]);
+    expect(indexes).toEqual([0]);
+    http.verify();
+  });
+
   it('saves individual token instances and hydrates their state separately', () => {
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting(), GameStateApiService]

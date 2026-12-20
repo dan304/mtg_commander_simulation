@@ -3,8 +3,11 @@ package com.mtg.commander.service;
 import com.mtg.commander.dto.AiAdminQueueDtos;
 import com.mtg.commander.model.AiAdminQueueItem;
 import com.mtg.commander.model.DecisionQueueItem;
+import com.mtg.commander.model.GameSession;
 import com.mtg.commander.repository.AiAdminQueueItemRepository;
 import com.mtg.commander.repository.DecisionQueueRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -28,10 +31,13 @@ public class DecisionMessageWorker {
     private final AiAdminQueueItemRepository messages;
     private final TransactionTemplate transactions;
     private final AiConversationService conversations;
+    private final AiActionCallService actionCalls;
+    private final EntityManager entityManager;
 
     public DecisionMessageWorker(OllamaClient ollama, ActiveGameService activeGames, PlayerSeatService seats,
                                  DecisionQueueRepository decisions, AiAdminQueueItemRepository messages,
-                                 TransactionTemplate transactions, AiConversationService conversations) {
+                                 TransactionTemplate transactions, AiConversationService conversations,
+                                 AiActionCallService actionCalls, EntityManager entityManager) {
         this.ollama = ollama;
         this.activeGames = activeGames;
         this.seats = seats;
@@ -39,10 +45,13 @@ public class DecisionMessageWorker {
         this.messages = messages;
         this.transactions = transactions;
         this.conversations = conversations;
+        this.actionCalls = actionCalls;
+        this.entityManager = entityManager;
     }
 
     @Async("aiMessageExecutor")
-    public void process(long decisionId, long messageId, long gameId, int seat, String model, String prompt) {
+    public void process(long decisionId, long messageId, long gameId, long gameVersion,
+                        int seat, String model, String prompt) {
         boolean completed = false;
         try {
             String response = ollama.generate(model, prompt);
@@ -52,15 +61,23 @@ public class DecisionMessageWorker {
                     LOG.info("Discarded response for decision {} because its delivery is no longer active", decisionId);
                     return false;
                 }
-                if (!gameIdEqualsActive(gameId)) {
-                    throw new IllegalStateException("The active game changed while the AI was responding.");
-                }
+                requireOriginalGame(gameId, gameVersion);
                 if (seats.listSeats().stream().noneMatch(entry -> entry.seat() == seat && !entry.human())) {
                     throw new IllegalStateException("The target seat is no longer AI-controlled.");
                 }
                 AiAdminQueueItem message = messages.findById(messageId)
                         .orElseThrow(() -> new IllegalStateException("The decision message no longer exists."));
-                message.setMove(new AiAdminQueueDtos.Move(List.of(), response));
+                if (!AiAdminQueueItem.STATUS_PENDING.equals(message.getStatus())) {
+                    LOG.info("Discarded duplicate response for decision {}", decisionId);
+                    return false;
+                }
+                AiActionCallService.ProcessedResponse processed =
+                        DecisionQueueItem.TYPE_CHOICE.equals(decision.getDecisionType())
+                                ? actionCalls.process(seat, response,
+                                        ChoiceDecisions.fromJson(decision.getChoiceOptions()))
+                                : actionCalls.process(seat, response);
+                decision.setStructuredResponse(processed.structured());
+                message.setMove(new AiAdminQueueDtos.Move(List.of(), processed.text()));
                 message.setStatus(AiAdminQueueItem.STATUS_COMPLETED);
                 return true;
             }));
@@ -87,10 +104,14 @@ public class DecisionMessageWorker {
                 LOG.info("Decision {} no longer has the failed delivery", decisionId);
                 return;
             }
-            messages.findById(messageId).ifPresent(message -> {
+            AiAdminQueueItem message = messages.findById(messageId).orElse(null);
+            if (message != null && AiAdminQueueItem.STATUS_COMPLETED.equals(message.getStatus())) {
+                return;
+            }
+            if (message != null) {
                 message.setStatus(AiAdminQueueItem.STATUS_FAILED);
                 message.setErrorMessage(reason.length() > 1000 ? reason.substring(0, 1000) : reason);
-            });
+            }
             decision.setStatus(DecisionQueueItem.STATUS_PENDING);
             decision.setMessageQueueItemId(null);
         });
@@ -119,8 +140,13 @@ public class DecisionMessageWorker {
         });
     }
 
-    private boolean gameIdEqualsActive(long gameId) {
-        return Long.valueOf(gameId).equals(activeGames.getActiveGame().getId());
+    private void requireOriginalGame(long gameId, long gameVersion) {
+        GameSession game = activeGames.getActiveGame();
+        entityManager.refresh(game, LockModeType.PESSIMISTIC_WRITE);
+        if (!game.isActiveGame() || !Long.valueOf(gameId).equals(game.getId())
+                || game.getVersion() != gameVersion) {
+            throw new IllegalStateException("The active game changed while the AI was responding. Retry the decision.");
+        }
     }
 
     private static boolean isCurrentDelivery(DecisionQueueItem decision, long messageId) {

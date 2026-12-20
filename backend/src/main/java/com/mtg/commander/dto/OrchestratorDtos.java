@@ -1,5 +1,7 @@
 package com.mtg.commander.dto;
 
+import com.mtg.commander.model.ManaPayment.ManaSource;
+
 import java.time.Instant;
 import java.util.List;
 
@@ -45,7 +47,47 @@ public final class OrchestratorDtos {
             String status,
             Instant createdAt,
             Instant expiresAt,
-            Long messageQueueItemId
+            Long messageQueueItemId,
+            boolean actionProposal,
+            boolean structuredResponse,
+            List<ChoiceOption> choiceOptions
+    ) {
+        public DecisionView(Long id, Long gameSessionId, int playerSeat, String decisionType,
+                            String decisionReason, String status, Instant createdAt, Instant expiresAt,
+                            Long messageQueueItemId, boolean actionProposal, boolean structuredResponse) {
+            this(id, gameSessionId, playerSeat, decisionType, decisionReason, status, createdAt, expiresAt,
+                    messageQueueItemId, actionProposal, structuredResponse, List.of());
+        }
+
+        public DecisionView(Long id, Long gameSessionId, int playerSeat, String decisionType,
+                            String decisionReason, String status, Instant createdAt, Instant expiresAt,
+                            Long messageQueueItemId) {
+            this(id, gameSessionId, playerSeat, decisionType, decisionReason, status, createdAt, expiresAt,
+                    messageQueueItemId, false, false, List.of());
+        }
+    }
+
+    /**
+     * One option an admin offers in a CHOICE decision. Kinds: DRAW, SCRY, SURVEIL, TOKENS, TREASURE,
+     * COUNTERS, SEARCH. Unused fields are null or empty.
+     */
+    public record ChoiceOption(
+            String kind,
+            int amount,
+            String name,
+            String power,
+            String toughness,
+            List<String> types,
+            List<String> keywords,
+            List<String> colours,
+            String counterType
+    ) {
+    }
+
+    public record CreateChoiceDecisionRequest(
+            Integer playerSeat,
+            String decisionReason,
+            List<ChoiceOption> options
     ) {
     }
 
@@ -126,6 +168,9 @@ public final class OrchestratorDtos {
     ) {
     }
 
+    public record ProposeTokenRequest(BattlefieldFeatureDtos.CreateTokenRequest token, String reasoning) {
+    }
+
     /**
      * Response after proposing an action.
      */
@@ -146,7 +191,12 @@ public final class OrchestratorDtos {
             int turnNumber,
             Integer activePlayerSeat,
             String currentPhase,
-            Integer stackSize
+            Integer stackSize,
+            String gameMode,
+            int playerCount,
+            int startingLife,
+            String manaRule,
+            int peaceTimeTurns
     ) {
     }
 
@@ -168,7 +218,10 @@ public final class OrchestratorDtos {
      */
     public record RecentEvent(
             String description,
-            Instant timestamp
+            String timestamp,
+            int turnNumber,
+            String phase,
+            String source
     ) {
     }
 
@@ -198,7 +251,7 @@ public final class OrchestratorDtos {
             List<DecisionHistoryView> myRecentDecisions,
             List<PrivateObservation> myObservations,
             List<AiGameDtos.PlayableCard> playableCards,
-            String myManaBase,
+            List<ManaSource> myManaBase,
             String longTermSummary,
             String privateNote,
             List<ConversationItem> recentConversation,

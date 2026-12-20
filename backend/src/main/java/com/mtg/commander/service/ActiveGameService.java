@@ -1,6 +1,10 @@
 package com.mtg.commander.service;
 
 import com.mtg.commander.model.GameSession;
+import com.mtg.commander.model.AccessLeaseStatus;
+import com.mtg.commander.model.AccessRequestStatus;
+import com.mtg.commander.repository.AccessLeaseRepository;
+import com.mtg.commander.repository.AccessRequestRepository;
 import com.mtg.commander.repository.GameSessionRepository;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -11,13 +15,24 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 
 @Service
 public class ActiveGameService {
     private final GameSessionRepository gameSessions;
+    private final AccessRequestRepository requests;
+    private final AccessLeaseRepository leases;
+    private final Clock clock;
 
-    public ActiveGameService(GameSessionRepository gameSessions) {
+    public ActiveGameService(GameSessionRepository gameSessions, AccessRequestRepository requests,
+                             AccessLeaseRepository leases, Clock clock) {
         this.gameSessions = gameSessions;
+        this.requests = requests;
+        this.leases = leases;
+        this.clock = clock;
     }
 
     @Transactional
@@ -32,10 +47,18 @@ public class ActiveGameService {
             return;
         }
 
-        activeSessions.forEach(active -> active.setActiveGame(false));
+        Instant now = clock.instant();
+        activeSessions.forEach(active -> {
+            active.setActiveGame(false);
+            active.setInactiveSince(now);
+        });
         gameSessions.flush();
-        session.setActiveGame(true);
-        gameSessions.saveAndFlush(session);
+        GameSession target = gameSessions.findByIdForUpdate(session.getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Game session not found."));
+        resumePermissions(target, now);
+        target.setActiveGame(true);
+        target.setInactiveSince(null);
+        gameSessions.saveAndFlush(target);
     }
 
     @Transactional
@@ -44,8 +67,32 @@ public class ActiveGameService {
         if (activeSessions.isEmpty()) {
             return;
         }
-        activeSessions.forEach(active -> active.setActiveGame(false));
+        Instant now = clock.instant();
+        activeSessions.forEach(active -> {
+            active.setActiveGame(false);
+            active.setInactiveSince(now);
+        });
         gameSessions.flush();
+    }
+
+    @Transactional
+    public Optional<GameSession> activeGameForUpdate() {
+        return gameSessions.findAllByActiveGameTrue().stream()
+                .filter(session -> !session.isDefaultTemplate()).findFirst();
+    }
+
+    private void resumePermissions(GameSession game, Instant now) {
+        Instant pausedAt = game.getInactiveSince();
+        if (pausedAt == null || !now.isAfter(pausedAt)) {
+            return;
+        }
+        Duration paused = Duration.between(pausedAt, now);
+        requests.findByGameSessionIdAndStatusOrderByCreatedAtAsc(game.getId(), AccessRequestStatus.PENDING)
+                .stream().filter(request -> request.getExpiresAt().isAfter(pausedAt))
+                .forEach(request -> request.setExpiresAt(request.getExpiresAt().plus(paused)));
+        leases.findByGameSessionIdAndStatusOrderByCreatedAtAsc(game.getId(), AccessLeaseStatus.ACTIVE)
+                .stream().filter(lease -> lease.getExpiresAt().isAfter(pausedAt))
+                .forEach(lease -> lease.setExpiresAt(lease.getExpiresAt().plus(paused)));
     }
 
     @Transactional(readOnly = true)

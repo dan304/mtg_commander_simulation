@@ -3,6 +3,7 @@ package com.mtg.commander.webapp;
 import com.mtg.commander.dto.OrchestratorDtos.*;
 import com.mtg.commander.service.DecisionRoutingService;
 import com.mtg.commander.service.OrchestratorService;
+import com.mtg.commander.service.PublicGameEventService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -19,11 +20,27 @@ public class OrchestratorController {
 
     private final OrchestratorService orchestratorService;
     private final DecisionRoutingService decisionRoutingService;
+    private final PublicGameEventService publicEvents;
 
     public OrchestratorController(OrchestratorService orchestratorService,
-                                  DecisionRoutingService decisionRoutingService) {
+                                  DecisionRoutingService decisionRoutingService, PublicGameEventService publicEvents) {
         this.orchestratorService = orchestratorService;
         this.decisionRoutingService = decisionRoutingService;
+        this.publicEvents = publicEvents;
+    }
+
+    public record PublicEventRequest(String description) {
+    }
+
+    @GetMapping("/events")
+    public List<RecentEvent> recentEvents(@RequestParam String slotKey) {
+        return publicEvents.recentForActiveGame(slotKey);
+    }
+
+    @PostMapping("/events")
+    public ResponseEntity<Void> addPublicEvent(@RequestParam String slotKey, @RequestBody PublicEventRequest request) {
+        publicEvents.addManual(slotKey, request == null ? null : request.description());
+        return ResponseEntity.status(HttpStatus.CREATED).build();
     }
 
     /**
@@ -35,6 +52,14 @@ public class OrchestratorController {
             @RequestParam(required = false) String slotKey) {
         CreateDecisionResponse response = orchestratorService.createDecision(request, slotKey);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    @PostMapping("/decisions/choice")
+    public ResponseEntity<CreateDecisionResponse> createChoiceDecision(
+            @RequestBody CreateChoiceDecisionRequest request,
+            @RequestParam(required = false) String slotKey) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(orchestratorService.createChoiceDecision(request, slotKey));
     }
 
     /**

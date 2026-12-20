@@ -7,10 +7,14 @@ import com.mtg.commander.model.GameCardInstance;
 import com.mtg.commander.model.PlayerGameState;
 import com.mtg.commander.model.AiAdminQueueItem;
 import com.mtg.commander.dto.AiAdminQueueDtos;
+import com.mtg.commander.dto.BattlefieldFeatureDtos.CreateTokenRequest;
 import com.mtg.commander.repository.DecisionQueueRepository;
 import com.mtg.commander.repository.AiAdminQueueItemRepository;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.JsonNode;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -18,7 +22,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.io.IOException;
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -38,19 +44,29 @@ public class ActionProposalService {
     private final Clock clock;
     private final AiAdminQueueItemRepository queueItems;
     private final ObjectMapper objectMapper;
+    private final EntityManager entityManager;
+    private final PublicGameEventService publicEvents;
+    private final BattlefieldFeatureService battlefield;
+    private final AiLeaseService leases;
 
     public ActionProposalService(ActiveGameService activeGames,
                                  OrchestratorService orchestratorService,
                                  DecisionQueueRepository decisionQueueRepository,
                                  AiAdminQueueItemRepository queueItems,
                                  Clock clock,
-                                 ObjectMapper objectMapper) {
+                                 ObjectMapper objectMapper, EntityManager entityManager,
+                                 PublicGameEventService publicEvents, BattlefieldFeatureService battlefield,
+                                 AiLeaseService leases) {
         this.activeGames = activeGames;
         this.orchestratorService = orchestratorService;
         this.decisionQueueRepository = decisionQueueRepository;
         this.queueItems = queueItems;
         this.clock = clock;
         this.objectMapper = objectMapper;
+        this.entityManager = entityManager;
+        this.publicEvents = publicEvents;
+        this.battlefield = battlefield;
+        this.leases = leases;
     }
 
     /**
@@ -252,6 +268,103 @@ public class ActionProposalService {
         );
     }
 
+    @Transactional
+    public ActionProposalResponse proposeTokens(int playerSeat, ProposeTokenRequest request) {
+        if (request == null || request.token() == null || request.token().playerSeatId() != playerSeat
+                || request.token().quantity() < 1 || request.token().quantity() > 99
+                || request.token().name() == null || request.token().name().isBlank()
+                || request.token().name().length() > 255 || request.token().copySourceInstanceId() != null
+                || request.token().power() == null || !request.token().power().matches("[0-9]{1,40}")
+                || request.token().toughness() == null || !request.token().toughness().matches("[0-9]{1,40}")
+                || request.token().types() == null || request.token().types().isEmpty()
+                || request.token().types().stream().anyMatch(type -> type == null || type.isBlank() || type.length() > 50)
+                || String.join(" ", request.token().types()).length() > 245
+                || request.token().colours() == null || request.token().colours().stream().anyMatch(
+                        colour -> colour == null || !List.of("White", "Blue", "Black", "Red", "Green", "Colourless").contains(colour))
+                || request.token().keywords() == null || request.token().keywords().stream().anyMatch(
+                        keyword -> keyword == null || keyword.isBlank() || keyword.length() > 100)
+                || String.join(", ", request.token().keywords()).length() > 4000
+                || (request.reasoning() != null && request.reasoning().length() > 4000)) {
+            throw badRequest("Valid token details, player seat, and quantity from 1 to 99 are required.");
+        }
+        requirePlayer(activeGames.getActiveGame(), playerSeat);
+        CreateTokenRequest token = request.token();
+        CreateDecisionResponse response = orchestratorService.createDecision(new CreateDecisionRequest(
+                playerSeat, DecisionQueueItem.TYPE_PLAYER_ACTION, "Create " + token.quantity()
+                        + " " + token.name().trim() + " token(s); type " + String.join(", ", token.types())
+                        + ", " + token.power() + "/" + token.toughness()
+                        + ", abilities " + String.join(", ", token.keywords())
+                        + ", colours " + String.join(", ", token.colours())
+                        + ", legendary: " + token.legendary() + ", temporary: " + token.temporary()
+                        + ". Reason: " + (request.reasoning() == null ? "" : request.reasoning().trim())));
+        setActionPayload(response.decisionId(), Map.of("action", "CREATE_TOKENS", "token", token,
+                "reasoning", request.reasoning() == null ? "" : request.reasoning().trim()));
+        return new ActionProposalResponse(response.decisionId(), "PENDING_ADMIN_REVIEW",
+                "Token proposal submitted for admin review", response.createdAt());
+    }
+
+    @Transactional
+    public ActionProposalResponse proposeCounters(int playerSeat, long cardInstanceId, String counterType,
+                                                  int amount, String reasoning) {
+        if (counterType == null || counterType.isBlank() || counterType.trim().length() > 40
+                || amount < 1 || amount > 99 || (reasoning != null && reasoning.length() > 4000)) {
+            throw badRequest("A counter type of at most 40 characters and an amount from 1 to 99 are required.");
+        }
+        GameSession game = activeGames.getActiveGame();
+        requirePlayer(game, playerSeat);
+        GameCardInstance target = game.getPlayers().stream()
+                .flatMap(player -> java.util.stream.Stream.concat(player.getBattlefield().stream(),
+                        player.getLands().stream()))
+                .filter(card -> card.getId() != null && card.getId() == cardInstanceId)
+                .findFirst()
+                .orElseThrow(() -> badRequest("The counter target is not on any battlefield."));
+        CreateDecisionResponse response = orchestratorService.createDecision(new CreateDecisionRequest(
+                playerSeat, DecisionQueueItem.TYPE_PLAYER_ACTION, "Add " + amount + " " + counterType.trim()
+                + " counter(s) to " + target.getName() + " (" + cardInstanceId + "). Reason: "
+                + (reasoning == null ? "" : reasoning.trim())));
+        setActionPayload(response.decisionId(), Map.of("action", "ADD_COUNTERS", "cardInstanceId", cardInstanceId,
+                "counterType", counterType.trim(), "amount", amount));
+        return new ActionProposalResponse(response.decisionId(), "PENDING_ADMIN_REVIEW",
+                "Counter proposal submitted for admin review", response.createdAt());
+    }
+
+    @Transactional
+    public ActionProposalResponse proposeLibraryChoice(int playerSeat, long leaseId,
+                                                       List<Long> keep, List<Long> other) {
+        int use = leases.validateLibraryChoice(leaseId, playerSeat, keep, other);
+        GameSession game = activeGames.getActiveGame();
+        AiLeaseService.LibraryPreview preview = leases.libraryPreviews(game.getId(), playerSeat).stream()
+                .filter(item -> item.leaseId() == leaseId).findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "The library preview is unavailable."));
+        String cards = preview.cards().stream().map(card -> card.instanceId() + ": " + card.name())
+                .collect(java.util.stream.Collectors.joining(", "));
+        CreateDecisionResponse response = orchestratorService.createDecision(new CreateDecisionRequest(
+                playerSeat, DecisionQueueItem.TYPE_PLAYER_ACTION, preview.scope() + " for player "
+                + preview.targetSeat() + "; preview: " + cards + "; keep on top (in order): " + keep
+                + (preview.scope() == com.mtg.commander.model.AccessScope.SCRY ? "; bottom: " : "; graveyard: ")
+                + other));
+        setActionPayload(response.decisionId(), Map.of("action", "LIBRARY_CHOICE", "leaseId", leaseId,
+                "use", use, "keep", keep, "other", other));
+        return new ActionProposalResponse(response.decisionId(), "PENDING_ADMIN_REVIEW",
+                "Library choice submitted for admin review", response.createdAt());
+    }
+
+    @Transactional
+    public ActionProposalResponse proposeSearchChoice(int playerSeat, long leaseId, List<Long> cardIds) {
+        AiLeaseService.SearchChoice choice = leases.validateSearchChoice(leaseId, playerSeat, cardIds);
+        String cards = choice.cards().stream().map(card -> card.instanceId() + ": " + card.name())
+                .collect(java.util.stream.Collectors.joining(", "));
+        CreateDecisionResponse response = orchestratorService.createSearchDecision(new CreateDecisionRequest(
+                playerSeat, DecisionQueueItem.TYPE_PLAYER_ACTION, "Search player " + choice.targetSeat()
+                + "'s library; destination: " + choice.options().destination()
+                + "; reveal: " + choice.options().reveal() + "; shuffle: " + choice.options().shuffle()
+                + "; tapped: " + choice.options().tapped() + "; selected in order: " + cards));
+        setActionPayload(response.decisionId(), Map.of("action", "SEARCH_CHOICE", "leaseId", leaseId,
+                "use", choice.use(), "cards", cardIds));
+        return new ActionProposalResponse(response.decisionId(), "PENDING_ADMIN_REVIEW",
+                "Search choice submitted for admin review", response.createdAt());
+    }
+
     /**
      * Approve an action proposal (called by admin).
      */
@@ -263,10 +376,185 @@ public class ActionProposalService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, 
                         "Decision not found"));
 
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED,
-                "Action execution is not yet available; the proposal remains pending.");
+        if (item.getActionPayload() == null) {
+            throw badRequest("This decision is not an executable action proposal.");
+        }
+        JsonNode payload;
+        try {
+            payload = objectMapper.readTree(item.getActionPayload());
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("Could not read the stored action proposal.", exception);
+        }
+        if (payload == null || !payload.isObject() || !payload.path("action").isTextual()) {
+            throw new IllegalStateException("The stored action proposal is invalid.");
+        }
+        entityManager.lock(game, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+        PlayerGameState player = requirePlayer(game, item.getPlayerSeat());
+        String action = payload.path("action").asText();
+        switch (action) {
+            case "CAST_SPELL" -> executeCast(game, player, payload);
+            case "ATTACK" -> executeAttack(game, player, payload);
+            case "PHASE_ADVANCE" -> executePhase(game, player, payload);
+            case "CREATE_TOKENS" -> executeTokens(game, player, payload);
+            case "LIBRARY_CHOICE" -> {
+                try {
+                    long leaseId = payload.required("leaseId").longValue();
+                    int use = payload.required("use").intValue();
+                    List<Long> keep = objectMapper.readerForListOf(Long.class).readValue(payload.required("keep"));
+                    List<Long> other = objectMapper.readerForListOf(Long.class).readValue(payload.required("other"));
+                    leases.executeLibraryChoice(leaseId, player.getPlayerId(), use, keep, other);
+                } catch (IOException | IllegalArgumentException exception) {
+                    throw new IllegalStateException("The stored library choice is invalid.", exception);
+                }
+            }
+            case "SEARCH_CHOICE" -> {
+                try {
+                    long leaseId = payload.required("leaseId").longValue();
+                    int use = payload.required("use").intValue();
+                    List<Long> cards = objectMapper.readerForListOf(Long.class).readValue(payload.required("cards"));
+                    leases.executeSearchChoice(leaseId, player.getPlayerId(), use, cards);
+                } catch (IOException | IllegalArgumentException exception) {
+                    throw new IllegalStateException("The stored search choice is invalid.", exception);
+                }
+            }
+            case "ADD_COUNTERS" -> battlefield.addCountersToCard(game.getSlotKey(),
+                    payload.path("cardInstanceId").asLong(), payload.path("counterType").asText(),
+                    payload.path("amount").asInt());
+            case "CHOICE" -> throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED,
+                    "This generic choice has no defined game action; it remains pending.");
+            default -> throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED,
+                    "This action is not supported; the proposal remains pending.");
+        }
+        orchestratorService.resolveExecutedAction(decisionId);
+        entityManager.flush();
     }
 
+    private void executeTokens(GameSession game, PlayerGameState player, JsonNode payload) {
+        CreateTokenRequest request;
+        try {
+            request = objectMapper.treeToValue(payload.path("token"), CreateTokenRequest.class);
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("The stored token proposal is invalid.", exception);
+        }
+        if (request == null || request.playerSeatId() != player.getPlayerId() || request.copySourceInstanceId() != null) {
+            throw new IllegalStateException("The stored token proposal has an invalid owner.");
+        }
+        battlefield.createTokens(game.getSlotKey(), request);
+    }
+
+    private void executeCast(GameSession game, PlayerGameState player, JsonNode payload) {
+        String name = requiredText(payload, "cardName");
+        List<GameCardInstance> matching = player.getHand().stream()
+                .filter(card -> name.equalsIgnoreCase(card.getName())).toList();
+        if (matching.size() != 1) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "The proposed card is missing or ambiguous in the player's hand.");
+        }
+        String target = requiredTextAllowEmpty(payload, "targetPermanentId");
+        if (!target.isEmpty()) {
+            long id;
+            try {
+                id = Long.parseLong(target);
+            } catch (NumberFormatException exception) {
+                throw new IllegalStateException("The stored target ID is invalid.", exception);
+            }
+            if (game.getPlayers().stream().flatMap(state -> state.getBattlefield().stream())
+                    .noneMatch(card -> Long.valueOf(id).equals(card.getId()))) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "The proposed target is no longer on the battlefield.");
+            }
+        }
+        GameCardInstance card = matching.get(0);
+        String type = card.getTypeLine() == null ? "" : card.getTypeLine().toLowerCase(Locale.ROOT);
+        if (type.isBlank() || type.contains("land")) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The proposed card is not a supported spell.");
+        }
+        player.getHand().remove(card);
+        card.setFaceDown(false);
+        if (type.contains("instant") || type.contains("sorcery")) {
+            player.getGraveyard().add(card);
+        } else {
+            player.getBattlefield().add(card);
+            card.setSummoningSick(true);
+        }
+        publicEvents.recordAutomatic(game, "Player " + player.getPlayerId() + " played " + card.getName()
+                + "; mana payment and effects require manual resolution.");
+    }
+
+    private void executeAttack(GameSession game, PlayerGameState player, JsonNode payload) {
+        int target;
+        List<Long> ids;
+        try {
+            target = Integer.parseInt(requiredText(payload, "targetPlayerSeat"));
+            JsonNode array = objectMapper.readTree(requiredText(payload, "attackerCardIds"));
+            if (array == null || !array.isArray()) {
+                throw new IllegalStateException("The stored attacker list is invalid.");
+            }
+            ids = new ArrayList<>();
+            for (JsonNode value : array) {
+                if (!value.canConvertToLong()) {
+                    throw new IllegalStateException("The stored attacker ID is invalid.");
+                }
+                ids.add(value.longValue());
+            }
+        } catch (JsonProcessingException | NumberFormatException exception) {
+            throw new IllegalStateException("The stored attack proposal is invalid.", exception);
+        }
+        if (game.getCurrentPlayer() == null || game.getCurrentPlayer().getPlayerId() != player.getPlayerId()
+                || ids.isEmpty() || ids.size() > 99 || ids.stream().distinct().count() != ids.size()
+                || target == player.getPlayerId() || game.getPlayerById(target) == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The attack proposal is no longer valid.");
+        }
+        List<GameCardInstance> attackers = player.getBattlefield().stream()
+                .filter(card -> ids.contains(card.getId())).toList();
+        if (attackers.size() != ids.size() || attackers.stream().anyMatch(card -> card.isFaceDown()
+                || card.isTapped() || !com.mtg.commander.model.ManaPayment.isCreature(card)
+                || (card.isSummoningSick() && !hasKeyword(card, "haste")))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "An attacker is no longer an available creature.");
+        }
+        attackers.stream().filter(card -> !hasKeyword(card, "vigilance"))
+                .forEach(card -> card.setTapped(true));
+        publicEvents.recordAutomatic(game, "Player " + player.getPlayerId() + " declared " + ids.size()
+                + " attacker(s) against player " + target + "; combat requires manual resolution.");
+    }
+
+    private static boolean hasKeyword(GameCardInstance card, String keyword) {
+        return card.getText() != null && java.util.regex.Pattern.compile(
+                "(?im)^\\s*(?:[a-z ]+,\\s*)*" + keyword
+                        + "(?:\\s*,[^.\\n]*)?(?:\\s*\\([^\\n]*\\))?\\s*$").matcher(card.getText()).find();
+    }
+
+    private void executePhase(GameSession game, PlayerGameState player, JsonNode payload) {
+        if (game.getCurrentPlayer() == null || game.getCurrentPlayer().getPlayerId() != player.getPlayerId()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only the active player can request a phase change.");
+        }
+        String phase = switch (requiredText(payload, "targetPhase")) {
+            case "UPKEEP" -> "Upkeep";
+            case "DRAW" -> "Draw";
+            case "MAIN_PHASE_1" -> "Main";
+            case "BEGINNING_COMBAT" -> "Combat";
+            case "MAIN_PHASE_2" -> "Main 2";
+            case "END_STEP" -> "End Step";
+            default -> throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED,
+                    "The game does not represent that phase; the proposal remains pending.");
+        };
+        game.setCurrentPhase(phase);
+        publicEvents.recordAutomatic(game, "Player " + player.getPlayerId() + " advanced to " + phase + ".");
+    }
+
+    private static String requiredText(JsonNode payload, String field) {
+        String value = requiredTextAllowEmpty(payload, field);
+        if (value.isBlank()) {
+            throw new IllegalStateException("The stored action is missing " + field + ".");
+        }
+        return value;
+    }
+
+    private static String requiredTextAllowEmpty(JsonNode payload, String field) {
+        if (!payload.path(field).isTextual()) {
+            throw new IllegalStateException("The stored action is missing " + field + ".");
+        }
+        return payload.path(field).asText();
+    }
     /**
      * Reject an action proposal (called by admin).
      */
@@ -302,7 +590,7 @@ public class ActionProposalService {
         queueItems.save(feedback);
     }
 
-    private void setActionPayload(long decisionId, Map<String, String> payload) {
+    private void setActionPayload(long decisionId, Map<String, ?> payload) {
         GameSession game = activeGames.getActiveGame();
         DecisionQueueItem item = decisionQueueRepository.findByIdAndGameSessionId(decisionId, game.getId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,

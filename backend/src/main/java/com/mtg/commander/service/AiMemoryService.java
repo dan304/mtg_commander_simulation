@@ -19,6 +19,7 @@ import java.util.List;
 @Service
 public class AiMemoryService {
     public static final int MAX_NOTE_LENGTH = 4096;
+    public static final int OUTDATED_AFTER_TURNS = 4;
 
     private final ActiveGameService activeGameService;
     private final AiPrivateNoteRepository notes;
@@ -39,7 +40,14 @@ public class AiMemoryService {
     public record RevealedInformation(Long gameSessionId, int recipientSeat, String sourceCardName,
                                       int targetSeat, int turnNumber, String zone, Long cardInstanceId,
                                       String cardName, String cardText, String manaCost, String typeLine,
-                                      Instant observedAt) {
+                                      Instant observedAt, boolean outdated) {
+        public RevealedInformation(Long gameSessionId, int recipientSeat, String sourceCardName,
+                                   int targetSeat, int turnNumber, String zone, Long cardInstanceId,
+                                   String cardName, String cardText, String manaCost, String typeLine,
+                                   Instant observedAt) {
+            this(gameSessionId, recipientSeat, sourceCardName, targetSeat, turnNumber, zone, cardInstanceId,
+                    cardName, cardText, manaCost, typeLine, observedAt, false);
+        }
     }
 
     @Transactional(readOnly = true)
@@ -79,11 +87,30 @@ public class AiMemoryService {
     }
 
     @Transactional(readOnly = true)
+    public List<RevealedInformation> getRevealedInformation(int seat, boolean includeOutdated) {
+        if (includeOutdated) {
+            return getRevealedInformation(seat);
+        }
+        GameSession game = activeGameService.getActiveGame();
+        return observations.findByGameSessionIdAndRecipientSeatAndOutdatedFalseOrderByObservedAtAsc(
+                        game.getId(), seat).stream()
+                .map(AiMemoryService::toRevealedInformation)
+                .toList();
+    }
+
+    /** Only current memories; observations older than {@link #OUTDATED_AFTER_TURNS} turns are excluded. */
+    @Transactional(readOnly = true)
     public List<RevealedInformation> getRecentRevealedInformation(long gameId, int seat) {
-        return observations.findByGameSessionIdAndRecipientSeatOrderByObservedAtDescIdDesc(
+        return observations.findByGameSessionIdAndRecipientSeatAndOutdatedFalseOrderByObservedAtDescIdDesc(
                         gameId, seat, PageRequest.of(0, 20)).stream()
                 .map(AiMemoryService::toRevealedInformation)
                 .toList();
+    }
+
+    /** Marks memories recorded at least four turns before {@code currentTurn} as outdated. */
+    @Transactional
+    public int markOutdated(long gameId, int currentTurn) {
+        return observations.markOutdated(gameId, currentTurn - OUTDATED_AFTER_TURNS);
     }
 
     @Transactional
@@ -118,6 +145,6 @@ public class AiMemoryService {
                 observation.getSourceCardName(), observation.getTargetSeat(), observation.getTurnNumber(),
                 observation.getZone(), observation.getCardInstanceId(), observation.getCardName(),
                 observation.getCardText(), observation.getManaCost(), observation.getTypeLine(),
-                observation.getObservedAt());
+                observation.getObservedAt(), observation.isOutdated());
     }
 }

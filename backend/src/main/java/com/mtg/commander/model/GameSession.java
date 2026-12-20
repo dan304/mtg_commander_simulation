@@ -69,6 +69,9 @@ public class GameSession {
     @Column(name = "active_game", nullable = false)
     private boolean activeGame;
 
+    @Column(name = "inactive_since")
+    private Instant inactiveSince;
+
     @Column(name = "mulligan_closed", nullable = false)
     private boolean mulliganClosed;
 

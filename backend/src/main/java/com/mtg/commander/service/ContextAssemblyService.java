@@ -16,8 +16,6 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
-import java.util.LinkedHashMap;
 
 /**
  * Service responsible for assembling context for AI prompts.
@@ -32,20 +30,26 @@ public class ContextAssemblyService {
     private final DecisionHistoryRepository decisionHistory;
     private final AiMemoryService aiMemoryService;
     private final AiConversationService aiConversationService;
+    private final PublicGameEventService publicEvents;
     private final ObjectMapper objectMapper;
+    private final AiLeaseService leases;
 
     public ContextAssemblyService(ActiveGameService activeGames,
                                   AiGameInformationService gameInformation,
                                   DecisionHistoryRepository decisionHistory,
                                   AiMemoryService aiMemoryService,
                                   AiConversationService aiConversationService,
-                                  ObjectMapper objectMapper) {
+                                  PublicGameEventService publicEvents,
+                                  ObjectMapper objectMapper,
+                                  AiLeaseService leases) {
         this.activeGames = activeGames;
         this.gameInformation = gameInformation;
         this.decisionHistory = decisionHistory;
         this.aiMemoryService = aiMemoryService;
         this.aiConversationService = aiConversationService;
+        this.publicEvents = publicEvents;
         this.objectMapper = objectMapper;
+        this.leases = leases;
     }
 
     /**
@@ -95,8 +99,10 @@ public class ContextAssemblyService {
                         item.getDecisionText(), item.getResult(), item.getRejectionReason(),
                         item.getCreatedAt(), item.getResolvedAt()))
                 .toList();
-        List<AiGameDtos.PlayableCard> playableCards = gameInformation.playableCardsForPlayer(game, playerSeat);
-        String myManaBase = getMyManaBase(game, playerSeat);
+        boolean usesMtgMana = "MTG".equalsIgnoreCase(gameOverview.manaRule());
+        List<AiGameDtos.PlayableCard> playableCards = usesMtgMana
+                ? gameInformation.playableCardsForPlayer(game, playerSeat) : List.of();
+        List<ManaPayment.ManaSource> myManaBase = usesMtgMana ? getMyManaBase(game, playerSeat) : List.of();
         String longTermSummary = aiConversationService.getSummary(game.getId(), playerSeat);
         String privateNote = aiMemoryService.getNote(game.getId(), playerSeat).content();
         List<ConversationItem> recentConversation = aiConversationService.recentConversation(game.getId(), playerSeat);
@@ -105,7 +111,7 @@ public class ContextAssemblyService {
         AiContext context = new AiContext(
                 gameOverview,
                 battlefieldSummary,
-                List.of(),
+                publicEvents.recent(game.getId()),
                 publicPlayers,
                 myHand,
                 myForetold,
@@ -120,7 +126,12 @@ public class ContextAssemblyService {
         );
 
         // Format as prompt string
-        return formatPrompt(context, playerSeat, message);
+        return formatPrompt(context, playerSeat, message)
+                + "\n=== YOUR ACTIVE LIBRARY PREVIEWS ===\n"
+                + asJson(leases.libraryPreviews(game.getId(), playerSeat)) + "\n"
+                + "=== YOUR ACTIVE SEARCH PREVIEWS ===\n"
+                + asJson(leases.searchPreviews(game.getId(), playerSeat)) + "\n"
+                + AiActionCallService.instructions(game, playerSeat);
     }
 
     /**
@@ -137,7 +148,12 @@ public class ContextAssemblyService {
                 game.getTurnNumber(),
                 activePlayerSeat,
                 game.getCurrentPhase(),
-                stackSize
+                stackSize,
+                game.getGameMode(),
+                game.getPlayerCount(),
+                game.getStartingLife(),
+                game.getManaRule() == null || game.getManaRule().isBlank() ? "MTG" : game.getManaRule(),
+                game.getPeaceTimeTurns()
         );
     }
 
@@ -159,45 +175,13 @@ public class ContextAssemblyService {
     /**
      * Get the player's mana base summary.
      */
-    private String getMyManaBase(GameSession game, int playerSeat) {
+    private List<ManaPayment.ManaSource> getMyManaBase(GameSession game, int playerSeat) {
         PlayerGameState player = game.getPlayers().stream()
                 .filter(state -> state.getPlayerId() == playerSeat)
                 .findFirst()
-                .orElse(null);
-        if (player == null) {
-            return "{}";
-        }
-        Map<String, Integer> mana = untappedMana(player);
-        return asJson(mana);
-    }
-
-    private Map<String, Integer> untappedMana(PlayerGameState player) {
-        Map<String, Integer> mana = new LinkedHashMap<>();
-        for (GameCardInstance land : player.getLands()) {
-            if (land.isTapped() || land.isFaceDown()) {
-                continue;
-            }
-            String line = (land.getName() == null ? "" : land.getName()).toLowerCase(Locale.ROOT)
-                    + " " + (land.getText() == null ? "" : land.getText()).toLowerCase(Locale.ROOT);
-            if (line.contains("plains") || line.contains("{w}") || line.contains("white")) {
-                mana.merge("W", 1, Integer::sum);
-            } else if (line.contains("island") || line.contains("{u}") || line.contains("blue")) {
-                mana.merge("U", 1, Integer::sum);
-            } else if (line.contains("swamp") || line.contains("{b}") || line.contains("black")) {
-                mana.merge("B", 1, Integer::sum);
-            } else if (line.contains("mountain") || line.contains("{r}") || line.contains("red")) {
-                mana.merge("R", 1, Integer::sum);
-            } else if (line.contains("forest") || line.contains("{g}") || line.contains("green")) {
-                mana.merge("G", 1, Integer::sum);
-            } else if (line.contains("any color") || line.contains("any colour")) {
-                mana.merge("ANY", 1, Integer::sum);
-            } else if (line.contains("add {c}") || line.contains("colorless")) {
-                mana.merge("C", 1, Integer::sum);
-            } else {
-                mana.merge("ANY", 1, Integer::sum);
-            }
-        }
-        return mana;
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Player not found in game."));
+        return ManaPayment.availableSources(player.getLands(), player.getBattlefield(), player.getLifePoints(),
+                ManaPayment.commanderColours(player.getCommander()));
     }
 
     /**
@@ -216,6 +200,11 @@ public class ContextAssemblyService {
               .append(", Phase: ").append(context.gameOverview().currentPhase()).append("\n");
         prompt.append("Active Player: ").append(context.gameOverview().activePlayerSeat() == null
                 ? "Unknown" : context.gameOverview().activePlayerSeat()).append("\n");
+        prompt.append("Game mode: ").append(context.gameOverview().gameMode())
+              .append(", Players: ").append(context.gameOverview().playerCount())
+              .append(", Starting life: ").append(context.gameOverview().startingLife())
+              .append(", Mana rule: ").append(context.gameOverview().manaRule())
+              .append(", Peace time turns: ").append(context.gameOverview().peaceTimeTurns()).append("\n");
         prompt.append("Stack Size: ").append(context.gameOverview().stackSize() == null
                 ? "Unknown" : context.gameOverview().stackSize()).append("\n\n");
         
@@ -240,19 +229,33 @@ public class ContextAssemblyService {
         prompt.append("Each player's hand and library are represented by counts only. ")
                 .append("Face-down cards are placeholders.\n");
         prompt.append(asJson(context.publicPlayers())).append("\n");
-        prompt.append("Recent public game events: Unknown (not recorded).\n\n");
+        prompt.append("=== RECENT PUBLIC EVENTS ===\n");
+        prompt.append("Only recorded events are shown; manual game moves may be missing. ")
+                .append("Admin entries are reports, not independently verified actions.\n");
+        prompt.append(asJson(context.recentEvents())).append("\n\n");
         
         // Private Information
         prompt.append("=== YOUR PRIVATE INFORMATION ===\n");
         prompt.append("Your Hand: ").append(asJson(context.myHand())).append("\n");
         prompt.append("Your face-down foretold cards: ").append(asJson(context.myForetold())).append("\n");
         
-        prompt.append("Playable Cards (mana estimate, independently assessed): ")
-                .append(asJson(context.playableCards())).append("\n");
-        prompt.append("Your Mana Base: ").append(context.myManaBase()).append("\n\n");
+        if ("MTG".equalsIgnoreCase(context.gameOverview().manaRule())) {
+            prompt.append("Playable Cards (mana estimate, independently assessed): ")
+                    .append(asJson(context.playableCards())).append("\n");
+            prompt.append("These are estimates, not legal-action checks. Land drops, timing, additional and alternative ")
+                    .append("costs, mana already in a pool and other unsupported abilities are not verified; ")
+                    .append("X is estimated as zero and life is not paid for Phyrexian mana.\n");
+            prompt.append("Your estimated available mana sources: ").append(asJson(context.myManaBase())).append("\n");
+            prompt.append("Each source can be tapped once; its options are alternatives, not additive. ")
+                    .append("lifeCost is damage from the source; creatureSpellOnly limits that option. ")
+                    .append("Unrecognized abilities are omitted.\n\n");
+        } else {
+            prompt.append("Playable cards and mana availability: Unknown (mana rule is not supported by the estimator).\n\n");
+        }
 
         prompt.append("=== YOUR PREVIOUSLY REVEALED INFORMATION ===\n");
-        prompt.append("Historical observations only; cards may have moved or changed since they were revealed.\n");
+        prompt.append("Historical observations only; cards may have moved or changed since they were revealed. "
+                + "Memories become outdated and disappear after 4 turns.\n");
         for (PrivateObservation observation : context.myObservations()) {
             prompt.append("- Turn ").append(observation.turnNumber()).append(", player ")
                     .append(observation.targetSeat()).append(", zone ").append(asJson(observation.zone()))
@@ -299,7 +302,15 @@ public class ContextAssemblyService {
         if (context.currentDecision() != null) {
             prompt.append("=== CURRENT DECISION ===\n");
             prompt.append("Type: ").append(context.currentDecision().decisionType()).append("\n");
-            prompt.append("Reason: ").append(context.currentDecision().decisionReason()).append("\n\n");
+            prompt.append("Reason: ").append(context.currentDecision().decisionReason()).append("\n");
+            if (context.currentDecision().choiceOptions() != null
+                    && !context.currentDecision().choiceOptions().isEmpty()) {
+                prompt.append("Choose exactly ONE of these options. Respond with exactly two actions: "
+                        + "CHOOSE_OPTION {\"optionNumber\":N,\"reasoning\":\"why\"} and the request the option names, "
+                        + "using exactly the option's values.\n")
+                        .append(ChoiceDecisions.describe(context.currentDecision().choiceOptions()));
+            }
+            prompt.append("\n");
         }
         
         // User Message

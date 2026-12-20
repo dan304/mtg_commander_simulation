@@ -1,4 +1,5 @@
 import { EMPTY, of, Subject, throwError } from 'rxjs';
+import { fakeAsync, tick } from '@angular/core/testing';
 import { Player } from '../../entities/Player';
 import { Card } from '../../entities/Card';
 import { CounterType } from '../../entities/CounterType';
@@ -6,6 +7,7 @@ import { CardDetailViewerComponent } from '../shared/card-detail-viewer/card-det
 import { Phase } from '../../entities/Phase';
 import { GameStateApiService, GameStateDto, LoadedGameState } from '../../services/GameStateApiService';
 import { SharedService } from '../shared.service';
+import { ActiveGameAdministrationApiService } from '../../services/ActiveGameAdministrationApiService';
 import { GamePageComponent } from './game-page.component';
 import { GameMenuService } from '../game-menu.service';
 
@@ -16,20 +18,79 @@ describe('GamePageComponent game loading', () => {
   ];
   let api: jasmine.SpyObj<GameStateApiService>;
   let shared: jasmine.SpyObj<SharedService>;
+  let adminApi: jasmine.SpyObj<ActiveGameAdministrationApiService>;
   let component: GamePageComponent;
 
   beforeEach(() => {
-    api = jasmine.createSpyObj('GameStateApiService', ['load', 'hydrate', 'save', 'saveLatest', 'getPlannedPlay']);
+    api = jasmine.createSpyObj('GameStateApiService', [
+      'load', 'hydrate', 'save', 'saveLatest', 'getPlannedPlay', 'getPlayableCardIndices'
+    ]);
     api.getPlannedPlay.and.returnValue(of(null));
+    api.getPlayableCardIndices.and.returnValue(of([]));
     shared = jasmine.createSpyObj('SharedService', ['getSaveSlots']);
     shared.getSaveSlots.and.returnValue(of(slots));
+    adminApi = jasmine.createSpyObj('ActiveGameAdministrationApiService', ['deleteAllQueueItems']);
+    adminApi.deleteAllQueueItems.and.returnValue(of(undefined));
     api.load.and.callFake(slot => of({ slotKey: slot } as GameStateDto));
     api.hydrate.and.callFake(dto => ({
       slotKey: dto.slotKey, turnNumber: 1, currentPhase: Phase.UPKEEP, currentPlayer: 1, version: 1,
       players: [1, 2, 3, 4].map(id => new Player(`Player ${id}`, id))
     } as LoadedGameState));
-    component = new GamePageComponent(api, shared, new GameMenuService());
+    component = new GamePageComponent(api, shared, new GameMenuService(), adminApi);
   });
+
+  afterEach(() => component.ngOnDestroy());
+
+  it('updates the scry library without accepting an unrelated newer game version', () => {
+    component.loadedSlot = 'old';
+    component.gameStateVersion = 2;
+    const player = new Player('Human', 1);
+    const first = new Card('First', '', '', []);
+    const second = new Card('Second', '', '', []);
+    first.gameInstanceId = 11;
+    second.gameInstanceId = 12;
+    player.deck = [first, second];
+    component.players = [player];
+
+    component.onScryCompleted({
+      slotKey: 'old', seat: 1, previousGameVersion: 3, gameVersion: 4, libraryIds: [12, 11]
+    });
+
+    expect(player.deck).toEqual([second, first]);
+    expect(component.gameStateVersion).toBe(2);
+    expect(component.gameStateError).toContain('changed elsewhere');
+  });
+
+  it('marks only backend-selected cards for the current human player', fakeAsync(() => {
+    component.loadedSlot = 'old';
+    const human = new Player('Human', 1);
+    const eligible = new Card('Phyrexian spell', '', '{W/P}', ['Instant']);
+    const ineligible = new Card('Other spell', '', '{3}', ['Sorcery']);
+    human.hand = [eligible, ineligible];
+    component.players = [human];
+    component.currentPlayer = 1;
+    api.getPlayableCardIndices.and.returnValue(of([0]));
+
+    component.onPlayerStateChanged();
+    tick(100);
+
+    expect(api.getPlayableCardIndices).toHaveBeenCalled();
+    expect(component.payLifePlayableCards).toEqual([eligible]);
+  }));
+
+  it("does not request card hints during an AI player's turn", fakeAsync(() => {
+    component.loadedSlot = 'old';
+    const ai = new Player('AI', 2);
+    ai.humanPlayer = false;
+    component.players = [ai];
+    component.currentPlayer = 2;
+
+    component.onPlayerStateChanged();
+    tick(100);
+
+    expect(api.getPlayableCardIndices).not.toHaveBeenCalled();
+    expect(component.payLifePlayableCards).toEqual([]);
+  }));
 
   it('loads the template first, then loads the selected session before allowing saves', () => {
     component.ngOnInit();

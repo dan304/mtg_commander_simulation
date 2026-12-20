@@ -9,13 +9,35 @@ import com.mtg.commander.model.GameSession;
 import com.mtg.commander.model.Player;
 import com.mtg.commander.model.PlayerGameState;
 import com.mtg.commander.model.PreparedDeck;
+import com.mtg.commander.model.AccessScope;
+import com.mtg.commander.model.AccessLease;
+import com.mtg.commander.model.AccessRequest;
+import com.mtg.commander.model.CardType;
+import com.mtg.commander.dto.OrchestratorDtos.DecisionView;
+import com.mtg.commander.dto.OrchestratorDtos.ProposeCastSpellRequest;
+import com.mtg.commander.dto.OrchestratorDtos.ProposeAttackRequest;
+import com.mtg.commander.dto.OrchestratorDtos.ProposePhaseAdvanceRequest;
+import com.mtg.commander.dto.OrchestratorDtos.ProposeTokenRequest;
+import com.mtg.commander.dto.BattlefieldFeatureDtos.CreateTokenRequest;
+import com.mtg.commander.dto.BattlefieldFeatureDtos.StackActionRequest;
 import com.mtg.commander.repository.CardRepository;
 import com.mtg.commander.repository.GameSessionRepository;
 import com.mtg.commander.repository.PreparedDeckRepository;
+import com.mtg.commander.repository.CardTypeRepository;
 import com.mtg.commander.service.GameStateService;
 import com.mtg.commander.service.PreparedDeckManaExamples;
 import com.mtg.commander.service.ActiveGameService;
 import com.mtg.commander.service.PlayerSeatService;
+import com.mtg.commander.service.ContextAssemblyService;
+import com.mtg.commander.service.PublicGameEventService;
+import com.mtg.commander.service.BattlefieldFeatureService;
+import com.mtg.commander.service.ActionProposalService;
+import com.mtg.commander.service.AccessRecordService;
+import com.mtg.commander.service.AiMulliganService;
+import com.mtg.commander.service.AiActionCallService;
+import com.mtg.commander.service.AiLeaseService;
+import com.mtg.commander.service.OrchestratorService;
+import com.mtg.commander.service.LibrarySearchService;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -30,6 +52,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.time.Duration;
 import java.util.Map.Entry;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -62,6 +85,569 @@ class PlayableCardsIntegrationTest {
     @Autowired PlayerSeatService seats;
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper mapper;
+    @Autowired ContextAssemblyService context;
+    @Autowired PublicGameEventService publicEvents;
+    @Autowired BattlefieldFeatureService battlefield;
+    @Autowired ActionProposalService proposals;
+    @Autowired AccessRecordService accessRecords;
+    @Autowired AiMulliganService mulligans;
+    @Autowired AiActionCallService actionCalls;
+    @Autowired AiLeaseService aiLeases;
+    @Autowired OrchestratorService orchestrator;
+    @Autowired CardTypeRepository cardTypes;
+    @Autowired com.mtg.commander.service.AiMemoryService memory;
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"HAND", "BATTLEFIELD", "LIBRARY_TOP", "LIBRARY_BOTTOM"})
+    void approvedSearchExecutesOnlyReviewedEligibleChoices(String destination) {
+        PlayerGameState player = player(40);
+        for (String[] details : List.of(
+                new String[] {"Legend", "Legendary Creature — Elf", "draw a card"},
+                new String[] {"Ineligible", "Creature — Elf", "draw a card"},
+                new String[] {"Relic", "Legendary Artifact", ""},
+                new String[] {"Land", "Land", ""})) {
+            GameCardInstance card = card(details[0], "", details[1], details[2]);
+            card.setOwner(player);
+            player.getDeck().add(card);
+        }
+        long id = persist(player);
+        activeGames.activate(games.findById(id).orElseThrow());
+        CardType legendary = cardTypes.saveAndFlush(new CardType("Legendary", "SUPERTYPE"));
+        CardType creature = cardTypes.saveAndFlush(new CardType("Creature", "CARD_TYPE"));
+        CardType artifact = cardTypes.saveAndFlush(new CardType("Artifact", "CARD_TYPE"));
+        String call = "{\"message\":\"Search\",\"actions\":[{\"type\":\"SEARCH_REQUEST\",\"data\":{"
+                + "\"targetSeat\":1,\"amount\":2,\"sourceCardName\":\"Example\",\"reason\":\"Find cards\","
+                + "\"search\":{\"mode\":\"FILTERED\",\"textFilter\":\"draw\",\"types\":[],"
+                + "\"searchFirstHalf\":true,\"destination\":\"" + destination
+                + "\",\"reveal\":true,\"shuffle\":true,\"tapped\":" + destination.equals("BATTLEFIELD") + "}}}]}";
+        assertThat(actionCalls.process(1, call).text()).contains("awaits administrator review");
+        AccessRequest request = accessRecords.listPendingRequests().get(0);
+        assertThat(request.getSearchSpec()).contains(destination);
+        AccessLease lease = accessRecords.approve(request.getId(), "admin", List.of(
+                new AccessRecordService.GrantDefinition(AccessScope.SEARCH_AND_MOVE, 1, 2, "LIBRARY", null,
+                        Duration.ofMinutes(10), 1, List.of(legendary.getId(), creature.getId(), artifact.getId()),
+                        List.of()))).get(0);
+        actionCalls.process(1, "{\"message\":\"Inspect\",\"actions\":[{\"type\":\"PREVIEW_LIBRARY\","
+                + "\"data\":{\"leaseId\":" + lease.getId() + "}}]}");
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(aiLeases.searchPreviews(id, 2)).isEmpty();
+        AiLeaseService.SearchPreview preview = aiLeases.searchPreviews(id, 1).get(0);
+        assertThat(preview.primary()).extracting(card -> card.name()).containsExactly("Legend");
+        assertThat(preview.fallback()).extracting(card -> card.name()).containsExactly("Relic");
+        assertThat(preview.fallbackLimit()).isEqualTo(1);
+        long legendId = preview.primary().get(0).instanceId();
+        long relicId = preview.fallback().get(0).instanceId();
+        actionCalls.process(1, "{\"message\":\"Choose\",\"actions\":[{\"type\":\"SEARCH_CHOICE\","
+                + "\"data\":{\"leaseId\":" + lease.getId() + ",\"cardIds\":[" + relicId + "," + legendId + "]}}]}");
+        long proposal = orchestrator.getAllPendingDecisions().stream().filter(DecisionView::actionProposal)
+                .findFirst().orElseThrow().id();
+        assertThat(games.findById(id).orElseThrow().getPlayerById(1).getDeck()).hasSize(4);
+        proposals.approveActionProposal(proposal);
+        entityManager.flush();
+        entityManager.clear();
+        PlayerGameState saved = games.findById(id).orElseThrow().getPlayerById(1);
+        if ("HAND".equals(destination)) {
+            assertThat(saved.getHand()).extracting(GameCardInstance::getId).containsExactly(relicId, legendId);
+            assertThat(saved.getDeck()).hasSize(2);
+        } else if ("BATTLEFIELD".equals(destination)) {
+            assertThat(saved.getBattlefield()).extracting(GameCardInstance::getId).containsExactly(relicId, legendId);
+            assertThat(saved.getBattlefield()).allMatch(GameCardInstance::isTapped);
+        } else if ("LIBRARY_TOP".equals(destination)) {
+            assertThat(saved.getDeck()).extracting(GameCardInstance::getId).startsWith(relicId, legendId);
+        } else {
+            assertThat(saved.getDeck()).extracting(GameCardInstance::getId).endsWith(relicId, legendId);
+        }
+        assertThat(publicEvents.recent(id)).extracting(event -> event.description())
+                .anySatisfy(text -> assertThat(text).contains("Legend"));
+        assertThatThrownBy(() -> proposals.approveActionProposal(proposal)).isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    void searchRejectsCheatingAndDoesNotUseLegacyQueueApproval() {
+        PlayerGameState player = player(40);
+        for (String type : List.of("Legendary Creature — Elf", "Creature — Elf", "Legendary Artifact")) {
+            GameCardInstance card = card(type, "", type, "");
+            card.setOwner(player);
+            player.getDeck().add(card);
+        }
+        GameCardInstance hand = card("Hand", "", "Legendary Creature", "");
+        hand.setOwner(player);
+        player.getHand().add(hand);
+        long id = persist(player);
+        activeGames.activate(games.findById(id).orElseThrow());
+        CardType legendary = cardTypes.saveAndFlush(new CardType("Legendary", "SUPERTYPE"));
+        LibrarySearchService.Spec spec = new LibrarySearchService.Spec("SECTION", "", List.of(), true,
+                "HAND", false, false, false);
+        AccessRequest request = accessRecords.createSearchRequest(new AccessRecordService.NewRequest(
+                1, 1, AccessScope.SEARCH_AND_MOVE, "Example", "Search", 2, null), spec);
+        assertThatThrownBy(() -> accessRecords.decideFromQueue(request.getId(), true, 2, ""))
+                .isInstanceOf(ResponseStatusException.class);
+        AccessLease lease = accessRecords.approve(request.getId(), "admin", List.of(
+                new AccessRecordService.GrantDefinition(AccessScope.SEARCH_AND_MOVE, 1, 2, "LIBRARY", null,
+                        Duration.ofMinutes(10), 1, List.of(legendary.getId()), List.of()))).get(0);
+        aiLeases.previewLibrary(lease.getId(), 1);
+        PlayerGameState saved = games.findById(id).orElseThrow().getPlayerById(1);
+        long ineligible = saved.getDeck().get(1).getId();
+        assertThatThrownBy(() -> aiLeases.validateSearchChoice(lease.getId(), 1, List.of(ineligible)))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> aiLeases.validateSearchChoice(lease.getId(), 1, List.of(saved.getHand().get(0).getId())))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> aiLeases.validateSearchChoice(lease.getId(), 2, List.of()))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThat(saved.getDeck()).hasSize(3);
+    }
+
+    @Test
+    void unrestrictedSearchCanBeDeniedWithoutMovingOrRevealingCards() {
+        PlayerGameState player = player(40);
+        for (String type : List.of("Creature", "Instant")) {
+            GameCardInstance card = card(type, "", type, "");
+            card.setOwner(player);
+            player.getDeck().add(card);
+        }
+        long id = persist(player);
+        activeGames.activate(games.findById(id).orElseThrow());
+        AccessRequest request = accessRecords.createSearchRequest(new AccessRecordService.NewRequest(
+                1, 1, AccessScope.SEARCH_AND_MOVE, "Example", "Search", 1, null),
+                new LibrarySearchService.Spec("SECTION", "", List.of(), true, "HAND", false, false, false));
+        AccessLease lease = accessRecords.approve(request.getId(), "admin", List.of(
+                new AccessRecordService.GrantDefinition(AccessScope.SEARCH_AND_MOVE, 1, 1, "LIBRARY", null,
+                        Duration.ofMinutes(10), 1, List.of(), List.of()))).get(0);
+        aiLeases.previewLibrary(lease.getId(), 1);
+        AiLeaseService.SearchPreview preview = aiLeases.searchPreviews(id, 1).get(0);
+        assertThat(preview.primary()).hasSize(2);
+        long cardId = preview.primary().get(1).instanceId();
+        long proposal = proposals.proposeSearchChoice(1, lease.getId(), List.of(cardId)).decisionId();
+        proposals.rejectActionProposal(proposal, "Not permitted");
+        entityManager.flush();
+        entityManager.clear();
+        PlayerGameState saved = games.findById(id).orElseThrow().getPlayerById(1);
+        assertThat(saved.getDeck()).hasSize(2);
+        assertThat(saved.getHand()).isEmpty();
+        long secondProposal = proposals.proposeSearchChoice(1, lease.getId(), List.of(cardId)).decisionId();
+        proposals.approveActionProposal(secondProposal);
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(games.findById(id).orElseThrow().getPlayerById(1).getHand())
+                .extracting(GameCardInstance::getId).containsExactly(cardId);
+        assertThat(publicEvents.recent(id)).noneMatch(event -> event.description().contains("revealed"));
+    }
+
+    @Test
+    void staleSearchCannotBeApprovedAfterLibraryChanges() {
+        PlayerGameState player = player(40);
+        for (String type : List.of("Creature", "Instant")) {
+            GameCardInstance card = card(type, "", type, "");
+            card.setOwner(player);
+            player.getDeck().add(card);
+        }
+        long id = persist(player);
+        activeGames.activate(games.findById(id).orElseThrow());
+        AccessRequest request = accessRecords.createSearchRequest(new AccessRecordService.NewRequest(
+                1, 1, AccessScope.SEARCH_AND_MOVE, "Example", "Search", 1, null),
+                new LibrarySearchService.Spec("SECTION", "", List.of(), true, "HAND", false, false, false));
+        AccessLease lease = accessRecords.approve(request.getId(), "admin", List.of(
+                new AccessRecordService.GrantDefinition(AccessScope.SEARCH_AND_MOVE, 1, 1, "LIBRARY", null,
+                        Duration.ofMinutes(10), 1, List.of(), List.of()))).get(0);
+        aiLeases.previewLibrary(lease.getId(), 1);
+        PlayerGameState saved = games.findById(id).orElseThrow().getPlayerById(1);
+        long proposal = proposals.proposeSearchChoice(1, lease.getId(), List.of(saved.getDeck().get(0).getId()))
+                .decisionId();
+        saved.getDeck().remove(1);
+        entityManager.flush();
+        assertThat(aiLeases.searchPreviews(id, 1).get(0).stale()).isTrue();
+        assertThat(aiLeases.searchPreviews(id, 1).get(0).primary()).isEmpty();
+        assertThatThrownBy(() -> proposals.approveActionProposal(proposal)).isInstanceOf(ResponseStatusException.class);
+        assertThat(saved.getHand()).isEmpty();
+    }
+
+    @Test
+    void searchPreviewIsPrivateToRequesterWhenTargetingAnotherSeat() {
+        PlayerGameState requester = player(40);
+        PlayerGameState target = player(40);
+        target.setPlayerId(2);
+        GameCardInstance card = card("Target secret", "", "Land — Forest", "");
+        card.setOwner(target);
+        target.getDeck().add(card);
+        GameSession game = new GameSession();
+        game.setSlotKey("cross-seat-search");
+        requester.setGameSession(game);
+        target.setGameSession(game);
+        game.getPlayers().addAll(List.of(requester, target));
+        long id = games.saveAndFlush(game).getId();
+        entityManager.clear();
+        activeGames.activate(games.findById(id).orElseThrow());
+        AccessRequest request = accessRecords.createSearchRequest(new AccessRecordService.NewRequest(
+                1, 2, AccessScope.SEARCH_AND_MOVE, "Example", "Search opponent library", 1, null),
+                new LibrarySearchService.Spec("SECTION", "", List.of(), true, "HAND", false, false, false));
+        AccessLease lease = accessRecords.approve(request.getId(), "admin", List.of(
+                new AccessRecordService.GrantDefinition(AccessScope.SEARCH_AND_MOVE, 2, 1, "LIBRARY", null,
+                        Duration.ofMinutes(10), 1, List.of(), List.of()))).get(0);
+        aiLeases.previewLibrary(lease.getId(), 1);
+        assertThat(aiLeases.searchPreviews(id, 2)).isEmpty();
+        AiLeaseService.SearchPreview preview = aiLeases.searchPreviews(id, 1).get(0);
+        long proposal = proposals.proposeSearchChoice(1, lease.getId(),
+                List.of(preview.primary().get(0).instanceId())).decisionId();
+        proposals.approveActionProposal(proposal);
+        entityManager.flush();
+        entityManager.clear();
+        GameSession saved = games.findById(id).orElseThrow();
+        assertThat(saved.getPlayerById(1).getHand()).isEmpty();
+        assertThat(saved.getPlayerById(2).getHand()).extracting(GameCardInstance::getName)
+                .containsExactly("Target secret");
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"expired", "revoked"})
+    void searchApprovalRejectsExpiredOrRevokedLease(String state) {
+        PlayerGameState player = player(40);
+        GameCardInstance card = card("Card", "", "Creature", "");
+        card.setOwner(player);
+        player.getDeck().add(card);
+        long id = persist(player);
+        activeGames.activate(games.findById(id).orElseThrow());
+        AccessRequest request = accessRecords.createSearchRequest(new AccessRecordService.NewRequest(
+                1, 1, AccessScope.SEARCH_AND_MOVE, "Example", "Search", 1, null),
+                new LibrarySearchService.Spec("SECTION", "", List.of(), true, "HAND", false, false, false));
+        AccessLease lease = accessRecords.approve(request.getId(), "admin", List.of(
+                new AccessRecordService.GrantDefinition(AccessScope.SEARCH_AND_MOVE, 1, 1, "LIBRARY", null,
+                        Duration.ofMinutes(10), 1, List.of(), List.of()))).get(0);
+        aiLeases.previewLibrary(lease.getId(), 1);
+        long proposal = proposals.proposeSearchChoice(1, lease.getId(),
+                List.of(games.findById(id).orElseThrow().getPlayerById(1).getDeck().get(0).getId())).decisionId();
+        if ("revoked".equals(state)) {
+            accessRecords.revoke(lease.getId());
+        } else {
+            lease.setExpiresAt(java.time.Instant.now().minusSeconds(1));
+            entityManager.flush();
+        }
+        assertThat(aiLeases.searchPreviews(id, 1)).isEmpty();
+        assertThatThrownBy(() -> proposals.approveActionProposal(proposal)).isInstanceOf(ResponseStatusException.class);
+        assertThat(games.findById(id).orElseThrow().getPlayerById(1).getHand()).isEmpty();
+    }
+
+    @Test
+    void searchCanApproveOneHundredCardsWithoutTruncatingReview() {
+        PlayerGameState player = player(40);
+        for (int i = 0; i < 100; i++) {
+            GameCardInstance card = card("Long card name for a search choice number " + i + " example", "", "Land", "");
+            card.setOwner(player);
+            player.getDeck().add(card);
+        }
+        long id = persist(player);
+        activeGames.activate(games.findById(id).orElseThrow());
+        AccessRequest request = accessRecords.createSearchRequest(new AccessRecordService.NewRequest(
+                1, 1, AccessScope.SEARCH_AND_MOVE, "Example", "Search", 100, null),
+                new LibrarySearchService.Spec("FILTERED", "", List.of("Land"), true,
+                        "HAND", false, false, false));
+        AccessLease lease = accessRecords.approve(request.getId(), "admin", List.of(
+                new AccessRecordService.GrantDefinition(AccessScope.SEARCH_AND_MOVE, 1, 100, "LIBRARY", null,
+                        Duration.ofMinutes(10), 1, List.of(), List.of()))).get(0);
+        aiLeases.previewLibrary(lease.getId(), 1);
+        List<Long> choices = aiLeases.searchPreviews(id, 1).get(0).primary().stream()
+                .map(card -> card.instanceId()).toList();
+        assertThat(choices).hasSize(100);
+        long proposal = proposals.proposeSearchChoice(1, lease.getId(), choices).decisionId();
+        assertThat(orchestrator.getAllPendingDecisions().get(0).decisionReason().length()).isGreaterThan(4000);
+        proposals.approveActionProposal(proposal);
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(games.findById(id).orElseThrow().getPlayerById(1).getHand()).hasSize(100);
+    }
+
+    @Test
+    void searchRejectsTooManyFallbackChoicesAndDuplicateCards() {
+        PlayerGameState player = player(40);
+        for (int i = 0; i < 3; i++) {
+            GameCardInstance card = card("Card " + i, "", "Creature", i == 0 ? "draw" : "");
+            card.setOwner(player);
+            player.getDeck().add(card);
+        }
+        long id = persist(player);
+        activeGames.activate(games.findById(id).orElseThrow());
+        AccessRequest request = accessRecords.createSearchRequest(new AccessRecordService.NewRequest(
+                1, 1, AccessScope.SEARCH_AND_MOVE, "Example", "Search", 2, null),
+                new LibrarySearchService.Spec("FILTERED", "draw", List.of(), true,
+                        "HAND", false, false, false));
+        AccessLease lease = accessRecords.approve(request.getId(), "admin", List.of(
+                new AccessRecordService.GrantDefinition(AccessScope.SEARCH_AND_MOVE, 1, 2, "LIBRARY", null,
+                        Duration.ofMinutes(10), 1, List.of(), List.of()))).get(0);
+        aiLeases.previewLibrary(lease.getId(), 1);
+        AiLeaseService.SearchPreview preview = aiLeases.searchPreviews(id, 1).get(0);
+        long first = preview.primary().get(0).instanceId();
+        long fallbackA = preview.fallback().get(0).instanceId();
+        long fallbackB = preview.fallback().get(1).instanceId();
+        assertThat(preview.fallbackLimit()).isEqualTo(1);
+        assertThatThrownBy(() -> aiLeases.validateSearchChoice(lease.getId(), 1, List.of(fallbackA, fallbackB)))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> aiLeases.validateSearchChoice(lease.getId(), 1, List.of(first, first)))
+                .isInstanceOf(ResponseStatusException.class);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(value = AccessScope.class, names = {"SCRY", "SURVEIL"})
+    void approvedLibraryChoiceMovesOnlyPreviewedCards(AccessScope scope) {
+        PlayerGameState player = player(40);
+        for (int i = 0; i < 3; i++) {
+            GameCardInstance card = card("Library " + i, "", "Creature", "");
+            card.setOwner(player);
+            player.getDeck().add(card);
+        }
+        long id = persist(player);
+        activeGames.activate(games.findById(id).orElseThrow());
+        AccessRequest request = accessRecords.createRequest(new AccessRecordService.NewRequest(
+                1, 1, scope, "Example", "Inspect cards", 2, null));
+        AccessLease lease = accessRecords.approve(request.getId(), "admin", List.of(
+                new AccessRecordService.GrantDefinition(scope, 1, 2, "LIBRARY",
+                        null, Duration.ofMinutes(10), 1))).get(0);
+        assertThat(actionCalls.process(1, "{\"message\":\"Inspect\",\"actions\":["
+                + "{\"type\":\"PREVIEW_LIBRARY\",\"data\":{\"leaseId\":" + lease.getId() + "}}]}")
+                .text()).contains("ready for the next prompt");
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(aiLeases.libraryPreviews(id, 2)).isEmpty();
+        var preview = aiLeases.libraryPreviews(id, 1).get(0);
+        long first = preview.cards().get(0).instanceId();
+        long second = preview.cards().get(1).instanceId();
+        assertThat(actionCalls.process(1, "{\"message\":\"Choose\",\"actions\":["
+                + "{\"type\":\"LIBRARY_CHOICE\",\"data\":{\"leaseId\":" + lease.getId()
+                + ",\"keepOnTop\":[" + second + "],\"other\":[" + first + "]}}]}")
+                .text()).contains("awaits administrator review");
+        long proposal = orchestrator.getAllPendingDecisions().stream().filter(DecisionView::actionProposal)
+                .findFirst().orElseThrow().id();
+        assertThat(games.findById(id).orElseThrow().getPlayerById(1).getDeck()).hasSize(3);
+        proposals.approveActionProposal(proposal);
+        entityManager.flush();
+        entityManager.clear();
+        PlayerGameState saved = games.findById(id).orElseThrow().getPlayerById(1);
+        assertThat(saved.getDeck().get(0).getId()).isEqualTo(second);
+        if (scope == AccessScope.SCRY) {
+            assertThat(saved.getDeck().get(2).getId()).isEqualTo(first);
+        } else {
+            assertThat(saved.getGraveyard()).extracting(GameCardInstance::getId).containsExactly(first);
+        }
+        assertThatThrownBy(() -> proposals.approveActionProposal(proposal)).isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    void libraryChoiceRejectsUnpreviewedCardsAndStaleOrder() {
+        PlayerGameState player = player(40);
+        for (int i = 0; i < 3; i++) {
+            GameCardInstance card = card("Library " + i, "", "Creature", "");
+            card.setOwner(player);
+            player.getDeck().add(card);
+        }
+        GameCardInstance hand = card("Hand", "", "Creature", "");
+        hand.setOwner(player);
+        player.getHand().add(hand);
+        long id = persist(player);
+        activeGames.activate(games.findById(id).orElseThrow());
+        AccessRequest request = accessRecords.createRequest(new AccessRecordService.NewRequest(
+                1, 1, AccessScope.SURVEIL, "Example", "Inspect cards", 2, null));
+        AccessLease lease = accessRecords.approve(request.getId(), "admin", List.of(
+                new AccessRecordService.GrantDefinition(AccessScope.SURVEIL, 1, 2, "LIBRARY",
+                        null, Duration.ofMinutes(10), 1))).get(0);
+        aiLeases.previewLibrary(lease.getId(), 1);
+        PlayerGameState saved = games.findById(id).orElseThrow().getPlayerById(1);
+        long first = saved.getDeck().get(0).getId();
+        long second = saved.getDeck().get(1).getId();
+        assertThatThrownBy(() -> aiLeases.validateLibraryChoice(lease.getId(), 1, List.of(first),
+                List.of(saved.getHand().get(0).getId()))).isInstanceOf(ResponseStatusException.class);
+        java.util.Collections.swap(saved.getDeck(), 0, 1);
+        assertThatThrownBy(() -> aiLeases.validateLibraryChoice(lease.getId(), 1, List.of(first),
+                List.of(second))).isInstanceOf(ResponseStatusException.class);
+        assertThat(saved.getGraveyard()).isEmpty();
+    }
+
+    @Test
+    void staleLibraryChoiceCannotBeApproved() {
+        PlayerGameState player = player(40);
+        for (int i = 0; i < 3; i++) {
+            GameCardInstance card = card("Library " + i, "", "Creature", "");
+            card.setOwner(player);
+            player.getDeck().add(card);
+        }
+        long id = persist(player);
+        activeGames.activate(games.findById(id).orElseThrow());
+        AccessRequest request = accessRecords.createRequest(new AccessRecordService.NewRequest(
+                1, 1, AccessScope.SURVEIL, "Example", "Inspect cards", 2, null));
+        AccessLease lease = accessRecords.approve(request.getId(), "admin", List.of(
+                new AccessRecordService.GrantDefinition(AccessScope.SURVEIL, 1, 2, "LIBRARY",
+                        null, Duration.ofMinutes(10), 1))).get(0);
+        aiLeases.previewLibrary(lease.getId(), 1);
+        PlayerGameState saved = games.findById(id).orElseThrow().getPlayerById(1);
+        long first = saved.getDeck().get(0).getId();
+        long second = saved.getDeck().get(1).getId();
+        long proposal = proposals.proposeLibraryChoice(1, lease.getId(), List.of(second), List.of(first))
+                .decisionId();
+        saved.getDeck().remove(0);
+        entityManager.flush();
+        assertThatThrownBy(() -> proposals.approveActionProposal(proposal)).isInstanceOf(ResponseStatusException.class);
+        assertThat(saved.getGraveyard()).isEmpty();
+    }
+
+    @Test
+    void mulliganChoiceIsPersistedAndOnlyMovesCardsAfterApproval() {
+        PlayerGameState player = player(40);
+        player.setMulliganCount(3);
+        for (int i = 0; i < 7; i++) {
+            GameCardInstance handCard = card("Hand " + i, "", "Creature", "");
+            handCard.setOwner(player);
+            player.getHand().add(handCard);
+            GameCardInstance deckCard = card("Deck " + i, "", "Creature", "");
+            deckCard.setOwner(player);
+            player.getDeck().add(deckCard);
+        }
+        long id = persist(player);
+        activeGames.activate(games.findById(id).orElseThrow());
+        long chosen = games.findById(id).orElseThrow().getPlayerById(1).getHand().get(0).getId();
+        mulligans.bottom(1, List.of(chosen));
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(mulligans.status(1).selectedCards()).extracting(AiMulliganService.ChoiceCard::id)
+                .containsExactly(chosen);
+        assertThat(games.findById(id).orElseThrow().getPlayerById(1).getHand()).hasSize(7);
+        mulligans.decide(1, true);
+        entityManager.flush();
+        entityManager.clear();
+        PlayerGameState saved = games.findById(id).orElseThrow().getPlayerById(1);
+        assertThat(saved.getHand()).hasSize(6);
+        assertThat(saved.getDeck().get(saved.getDeck().size() - 1).getId()).isEqualTo(chosen);
+        assertThatThrownBy(() -> mulligans.decide(1, true)).isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    void approvedDrawLeasePersistsTheCardMoveAndCannotBeReplayed() {
+        PlayerGameState player = player(40);
+        GameCardInstance top = card("Top card", "{U}", "Instant", "");
+        top.setOwner(player);
+        player.getDeck().add(top);
+        long id = persist(player);
+        GameSession game = games.findById(id).orElseThrow();
+        activeGames.activate(game);
+        AccessRequest request = accessRecords.createRequest(new AccessRecordService.NewRequest(
+                1, 1, AccessScope.DRAW, "Example", "Draw one", 1, null));
+        AccessLease lease = accessRecords.approve(request.getId(), "admin", List.of(
+                new AccessRecordService.GrantDefinition(AccessScope.DRAW, 1, 1, "LIBRARY",
+                        null, Duration.ofMinutes(10), 1))).get(0);
+
+        String call = "{\"message\":\"Draw\",\"actions\":[{\"type\":\"USE_DRAW_LEASE\",\"data\":{\"leaseId\":"
+                + lease.getId() + ",\"amount\":1}}]}";
+        assertThat(actionCalls.process(1, call).text()).contains("moved 1 card(s)");
+        entityManager.flush();
+        entityManager.clear();
+        GameSession saved = games.findById(id).orElseThrow();
+        assertThat(saved.getPlayerById(1).getDeck()).isEmpty();
+        assertThat(saved.getPlayerById(1).getHand()).extracting(GameCardInstance::getName).containsExactly("Top card");
+        assertThatThrownBy(() -> actionCalls.process(1, call)).isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    void approvedSpellProposalMovesCardOnceAndRecordsManualResolution() {
+        PlayerGameState player = player(40);
+        hand(player, "Example Instant", "{U}", "Instant");
+        long id = persist(player);
+        GameSession game = games.findById(id).orElseThrow();
+        activeGames.activate(game);
+        long decision = proposals.proposeCastSpell(1,
+                new ProposeCastSpellRequest("Example Instant", null, "Example")).decisionId();
+        assertThat(game.getPlayerById(1).getHand()).hasSize(1);
+        proposals.approveActionProposal(decision);
+        entityManager.flush();
+        entityManager.clear();
+        GameSession reloaded = games.findById(id).orElseThrow();
+        assertThat(reloaded.getPlayerById(1).getHand()).isEmpty();
+        assertThat(reloaded.getPlayerById(1).getGraveyard())
+                .extracting(GameCardInstance::getName).containsExactly("Example Instant");
+        assertThat(publicEvents.recent(id)).extracting(event -> event.description())
+                .anySatisfy(text -> assertThat(text).contains("manual resolution"));
+        assertThatThrownBy(() -> proposals.approveActionProposal(decision)).isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    void approvedAttackAndPhaseChangeUpdateTheSavedGame() {
+        PlayerGameState first = player(40);
+        GameCardInstance attacker = card("Attacker", "{1}", "Creature", "");
+        attacker.setOwner(first);
+        first.getBattlefield().add(attacker);
+        PlayerGameState second = player(40);
+        second.setPlayerId(2);
+        GameSession game = new GameSession();
+        game.setSlotKey("proposal-test");
+        for (PlayerGameState state : List.of(first, second)) {
+            state.setGameSession(game);
+            game.getPlayers().add(state);
+        }
+        game.setCurrentPlayer(first);
+        game = games.saveAndFlush(game);
+        activeGames.activate(game);
+        long id = game.getId();
+        long attack = proposals.proposeAttack(1,
+                new ProposeAttackRequest(List.of(attacker.getId()), 2, "Attack")).decisionId();
+        proposals.approveActionProposal(attack);
+        long phase = proposals.proposePhaseAdvance(1, new ProposePhaseAdvanceRequest("MAIN_PHASE_2", "Continue"))
+                .decisionId();
+        proposals.approveActionProposal(phase);
+        entityManager.flush();
+        entityManager.clear();
+        GameSession saved = games.findById(id).orElseThrow();
+        assertThat(saved.getCurrentPhase()).isEqualTo("Main 2");
+        assertThat(saved.getPlayerById(1).getBattlefield().get(0).isTapped()).isTrue();
+    }
+
+    @Test
+    void tokenProposalRequiresApprovalAndPreservesDetails() {
+        long id = persist(player(40));
+        activeGames.activate(games.findById(id).orElseThrow());
+        CreateTokenRequest token = new CreateTokenRequest(1, null, false, "Angel", "12", "13",
+                List.of("White"),
+                List.of("flying", "lifelink", "trample", "deathtouch", "haste"),
+                List.of("Angel", "Creature"), false, 3);
+        long decision = proposals.proposeTokens(1, new ProposeTokenRequest(token, "Create tokens")).decisionId();
+        assertThat(games.findById(id).orElseThrow().getPlayerById(1).getBattlefield()).isEmpty();
+        proposals.approveActionProposal(decision);
+        entityManager.flush();
+        entityManager.clear();
+        List<GameCardInstance> created = games.findById(id).orElseThrow().getPlayerById(1).getBattlefield();
+        assertThat(created).hasSize(3).allSatisfy(card -> {
+            assertThat(card.isToken()).isTrue();
+            assertThat(card.isTapped()).isFalse();
+            assertThat(card.getColours()).containsExactly("White");
+            assertThat(card.getName()).isEqualTo("Angel");
+            assertThat(card.getPower()).isEqualTo("12");
+            assertThat(card.getToughness()).isEqualTo("13");
+            assertThat(card.getTypeLine()).contains("Angel", "Creature");
+            assertThat(card.getText()).contains("flying", "lifelink", "trample", "deathtouch", "haste");
+        });
+        assertThatThrownBy(() -> proposals.approveActionProposal(decision)).isInstanceOf(ResponseStatusException.class);
+        long rejected = proposals.proposeTokens(1, new ProposeTokenRequest(token, "Rejected")).decisionId();
+        proposals.rejectActionProposal(rejected, "Not approved");
+        assertThatThrownBy(() -> proposals.approveActionProposal(rejected)).isInstanceOf(ResponseStatusException.class);
+        assertThat(games.findById(id).orElseThrow().getPlayerById(1).getBattlefield()).hasSize(3);
+        CreateTokenRequest wrongSeat = new CreateTokenRequest(2, null, false, "Angel", "1", "1",
+                List.of(), List.of(), List.of("Creature"), false, 1);
+        assertThatThrownBy(() -> proposals.proposeTokens(1, new ProposeTokenRequest(wrongSeat, "")))
+                .isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    void tokenOperationsPersistPublicEventsWithoutPublishingCardDetails() {
+        long id = persist(player(40));
+        GameSession game = games.findById(id).orElseThrow();
+        activeGames.activate(game);
+        battlefield.createTokens("playable-test", new CreateTokenRequest(1, null, false,
+                "Spirit", "1", "1", List.of(), List.of(), List.of("Creature"), false, 2));
+        Long tokenId = game.getPlayerById(1).getBattlefield().get(0).getId();
+        battlefield.actOnStack("playable-test", new StackActionRequest(tokenId, 2, "TAP",
+                false, null, null, 0, null));
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(publicEvents.recent(id)).extracting(event -> event.description())
+                .containsExactly("Player 1 created 2 battlefield token(s).",
+                        "Battlefield token action TAP affected 2 token(s).");
+    }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("boardStates")
@@ -270,9 +856,118 @@ class PlayableCardsIntegrationTest {
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertThat(otherResult).hasSize(1);
         assertThat(otherResult.get(0).path("name").asText()).isEqualTo("Other player's spell");
+        publicEvents.addManual("playable-endpoint", "Player 2 drew a card");
+        GameSession otherGame = new GameSession();
+        otherGame.setSlotKey("playable-other");
+        otherGame = games.saveAndFlush(otherGame);
+        publicEvents.recordAutomatic(otherGame, "Another game's public event");
+        assertThatThrownBy(() -> publicEvents.addManual("playable-other", "Wrong game"))
+                .isInstanceOf(ResponseStatusException.class);
+        String prompt = context.assembleMessage(game.getId(), 1, "Choose a card");
+        assertThat(prompt).contains("Playable Cards (mana estimate, independently assessed):",
+                "\"name\":\"Llanowar Elves\"", "\"mana\":{\"G\":1}", "not legal-action checks",
+                "Player 2 drew a card")
+                .doesNotContain("Other player's spell", "Another game's public event");
+        assertThat(prompt.substring(prompt.indexOf("Playable Cards"), prompt.indexOf("These are estimates")))
+                .doesNotContain("Hidden");
+        String decisionPrompt = context.assembleContext(new DecisionView(1L, game.getId(), 1,
+                "PLAYER_ACTION", "Choose a card", "PENDING", null, null, null));
+        assertThat(decisionPrompt).contains("\"name\":\"Llanowar Elves\"", "\"mana\":{\"G\":1}")
+                .doesNotContain("Other player's spell");
         mvc.perform(get("/api/ai/v1/me/playable-cards")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/ai/v1/me/playable-cards").header("X-Api-Key", "invalid"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void viewedHandIsRememberedUntilFourTurnsHavePassed() {
+        PlayerGameState viewer = player(40);
+        PlayerGameState opponent = new PlayerGameState();
+        Player opponentPlayer = new Player();
+        opponentPlayer.setName("Opponent");
+        opponent.setPlayer(opponentPlayer);
+        opponent.setPlayerId(2);
+        opponent.setDisplayName("Opponent");
+        opponent.setLifePoints(40);
+        GameCardInstance secret = card("Secret card", "{R}", "Instant", "");
+        secret.setOwner(opponent);
+        opponent.getHand().add(secret);
+        GameSession game = new GameSession();
+        game.setSlotKey("playable-test");
+        viewer.setGameSession(game);
+        opponent.setGameSession(game);
+        game.getPlayers().add(viewer);
+        game.getPlayers().add(opponent);
+        long id = games.saveAndFlush(game).getId();
+        entityManager.clear();
+        activeGames.activate(games.findById(id).orElseThrow());
+
+        assertThat(actionCalls.process(1, "{\"message\":\"Look\",\"actions\":[{\"type\":\"HAND_VIEW_REQUEST\","
+                + "\"data\":{\"targetSeat\":2,\"amount\":1,\"sourceCardName\":\"Source\",\"reason\":\"scout\"}}]}")
+                .text()).contains("awaits administrator review");
+        AccessRequest request = accessRecords.listPendingRequests().get(0);
+        AccessLease lease = accessRecords.approve(request.getId(), "admin", List.of(
+                new AccessRecordService.GrantDefinition(AccessScope.HAND_VIEW, 2, 1, "HAND", null,
+                        Duration.ofMinutes(10), 1))).get(0);
+        String used = actionCalls.process(1, "{\"message\":\"Use\",\"actions\":[{\"type\":\"USE_VIEW_LEASE\","
+                + "\"data\":{\"leaseId\":" + lease.getId() + "}}]}").text();
+        assertThat(used).contains("Viewed 1 card(s)").doesNotContain("Secret card");
+        entityManager.flush();
+
+        assertThat(memory.getRecentRevealedInformation(id, 1)).extracting(item -> item.cardName())
+                .containsExactly("Secret card");
+        assertThat(memory.getRecentRevealedInformation(id, 2)).isEmpty();
+        memory.markOutdated(id, 4);
+        assertThat(memory.getRecentRevealedInformation(id, 1)).hasSize(1);
+        memory.markOutdated(id, 5);
+        assertThat(memory.getRecentRevealedInformation(id, 1)).isEmpty();
+    }
+
+    @Test
+    void choiceDecisionExecutesOnlyAfterApprovalOfTheMatchingRequest() {
+        PlayerGameState player = player(40);
+        GameCardInstance creature = card("Counter target", "", "Creature", "");
+        creature.setOwner(player);
+        player.getBattlefield().add(creature);
+        long id = persist(player);
+        activeGames.activate(games.findById(id).orElseThrow());
+        long creatureId = games.findById(id).orElseThrow().getPlayerById(1).getBattlefield().get(0).getId();
+        var decision = orchestrator.createChoiceDecision(new com.mtg.commander.dto.OrchestratorDtos
+                .CreateChoiceDecisionRequest(1, "Pick one", List.of(
+                new com.mtg.commander.dto.OrchestratorDtos.ChoiceOption("TREASURE", 2, null, null, null, null,
+                        null, null, null),
+                new com.mtg.commander.dto.OrchestratorDtos.ChoiceOption("COUNTERS", 3, null, null, null, null,
+                        null, null, "+1/+1"))), null);
+        DecisionView view = orchestrator.getAllPendingDecisions().stream()
+                .filter(item -> item.id().equals(decision.decisionId())).findFirst().orElseThrow();
+        assertThat(view.decisionType()).isEqualTo("CHOICE");
+        assertThat(view.choiceOptions()).hasSize(2);
+
+        actionCalls.process(1, "{\"message\":\"Counters\",\"actions\":["
+                + "{\"type\":\"CHOOSE_OPTION\",\"data\":{\"optionNumber\":2,\"reasoning\":\"grow\"}},"
+                + "{\"type\":\"ADD_COUNTERS\",\"data\":{\"cardInstanceId\":" + creatureId
+                + ",\"counterType\":\"+1/+1\",\"amount\":3,\"reasoning\":\"grow\"}}]}", view.choiceOptions());
+        assertThat(games.findById(id).orElseThrow().getPlayerById(1).getBattlefield().get(0).getCounters()).isEmpty();
+        long proposal = orchestrator.getAllPendingDecisions().stream().filter(DecisionView::actionProposal)
+                .findFirst().orElseThrow().id();
+        proposals.approveActionProposal(proposal);
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(games.findById(id).orElseThrow().getPlayerById(1).getBattlefield().get(0).getCounters())
+                .extracting(counter -> counter.getName() + ":" + counter.getAmount()).containsExactly("+1/+1:3");
+    }
+
+    @Test
+    void treasureTokensAreNotCreatures() {
+        PlayerGameState player = player(40);
+        long id = persist(player);
+        activeGames.activate(games.findById(id).orElseThrow());
+        battlefield.createTokens("playable-test", new CreateTokenRequest(1, null, false, "Treasure", "0", "0",
+                List.of(), List.of("Add mana"), List.of("Artifact", "Treasure"), false, 2));
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(games.findById(id).orElseThrow().getPlayerById(1).getBattlefield())
+                .extracting(GameCardInstance::getTypeLine).containsExactly("Artifact Treasure", "Artifact Treasure");
     }
 
     private PlayerGameState player(int life) {

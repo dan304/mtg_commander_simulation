@@ -49,6 +49,15 @@ public class AccessLease {
     @Column(name = "card_filter", length = 255)
     private String cardFilter;
 
+    @Column(name = "library_preview", columnDefinition = "text")
+    private String libraryPreview;
+
+    @Column(name = "search_spec", columnDefinition = "text")
+    private String searchSpec;
+
+    @Column(name = "search_eligibility", columnDefinition = "text")
+    private String searchEligibility;
+
     @Column(name = "max_uses", nullable = false)
     private int maxUses = 1;
 

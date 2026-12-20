@@ -15,6 +15,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
+import static org.mockito.ArgumentMatchers.any;
 
 class BattlefieldFeatureServiceTest {
     @Test
@@ -38,11 +41,15 @@ class BattlefieldFeatureServiceTest {
         GameCardInstanceRepository instances = mock(GameCardInstanceRepository.class);
         when(sessions.findBySlotKey("game")).thenReturn(Optional.of(session));
         when(instances.findById(1L)).thenReturn(Optional.of(source));
-        BattlefieldFeatureService service = new BattlefieldFeatureService(sessions, instances, mock(EntityManager.class));
+        PublicGameEventService events = mock(PublicGameEventService.class);
+        BattlefieldFeatureService service = new BattlefieldFeatureService(sessions, instances,
+                mock(EntityManager.class), events);
 
         assertThatThrownBy(() -> service.actOnStack("game", action(3)))
                 .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        verify(events, never()).recordAutomatic(any(), any());
         service.actOnStack("game", action(2));
+        verify(events).recordAutomatic(session, "Battlefield token action TAP affected 2 token(s).");
         assertThat(source.isTapped()).isTrue();
         assertThat(same.isTapped()).isTrue();
         assertThat(temporary.isTapped()).isFalse();

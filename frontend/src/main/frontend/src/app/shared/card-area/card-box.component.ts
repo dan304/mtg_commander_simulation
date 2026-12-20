@@ -13,6 +13,7 @@ export class CardBoxComponent {
   @Input({ required: true }) card!: Card;
   @Input() selected = false;
   @Input() attachedToSelected = false;
+  @Input() payLifePlayable = false;
   @Input() draggable = false;
   @Input() areaKey: CardAreaKey = 'hand';
   @Input() playerName = '';
@@ -22,6 +23,7 @@ export class CardBoxComponent {
     }
   }
   @Output() cardSelected = new EventEmitter<void>();
+  @Output() cardStateChanged = new EventEmitter<void>();
   @Output() cardDragStarted = new EventEmitter<DragEvent>();
   @Output() cardDragEnded = new EventEmitter<void>();
 
@@ -84,5 +86,10 @@ export class CardBoxComponent {
     if (this.card.foretold) {
       this.card.faceDown = true;
     }
+  }
+
+  toggleTapped(): void {
+    this.card.tapped = !this.card.tapped;
+    this.cardStateChanged.emit();
   }
 }

@@ -25,6 +25,7 @@ export class EndpointsOverviewComponent implements OnInit {
   readonly allowedZoneValues = Object.values(AccessZone);
   readonly pendingRequestFilter = AccessRequestFilter.PENDING;
   readonly allRequestFilter = AccessRequestFilter.ALL;
+  readonly searchScope = AccessScope.SEARCH_AND_MOVE;
 
   readonly categories: EndpointCategory[] = [
     {
@@ -48,13 +49,13 @@ export class EndpointsOverviewComponent implements OnInit {
         { method: EndpointMethod.GET, path: '/api/ai/v1/me/hand', description: 'Own hand' },
         { method: EndpointMethod.GET, path: '/api/ai/v1/me/mulligan', description: 'Mulligan approval status and count' },
         { method: EndpointMethod.POST, path: '/api/ai/v1/me/mulligan', description: 'Request approval, then draw a new hand after approval' },
-        { method: EndpointMethod.POST, path: '/api/ai/v1/me/mulligan/bottom', description: 'Put selected cards on the bottom after keeping a mulligan' },
+        { method: EndpointMethod.POST, path: '/api/ai/v1/me/mulligan/bottom', description: 'Submit a bottom-card choice for administrator approval' },
         { method: EndpointMethod.GET, path: '/api/ai/v1/me/foretold-cards', description: 'Own foretold cards with identity' },
         { method: EndpointMethod.POST, path: '/api/ai/v1/access-requests', description: 'Ask the human for a lease' },
         { method: EndpointMethod.GET, path: '/api/ai/v1/access-requests/{id}', description: 'Status of an own request' },
         { method: EndpointMethod.POST, path: '/api/ai/v1/access-requests/{id}/cancel', description: 'Cancel an own pending request' },
         { method: EndpointMethod.POST, path: '/api/ai/v1/leases/{leaseId}/consume', description: 'Spend a read lease once to reveal the approved cards' },
-        { method: EndpointMethod.POST, path: '/api/ai/v1/leases/{leaseId}/resolve', description: 'Spend an action lease once (draw, discard, scry, surveil, search)' }
+        { method: EndpointMethod.POST, path: '/api/ai/v1/leases/{leaseId}/resolve', description: 'Resolve draw or discard; library choices require separate admin review' }
       ]
     },
     {
@@ -83,6 +84,8 @@ export class EndpointsOverviewComponent implements OnInit {
   leases: AccessLeaseView[] = [];
   audit: AccessAuditView[] = [];
   forms = new Map<number, ReviewForm>();
+  searchTypes: { id: number; label: string }[] = [];
+  searchCards = new Map<number, { id: number; label: string }[]>();
   error = '';
   leaseGameSessionId: number | null = null;
   leaseSeat: number | null = null;
@@ -96,6 +99,10 @@ export class EndpointsOverviewComponent implements OnInit {
 
   ngOnInit(): void {
     this.reload();
+    this.api.listSearchTypes().subscribe({
+      next: types => this.searchTypes = types.map(type => ({ id: type.id, label: `${type.name} (${type.category})` })),
+      error: error => this.fail(error)
+    });
   }
 
   reload(): void {
@@ -112,7 +119,10 @@ export class EndpointsOverviewComponent implements OnInit {
               cardFilter: request.cardFilter ?? '',
               validMinutes: 10,
               maxUses: 1,
-              denyReason: ''
+              denyReason: '',
+              searchTypeIds: [],
+              searchCardIds: [],
+              searchEligibility: ''
             });
           }
         });
@@ -169,16 +179,42 @@ export class EndpointsOverviewComponent implements OnInit {
     if (!form) {
       return;
     }
+    if (request.scope === this.searchScope) {
+      if (!request.searchSpec || !form.searchEligibility) {
+        this.error = 'Review the search details and choose whether all cards are allowed.';
+        return;
+      }
+      if (form.searchEligibility === 'restricted'
+          && form.searchTypeIds.length === 0 && form.searchCardIds.length === 0) {
+        this.error = 'Select at least one type or card for a restricted search.';
+        return;
+      }
+      if (form.searchEligibility === 'all' && (form.searchTypeIds.length || form.searchCardIds.length)) {
+        this.error = 'Clear the type and card selections before allowing all cards.';
+        return;
+      }
+    }
     const grant: GrantDefinition = {
       scope: request.scope,
       targetSeat: request.targetSeat,
       maxAmount: form.maxAmount,
-      allowedZones: form.allowedZones.trim() || null,
-      cardFilter: form.cardFilter.trim() || null,
+      allowedZones: request.scope === this.searchScope ? 'LIBRARY' : form.allowedZones.trim() || null,
+      cardFilter: request.scope === this.searchScope ? null : form.cardFilter.trim() || null,
       validMinutes: form.validMinutes,
-      maxUses: form.maxUses
+      maxUses: form.maxUses,
+      ...(request.scope === this.searchScope
+        ? { searchTypeIds: form.searchTypeIds, searchCardIds: form.searchCardIds } : {})
     };
     this.api.approve(request.id, [grant]).subscribe({ next: () => this.reload(), error: error => this.fail(error) });
+  }
+
+  loadSearchCards(request: AccessRequestView): void {
+    this.api.listSearchLibrary(request.id).subscribe({
+      next: cards => this.searchCards.set(request.id, cards.map(card => ({
+        id: card.id, label: `${card.name} (${card.typeLine ?? 'unknown type'}, ${card.id})`
+      }))),
+      error: error => this.fail(error)
+    });
   }
 
   deny(request: AccessRequestView): void {

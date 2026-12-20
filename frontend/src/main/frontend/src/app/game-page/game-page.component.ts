@@ -1,4 +1,4 @@
-import { Component, HostListener, OnDestroy, OnInit } from '@angular/core';
+import { Component, HostListener, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { SharedService } from '../shared.service';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -20,6 +20,7 @@ import type { TokenStackActionEvent } from '../shared/card-detail-viewer/card-de
 import type { NewSaveConfiguration } from './game-header-footer/game-header-footer.component';
 import { GameMenuService } from '../game-menu.service';
 import { ActiveGameAdministrationApiService } from '../../services/ActiveGameAdministrationApiService';
+import { ScryNotificationsComponent } from './scry-notifications.component';
 
 type PlayerInteraction = 'draw' | 'poison' | 'commander-damage' | 'life' | 'hand' | 'scry' | 'surveil';
 type TopCardDestination = 'top' | 'bottom' | 'graveyard';
@@ -36,6 +37,7 @@ interface PendingCardMove extends CardDragStartedEvent {
   standalone: false
 })
 export class GamePageComponent implements OnInit, OnDestroy {
+  @ViewChild(ScryNotificationsComponent) scryNotifications?: ScryNotificationsComponent;
   title: string = 'Commander Game';
   selectedCard: Card | null = null;
   battlefieldCards: Card[] = [];
@@ -61,6 +63,7 @@ export class GamePageComponent implements OnInit, OnDestroy {
   activeInteraction: PlayerInteraction | null = null;
   interactionAmount = 1;
   interactionError = '';
+  startingScry = false;
   commanderDamageSourcePlayerId: number | null = null;
   selectedDeckCard: Card | null = null;
   interactionPreviewCards: Card[] = [];
@@ -69,9 +72,13 @@ export class GamePageComponent implements OnInit, OnDestroy {
   plannedPlayText = '';
   plannedPlayFeedback = '';
   plannedPlayStatus = 'PENDING';
+  payLifePlayableCards: Card[] = [];
+  playableCardHintError = '';
   gameRules: GameRulesDto = { ...DEFAULT_GAME_RULES };
   private readonly menuSubscription = new Subscription();
   private pendingFreshGame = false;
+  private playableHintTimer: ReturnType<typeof setTimeout> | null = null;
+  private playableHintRequestVersion = 0;
 
   constructor(
     private readonly gameStateApi: GameStateApiService,
@@ -118,6 +125,10 @@ export class GamePageComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.menuSubscription.unsubscribe();
+    if (this.playableHintTimer !== null) {
+      clearTimeout(this.playableHintTimer);
+    }
+    this.playableHintRequestVersion++;
   }
 
   init(): void {
@@ -166,8 +177,8 @@ export class GamePageComponent implements OnInit, OnDestroy {
     this.isLoadingGame = true;
     this.gameStateApi.load(this.saveSlot).subscribe({
       next: state => {
-        this.applyGameState(this.gameStateApi.hydrate(state));
         this.loadedSlot = state.slotKey;
+        this.applyGameState(this.gameStateApi.hydrate(state));
         const loadedSlot = this.saveSlots.find(slot => slot.slotKey === state.slotKey);
         this.markActiveSlot(loadedSlot && !loadedSlot.defaultTemplate ? state.slotKey : null);
         this.isLoadingGame = false;
@@ -238,8 +249,8 @@ export class GamePageComponent implements OnInit, OnDestroy {
         this.draggedCard = null;
         this.pendingCardMove = null;
         this.cardMoveError = '';
-        this.applyGameState(state);
         this.loadedSlot = template.slotKey;
+        this.applyGameState(state);
         this.saveSlot = NEW_SAVE_SLOT;
         this.markActiveSlot(null);
         this.gameStateStatus = 'Fresh game started. Select Save to create a new save.';
@@ -321,8 +332,8 @@ export class GamePageComponent implements OnInit, OnDestroy {
   }
 
   private finishNewSave(saved: GameStateDto, title: string): void {
-    this.applyGameState(this.gameStateApi.hydrate(saved));
     this.loadedSlot = saved.slotKey;
+    this.applyGameState(this.gameStateApi.hydrate(saved));
     this.saveSlot = saved.slotKey;
     this.markActiveSlot(saved.slotKey);
     this.gameStateStatus = `Saved as "${title}".`;
@@ -394,6 +405,7 @@ export class GamePageComponent implements OnInit, OnDestroy {
     this.selectedCard = null;
     this.selectedPlayerName = '';
     this.refreshBattlefieldCards();
+    this.refreshPlayableCardHints();
     this.gameStateApi.getPlannedPlay().subscribe({
       next: (play: unknown) => {
         if (play && typeof play === 'object') {
@@ -433,6 +445,59 @@ export class GamePageComponent implements OnInit, OnDestroy {
     if (area === 'battlefield') {
       this.refreshBattlefieldCards();
     }
+    this.refreshPlayableCardHints();
+  }
+
+  onPlayerStateChanged(): void {
+    this.refreshPlayableCardHints();
+  }
+
+  private refreshPlayableCardHints(): void {
+    this.playableHintRequestVersion++;
+    const requestVersion = this.playableHintRequestVersion;
+    if (this.playableHintTimer !== null) {
+      clearTimeout(this.playableHintTimer);
+      this.playableHintTimer = null;
+    }
+    this.payLifePlayableCards = [];
+    this.playableCardHintError = '';
+
+    const player = this.players.find(candidate => candidate.playerId === this.currentPlayer);
+    if (!player?.humanPlayer || !this.loadedSlot || this.players.length === 0) {
+      return;
+    }
+
+    const state: LoadedGameState = {
+      slotKey: this.loadedSlot,
+      turnNumber: this.turnNumber,
+      currentPhase: this.currentPhase,
+      currentPlayer: this.currentPlayer,
+      version: this.gameStateVersion,
+      players: this.players,
+      rules: this.gameRules
+    };
+    this.playableHintTimer = setTimeout(() => {
+      this.playableHintTimer = null;
+      this.gameStateApi.getPlayableCardIndices(state).subscribe({
+        next: indices => {
+          if (requestVersion !== this.playableHintRequestVersion
+              || this.currentPlayer !== player.playerId) {
+            return;
+          }
+          this.payLifePlayableCards = indices
+            .map(index => player.hand[index])
+            .filter((card): card is Card => card !== undefined);
+        },
+        error: error => {
+          if (requestVersion === this.playableHintRequestVersion) {
+            this.playableCardHintError = this.getRequestError(
+              error,
+              'Could not calculate cards playable by paying life.'
+            );
+          }
+        }
+      });
+    }, 100);
   }
 
   get selectedBattlefield(): Card[] {
@@ -468,6 +533,7 @@ export class GamePageComponent implements OnInit, OnDestroy {
             counter.setAmount(counter.getAmount() - event.counterAmount);
             if (counter.getAmount() <= 0) {card.counters.splice(card.counters.indexOf(counter), 1);}
           }
+          this.refreshPlayableCardHints();
         }
       }
     } else if (event.action === 'TAP' || event.action === 'UNTAP') {
@@ -476,6 +542,7 @@ export class GamePageComponent implements OnInit, OnDestroy {
       this.removeTokens(cards, chosen);
     }
     this.gameStateError = '';
+    this.refreshPlayableCardHints();
   }
 
   dropCardOnArea(target: CardDropTargetEvent): void {
@@ -574,6 +641,7 @@ export class GamePageComponent implements OnInit, OnDestroy {
     if (move.area === 'battlefield' || move.targetArea === 'battlefield') {
       this.refreshBattlefieldCards();
     }
+    this.refreshPlayableCardHints();
     return true;
   }
 
@@ -649,7 +717,7 @@ export class GamePageComponent implements OnInit, OnDestroy {
         player.commanderDamageByPlayerId[this.commanderDamageSourcePlayerId] ?? 0;
     }
 
-    if (interaction === 'scry' || interaction === 'surveil') {
+    if ((interaction === 'scry' && !player.humanPlayer) || interaction === 'surveil') {
       this.refreshTopCardPreview();
     }
   }
@@ -711,6 +779,7 @@ export class GamePageComponent implements OnInit, OnDestroy {
           player.hand.push(card);
         }
       }
+      this.refreshPlayableCardHints();
       if (drawCount < amount) {
         this.interactionError = `Only ${drawCount} card(s) were available in the deck.`;
         return;
@@ -747,10 +816,19 @@ export class GamePageComponent implements OnInit, OnDestroy {
         return;
       }
       player.setLifeTo(amount);
+      this.refreshPlayableCardHints();
       this.closeInteraction();
       return;
     }
     case 'scry':
+      if (player.humanPlayer) {
+        this.sendHumanScry(player);
+        return;
+      }
+      if (this.applyTopCardAction(player, 'scry')) {
+        this.closeInteraction();
+      }
+      return;
     case 'surveil':
       if (this.applyTopCardAction(player, this.activeInteraction)) {
         this.closeInteraction();
@@ -758,6 +836,59 @@ export class GamePageComponent implements OnInit, OnDestroy {
       return;
     case 'hand':
       return;
+    }
+  }
+
+  private sendHumanScry(player: Player): void {
+    const amount = this.getInteractionAmount(1, 999);
+    if (amount === null || this.startingScry) {
+      return;
+    }
+    if (!this.scryNotifications || !this.scrySlotKey) {
+      this.interactionError = 'Load a saved active game before starting a scry.';
+      return;
+    }
+    const slot = this.loadedSlot;
+    this.startingScry = true;
+    this.scryNotifications.start(player, amount, this.gameStateVersion).subscribe({
+      next: () => {
+        this.startingScry = false;
+        if (this.loadedSlot === slot && this.interactionPlayer === player && this.activeInteraction === 'scry') {
+          this.closeInteraction();
+        }
+      },
+      error: error => {
+        this.startingScry = false;
+        if (this.loadedSlot === slot && this.interactionPlayer === player) {
+          this.interactionError = this.getRequestError(error, 'Could not send the scry action.');
+        }
+      }
+    });
+  }
+
+  get scrySlotKey(): string {
+    return !this.isLoadingGame && this.saveSlots.some(slot => slot.slotKey === this.loadedSlot && slot.activeGame)
+      ? this.loadedSlot : '';
+  }
+
+  onScryCompleted(result: {
+    slotKey: string; seat: number; previousGameVersion: number; gameVersion: number; libraryIds: number[];
+  }): void {
+    if (result.slotKey !== this.loadedSlot) {
+      return;
+    }
+    const player = this.players.find(candidate => candidate.playerId === result.seat);
+    const cards = new Map(player?.deck.map(card => [card.gameInstanceId, card]) ?? []);
+    if (!player || cards.size !== result.libraryIds.length
+        || result.libraryIds.some(id => !cards.has(id))) {
+      this.gameStateError = 'Scry completed, but the local library changed. Reload the game before saving.';
+      return;
+    }
+    player.deck = result.libraryIds.map(id => cards.get(id)!);
+    if (this.gameStateVersion === result.previousGameVersion) {
+      this.gameStateVersion = result.gameVersion;
+    } else {
+      this.gameStateError = 'Scry completed, but the game changed elsewhere. Reload it before saving.';
     }
   }
 
@@ -781,6 +912,7 @@ export class GamePageComponent implements OnInit, OnDestroy {
       if (!this.selectedDeckCard) {
         this.selectedDeckCard = movedCard;
       }
+      this.refreshPlayableCardHints();
     }
   }
 
@@ -797,6 +929,7 @@ export class GamePageComponent implements OnInit, OnDestroy {
     const [movedCard] = player.deck.splice(cardIndex, 1);
     if (movedCard) {
       player.hand.push(movedCard);
+      this.refreshPlayableCardHints();
     }
     this.selectedDeckCard = player.deck[0] ?? null;
   }
@@ -884,6 +1017,7 @@ export class GamePageComponent implements OnInit, OnDestroy {
       addedCrystal = crystal;
     }
     this.currentPhase = Phase.UPKEEP;
+    this.refreshPlayableCardHints();
     const activeSlot = previousTurn === 1
       ? this.saveSlots.find(slot => slot.slotKey === this.loadedSlot && slot.activeGame && !slot.defaultTemplate)
       : undefined;
@@ -921,6 +1055,7 @@ export class GamePageComponent implements OnInit, OnDestroy {
         }
         this.isSavingGame = false;
         this.gameStateError = this.getRequestError(error, 'Could not end the turn. Reload the game if it changed.');
+        this.refreshPlayableCardHints();
       }
     });
   }

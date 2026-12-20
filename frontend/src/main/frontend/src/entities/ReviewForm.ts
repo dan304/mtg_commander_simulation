@@ -5,4 +5,7 @@ export interface ReviewForm {
   validMinutes: number;
   maxUses: number;
   denyReason: string;
+  searchTypeIds: number[];
+  searchCardIds: number[];
+  searchEligibility: '' | 'restricted' | 'all';
 }

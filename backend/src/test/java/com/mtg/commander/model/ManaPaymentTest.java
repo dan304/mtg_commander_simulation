@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -66,6 +67,42 @@ class ManaPaymentTest {
         GameCardInstance hidden = card("Land", "{T}: Add {G}.");
         hidden.setFaceDown(true);
         assertThat(pay(ManaCost.parse("{G}"), List.of(hidden), false, 40, false)).isFalse();
+    }
+
+    @Test
+    void describesAlternativeAndRestrictedOptionsFromAvailableSources() {
+        GameCardInstance dual = card("Land — Forest Plains", "");
+        dual.setName("Dual land");
+        GameCardInstance village = card("Land",
+                "{T}: Add {C}.\n{T}: Add {G}. Spend this mana only to cast a creature spell.");
+        village.setName("Village");
+        GameCardInstance pain = card("Land",
+                "{T}: Add {C}.\n{T}: Add {G} or {W}. This land deals 1 damage to you.");
+        pain.setName("Pain land");
+        GameCardInstance ring = card("Artifact", "{T}: Add {C}{C}.");
+        ring.setName("Ring");
+        GameCardInstance tapped = card("Basic Land — Island", "");
+        tapped.setTapped(true);
+        GameCardInstance sick = card("Creature", "{T}: Add {G}.");
+        sick.setSummoningSick(true);
+        GameCardInstance unknown = card("Land", "This has no recognized mana ability.");
+        List<ManaPayment.ManaSource> sources = ManaPayment.availableSources(
+                List.of(dual, village, pain, tapped, unknown), List.of(ring, sick, dual), 2, Set.of());
+
+        assertThat(sources).extracting(ManaPayment.ManaSource::name)
+                .containsExactly("Dual land", "Village", "Pain land", "Ring");
+        assertThat(sources.get(0).options()).containsExactly(
+                new ManaPayment.ManaOption(Map.of("W", 1), 0, false),
+                new ManaPayment.ManaOption(Map.of("G", 1), 0, false));
+        assertThat(sources.get(1).options()).containsExactly(
+                new ManaPayment.ManaOption(Map.of("C", 1), 0, false),
+                new ManaPayment.ManaOption(Map.of("G", 1), 0, true));
+        assertThat(sources.get(2).options()).contains(
+                new ManaPayment.ManaOption(Map.of("W", 1), 1, false));
+        assertThat(sources.get(3).options()).containsExactly(
+                new ManaPayment.ManaOption(Map.of("C", 2), 0, false));
+        assertThat(ManaPayment.availableSources(List.of(pain), List.of(), 1, Set.of()).get(0).options())
+                .containsExactly(new ManaPayment.ManaOption(Map.of("C", 1), 0, false));
     }
 
     @Test

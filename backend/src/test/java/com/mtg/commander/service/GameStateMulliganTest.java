@@ -6,6 +6,7 @@ import com.mtg.commander.model.PlayerGameState;
 import com.mtg.commander.repository.CardRepository;
 import com.mtg.commander.repository.GameCardInstanceRepository;
 import com.mtg.commander.repository.GameSessionRepository;
+import com.mtg.commander.repository.PendingScryRepository;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
@@ -21,13 +22,14 @@ class GameStateMulliganTest {
         GameSession game = new GameSession();
         game.setActiveGame(true);
         PlayerGameState player = new PlayerGameState();
-        player.setMulliganCount(2);
+        player.setMulliganCount(3);
         game.getPlayers().add(player);
         PlayerService players = mock(PlayerService.class);
         when(players.ensureSlot("game")).thenReturn(game);
         GameStateService service = new GameStateService(mock(GameSessionRepository.class), mock(GameCardInstanceRepository.class),
                 mock(CardRepository.class), players, mock(EntityManager.class), mock(FreshGameInitializer.class),
-                mock(ActiveGameService.class), mock(AiVisibilityService.class));
+                mock(ActiveGameService.class), mock(AiVisibilityService.class), mock(AiMemoryService.class),
+                mock(PendingScryRepository.class));
 
         assertThatThrownBy(() -> service.save("game", new GameStateDto("game", 2, "UPKEEP", 2, 0, null)))
                 .isInstanceOf(ResponseStatusException.class)

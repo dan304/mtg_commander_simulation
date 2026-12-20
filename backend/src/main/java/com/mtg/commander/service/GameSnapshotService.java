@@ -56,6 +56,11 @@ public class GameSnapshotService {
         target.setTurnNumber(source.getTurnNumber());
         target.setCurrentPhase(source.getCurrentPhase());
         target.setMulliganClosed(source.isMulliganClosed() || source.getTurnNumber() >= 2);
+        target.setGameMode(source.getGameMode());
+        target.setPlayerCount(source.getPlayerCount());
+        target.setStartingLife(source.getStartingLife());
+        target.setManaRule(source.getManaRule());
+        target.setPeaceTimeTurns(source.getPeaceTimeTurns());
 
         Map<Long, PlayerGameState> states = new HashMap<>();
         for (PlayerGameState oldState : source.getPlayers()) {
@@ -159,6 +164,8 @@ public class GameSnapshotService {
         copy.setTapped(source.isTapped());
         copy.setSummoningSick(source.isSummoningSick());
         copy.setToken(source.isToken());
+        copy.setLegendary(source.isLegendary());
+        copy.setTemporaryToken(source.isTemporaryToken());
         copy.setCommander(source.isCommander());
         copy.setInExile(source.isInExile());
         copy.setInGraveyard(source.isInGraveyard());

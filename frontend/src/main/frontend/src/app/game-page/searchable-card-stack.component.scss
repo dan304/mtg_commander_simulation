@@ -1,0 +1,49 @@
+.scry-zones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.scry-zone {
+  width: 235px;
+}
+
+.scry-zone label {
+  display: block;
+  margin-bottom: .5rem;
+}
+
+.scry-zone input,
+.scry-zone select {
+  display: block;
+  width: 100%;
+}
+
+.card-pile {
+  position: relative;
+  width: 210px;
+  height: 245px;
+}
+
+.card-pile.destination {
+  border: 2px solid black;
+  box-sizing: border-box;
+  width: 112px;
+  height: 157px;
+  margin-bottom: 88px;
+}
+
+.pile-card {
+  position: absolute;
+  top: 0;
+  width: 168px;
+  height: 235px;
+  object-fit: contain;
+}
+
+.move-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem;
+  margin-top: .5rem;
+}

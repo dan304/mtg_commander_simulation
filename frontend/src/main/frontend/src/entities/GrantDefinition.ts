@@ -8,4 +8,6 @@ export interface GrantDefinition {
   cardFilter: string | null;
   validMinutes: number;
   maxUses: number;
+  searchTypeIds?: number[];
+  searchCardIds?: number[];
 }

@@ -49,6 +49,9 @@ public class AccessRequest {
     @Column(name = "card_filter", length = 255)
     private String cardFilter;
 
+    @Column(name = "search_spec", columnDefinition = "text")
+    private String searchSpec;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private AccessRequestStatus status = AccessRequestStatus.PENDING;

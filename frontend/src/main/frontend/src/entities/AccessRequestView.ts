@@ -16,4 +16,14 @@ export interface AccessRequestView {
   expiresAt: string;
   decidedAt: string | null;
   decisionReason: string | null;
+  searchSpec?: {
+    mode: string;
+    textFilter: string;
+    types: string[];
+    searchFirstHalf: boolean;
+    destination: string;
+    reveal: boolean;
+    shuffle: boolean;
+    tapped: boolean;
+  } | null;
 }

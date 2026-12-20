@@ -2,6 +2,7 @@
   class="card-box"
   [class.selected-card]="selected"
   [class.attached-to-selected]="attachedToSelected"
+  [class.pay-life-playable]="payLifePlayable"
   [class.art-side]="showArt"
   [draggable]="draggable"
   [attr.aria-label]="playerName ? card.getName() + ' owned by ' + playerName : card.getName()"
@@ -79,9 +80,9 @@
       [title]="card.tapped ? 'tapped' : 'untapped'"
       [attr.aria-label]="card.tapped ? 'tapped' : 'untapped'"
       role="button" tabindex="0"
-      (click)="card.tapped = !card.tapped; $event.stopPropagation()"
-      (keydown.enter)="card.tapped = !card.tapped; $event.preventDefault(); $event.stopPropagation()"
-      (keydown.space)="card.tapped = !card.tapped; $event.preventDefault(); $event.stopPropagation()">
+      (click)="toggleTapped(); $event.stopPropagation()"
+      (keydown.enter)="toggleTapped(); $event.preventDefault(); $event.stopPropagation()"
+      (keydown.space)="toggleTapped(); $event.preventDefault(); $event.stopPropagation()">
     </i>
     @if (card.summoningSick) {
       <i class="summoning-sick-status pi pi-clock" title="summoning sick" aria-label="summoning sick" role="img"></i>

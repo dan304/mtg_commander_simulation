@@ -130,6 +130,11 @@ export class GameStateApiService {
       this.toStateDto(state.slotKey, state), { withCredentials: true });
   }
 
+  getPlayableCardIndices(state: LoadedGameState): Observable<number[]> {
+    return this.http.post<number[]>(`${this.apiUrl}/playable-card-indices`,
+      this.toPlayablePreviewDto(state), { withCredentials: true });
+  }
+
   createSave(title: string, state: LoadedGameState): Observable<GameStateDto> {
     return this.http.post<GameStateDto>(`${this.apiUrl}/saves`,
       { title, state: this.toStateDto(state.slotKey, state) }, { withCredentials: true });
@@ -177,6 +182,34 @@ export class GameStateApiService {
         lands: player.lands.map(card => this.toCardDto(card)),
         commandZone: player.commandZone.map(card => this.toCardDto(card))
       }))
+    };
+  }
+
+  private toPlayablePreviewDto(state: LoadedGameState): GameStateDto {
+    const player = state.players.find(candidate => candidate.playerId === state.currentPlayer);
+    return {
+      slotKey: state.slotKey,
+      turnNumber: state.turnNumber,
+      currentPhase: state.currentPhase,
+      currentPlayerId: state.currentPlayer,
+      version: state.version,
+      rules: state.rules ?? DEFAULT_GAME_RULES,
+      players: player ? [{
+        playerId: player.playerId,
+        name: player.name,
+        lifePoints: player.lifePoints,
+        poisonCounters: player.poisonCounters,
+        humanPlayer: player.humanPlayer,
+        commanderDamageByPlayerId: {},
+        commander: player.commander ? this.toCardDto(player.commander) : null,
+        deck: [],
+        hand: player.hand.map(card => this.toCardDto(card)),
+        graveyard: [],
+        battlefield: player.battlefield.map(card => this.toCardDto(card)),
+        exiled: [],
+        lands: player.lands.map(card => this.toCardDto(card)),
+        commandZone: []
+      }] : []
     };
   }
 

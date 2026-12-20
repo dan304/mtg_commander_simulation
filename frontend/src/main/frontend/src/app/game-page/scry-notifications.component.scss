@@ -1,0 +1,41 @@
+.scry-notifications {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 2100;
+  display: grid;
+  gap: 8px;
+  max-width: min(360px, calc(100vw - 32px));
+}
+
+.scry-toast {
+  border: 0;
+  border-radius: 6px;
+  padding: 14px;
+  background: #188548;
+  color: white;
+  font-weight: bold;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .3);
+}
+
+.scry-toast span {
+  display: block;
+  margin-top: 4px;
+}
+
+.scry-dialog {
+  width: min(800px, 100%);
+}
+
+.scry-confirm {
+  background: #188548;
+}
+
+.scry-error {
+  padding: 8px;
+  border-radius: 4px;
+  background: #fff3f3;
+  color: #a00000;
+}

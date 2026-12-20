@@ -83,6 +83,38 @@ describe('CardAreaComponent exile visibility', () => {
       expect(boxes[1].querySelector('.card-name')).not.toBeNull();
     });
 
+    it('marks only eligible cards in the current human hand', () => {
+      const fixture = TestBed.createComponent(CardAreaComponent);
+      const component = fixture.componentInstance;
+      const eligible = new Card('Phyrexian spell', '', '{W/P}', ['Instant']);
+      const ineligible = new Card('Other spell', '', '{3}', ['Sorcery']);
+      component.cards = [eligible, ineligible];
+      component.payLifePlayableCards = [eligible];
+      component.areaKey = 'hand';
+      component.isHumanPlayer = true;
+      component.isCurrentPlayer = true;
+      component.expanded = true;
+      fixture.detectChanges();
+
+      const boxes = () => Array.from(fixture.nativeElement.querySelectorAll('.card-box')) as HTMLElement[];
+      expect(boxes()[0].classList.contains('pay-life-playable')).toBeTrue();
+      expect(boxes()[1].classList.contains('pay-life-playable')).toBeFalse();
+
+      component.isCurrentPlayer = false;
+      fixture.detectChanges();
+      expect(boxes().every(box => !box.classList.contains('pay-life-playable'))).toBeTrue();
+
+      component.isCurrentPlayer = true;
+      component.isHumanPlayer = false;
+      fixture.detectChanges();
+      expect(boxes().every(box => !box.classList.contains('pay-life-playable'))).toBeTrue();
+
+      component.isHumanPlayer = true;
+      component.areaKey = 'battlefield';
+      fixture.detectChanges();
+      expect(boxes().every(box => !box.classList.contains('pay-life-playable'))).toBeTrue();
+    });
+
     it('applies bulk sides to mixed and newly visible cards while preserving individual flips', () => {
       const fixture = TestBed.createComponent(CardAreaComponent);
       const component = fixture.componentInstance;

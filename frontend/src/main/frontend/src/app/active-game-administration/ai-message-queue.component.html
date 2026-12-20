@@ -20,8 +20,8 @@
       <header>
         <button *ngIf="item.kind !== 'ACCESS_REQUEST'" type="button" class="status-button" (click)="acknowledge(item)"
                 [disabled]="item.acknowledged || pending.has(item.id) || item.status === 'PENDING'"
-                [attr.aria-label]="item.acknowledged ? 'Acknowledged' : item.status === 'PENDING' ? 'Waiting for AI response' : 'Acknowledge outstanding message'"
-                [title]="item.acknowledged ? 'Acknowledged or replied to' : item.status === 'PENDING' ? 'AI is processing this message' : 'Outstanding: click to acknowledge'">
+                [attr.aria-label]="item.acknowledged ? 'Acknowledged' : item.status === 'PENDING' ? 'Waiting for player response' : 'Acknowledge outstanding message'"
+                [title]="item.acknowledged ? 'Acknowledged or replied to' : item.status === 'PENDING' ? 'Waiting for a player response' : 'Outstanding: click to acknowledge'">
           <i class="fa-solid"
              [ngClass]="item.acknowledged ? 'fa-circle-check acknowledged' : item.status === 'PENDING' ? 'fa-spinner fa-spin pending' : 'fa-triangle-exclamation outstanding'"
              aria-hidden="true"></i>
@@ -40,7 +40,7 @@
         <p>Status: {{request.status}} &middot; Expires {{request.expiresAt | date:'short'}}</p>
         <div class="access-review" *ngIf="request.status === 'PENDING'">
           <div class="access-actions">
-            <button type="button" class="allow" [attr.aria-pressed]="accessDraft(item).decision === 'allow'"
+            <button *ngIf="request.scope !== 'SEARCH_AND_MOVE'" type="button" class="allow" [attr.aria-pressed]="accessDraft(item).decision === 'allow'"
                     [disabled]="pending.has(item.id)" (click)="chooseAccess(item, 'allow')">Allow</button>
             <button type="button" class="deny" [attr.aria-pressed]="accessDraft(item).decision === 'deny'"
                     [disabled]="pending.has(item.id)" (click)="chooseAccess(item, 'deny')">Deny</button>
@@ -48,6 +48,8 @@
             <input [id]="'access-amount-' + item.id" type="number" min="1" max="99" step="1"
                    [disabled]="pending.has(item.id)" [(ngModel)]="accessDraft(item).amount">
           </div>
+          <small *ngIf="request.scope === 'SEARCH_AND_MOVE'">Approve searches in
+            <a routerLink="/endpoints-overview">Endpoints Overview</a> to review search options and eligibility.</small>
           <small *ngIf="request.scope !== 'HAND_VIEW'">Allow grants one use for 10 minutes, limited to this action and amount.</small>
           <small *ngIf="request.scope === 'HAND_VIEW'">Allow grants one view of the entire hand for 10 minutes; amount does not limit the view.</small>
           <label [attr.for]="'access-reason-' + item.id">Reason (optional)</label>
@@ -83,7 +85,7 @@
       <!-- AI Response Section -->
       <div class="ai-response-section" *ngIf="item.status === 'COMPLETED' && item.move as move">
         <div class="response-header">
-          <strong>AI Response:</strong>
+          <strong>{{item.kind === 'DECISION' ? 'Player Response:' : 'AI Response:'}}</strong>
           <button type="button" class="toggle-button" 
                   (click)="toggleAiResponse(item.id)"
                   [attr.aria-label]="isExpanded(item.id, 'ai') ? 'Collapse AI response' : 'Expand AI response'"
@@ -107,7 +109,9 @@
       </div>
 
       <!-- Status Messages -->
-      <p *ngIf="item.status === 'PENDING'" class="waiting-text"><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i> Waiting for AI response...</p>
+          <p *ngIf="item.status === 'PENDING'" class="waiting-text"><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i>
+            {{item.kind === 'DECISION' ? 'Waiting for player response...' : 'Waiting for AI response...'}}
+          </p>
       <p *ngIf="item.status === 'FAILED'" role="alert">
         AI response failed<span *ngIf="item.errorMessage">: {{item.errorMessage}}</span>.
         Check the AI service and send the message again.

@@ -13,11 +13,11 @@ import com.mtg.commander.model.Colour;
 import com.mtg.commander.model.GameCardCounter;
 import com.mtg.commander.model.GameCardInstance;
 import com.mtg.commander.model.GameSession;
-import com.mtg.commander.model.ManaPayment;
 import com.mtg.commander.model.PlayerGameState;
 import com.mtg.commander.repository.CardRepository;
 import com.mtg.commander.repository.GameCardInstanceRepository;
 import com.mtg.commander.repository.GameSessionRepository;
+import com.mtg.commander.repository.PendingScryRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 
@@ -36,8 +36,6 @@ import java.util.Map;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Service
@@ -50,6 +48,8 @@ public class GameStateService {
     private final FreshGameInitializer freshGameInitializer;
     private final ActiveGameService activeGameService;
     private final AiVisibilityService aiVisibilityService;
+    private final AiMemoryService aiMemoryService;
+    private final PendingScryRepository pendingScries;
 
     public GameStateService(
             GameSessionRepository gameSessionRepository,
@@ -59,7 +59,9 @@ public class GameStateService {
             EntityManager entityManager,
             FreshGameInitializer freshGameInitializer,
             ActiveGameService activeGameService,
-            AiVisibilityService aiVisibilityService) {
+            AiVisibilityService aiVisibilityService,
+            AiMemoryService aiMemoryService,
+            PendingScryRepository pendingScries) {
         this.gameSessionRepository = gameSessionRepository;
         this.gameCardInstanceRepository = gameCardInstanceRepository;
         this.cardRepository = cardRepository;
@@ -68,6 +70,8 @@ public class GameStateService {
         this.freshGameInitializer = freshGameInitializer;
         this.activeGameService = activeGameService;
         this.aiVisibilityService = aiVisibilityService;
+        this.aiMemoryService = aiMemoryService;
+        this.pendingScries = pendingScries;
     }
 
     @Transactional
@@ -157,7 +161,10 @@ public class GameStateService {
         }
         if (session.isActiveGame() && session.getTurnNumber() < 2 && state.turnNumber() >= 2
                 && session.getPlayers().stream().anyMatch(player ->
-                    player.getMulliganCount() > 1 && !player.isMulliganKept())) {
+                    (player.getMulliganCount() > 2 && !player.isMulliganKept())
+                            || "PENDING".equals(player.getMulliganStatus())
+                            || "APPROVED".equals(player.getMulliganStatus())
+                            || "BOTTOM_PENDING".equals(player.getMulliganStatus()))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "A player must finish selecting mulligan bottom cards before turn 2.");
         }
@@ -194,6 +201,7 @@ public class GameStateService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "The save slot does not contain the expected four players.");
         }
+        validatePendingScryLibraries(session, statesBySeat, rules);
         validatePeaceTime(rules, state, playerStates, playersBySeat);
 
         Map<Long, GameCardInstance> existingInstances = collectInstances(session.getPlayers());
@@ -201,7 +209,11 @@ public class GameStateService {
         IdentityHashMap<CardInstanceDto, GameCardInstance> dtoInstances = new IdentityHashMap<>();
         Set<Long> usedExistingIds = new HashSet<>();
 
+        int previousTurn = session.getTurnNumber();
         session.setTurnNumber(Math.max(1, state.turnNumber()));
+        if (session.getTurnNumber() > previousTurn && session.getId() != null) {
+            aiMemoryService.markOutdated(session.getId(), session.getTurnNumber());
+        }
         if (state.turnNumber() >= 2) {
             session.setMulliganClosed(true);
         }
@@ -384,57 +396,27 @@ public class GameStateService {
         if (player == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Player not found in game session");
         }
-        Set<String> identity = ManaPayment.commanderColours(player.getCommander());
-        List<GameCardInstance> controlledLands = new ArrayList<>(player.getLands());
-        player.getBattlefield().stream().filter(ManaPayment::isLand).forEach(controlledLands::add);
-        List<GameCardInstance> possibleLands = withLandDropPossibleCheck
-                ? player.getHand().stream().filter(ManaPayment::isLand)
-                        .filter(land -> entersUntapped(land, controlledLands)).toList()
-                : List.of();
-        return player.getHand().stream().filter(card -> {
-            if (ManaPayment.isLand(card)) {
-                return true;
-            }
-            if (ManaPayment.canPay(card.getManaCost(), player.getLands(), player.getBattlefield(),
-                    player.getLifePoints(), wantsToPayLife, identity, ManaPayment.isCreature(card))) {
-                return true;
-            }
-            for (GameCardInstance land : possibleLands) {
-                List<GameCardInstance> lands = new ArrayList<>(player.getLands());
-                lands.add(land);
-                if (ManaPayment.canPay(card.getManaCost(), lands, player.getBattlefield(),
-                        player.getLifePoints(), wantsToPayLife, identity, ManaPayment.isCreature(card))) {
-                    return true;
-                }
-            }
-            return false;
-        }).toList();
+        return PlayableCardEstimateService.getPlayableCardsOnHand(
+                player, withLandDropPossibleCheck, wantsToPayLife);
     }
 
-    private boolean entersUntapped(GameCardInstance land, List<GameCardInstance> lands) {
-        String text = land.getText();
-        if (text == null) {
-            return true;
+    private void validatePendingScryLibraries(GameSession session, Map<Integer, PlayerStateDto> statesBySeat,
+            GameRulesDto rules) {
+        for (PlayerGameState player : session.getPlayers()) {
+            if (pendingScries.existsByGameSessionIdAndPlayerSeatAndCompletedFalse(session.getId(),
+                    player.getPlayerId())) {
+                PlayerStateDto submitted = statesBySeat.get(player.getPlayerId());
+                List<Long> existing = player.getDeck().stream().map(GameCardInstance::getId).toList();
+                List<Long> replacement = submitted == null || submitted.deck() == null ? List.of()
+                        : submitted.deck().stream()
+                                .filter(card -> !rules.manaRule().equals("HEARTSTONE") || !isLandCard(card))
+                                .map(CardInstanceDto::gameInstanceId).toList();
+                if (submitted == null || !submitted.humanPlayer() || !existing.equals(replacement)) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,
+                            "The library cannot change while this player has a pending scry.");
+                }
+            }
         }
-        String lower = text.toLowerCase(Locale.ROOT);
-        if (!lower.matches("(?s).*enters (?:the battlefield )?tapped.*")) {
-            return true;
-        }
-        if (lower.contains("unless you control two or more basic lands")) {
-            return lands.stream().filter(card -> card.getTypeLine() != null
-                    && card.getTypeLine().matches("(?i).*\\bbasic\\b.*\\bland\\b.*")).count() >= 2;
-        }
-        Matcher condition = Pattern.compile(
-                "unless you control (?:an? )?(forest|plains|island|swamp|mountain)"
-                        + "(?: or (?:an? )?(forest|plains|island|swamp|mountain))?",
-                Pattern.CASE_INSENSITIVE).matcher(text);
-        if (!condition.find()) {
-            return false;
-        }
-        return lands.stream().anyMatch(card -> card.getTypeLine() != null
-                && (card.getTypeLine().matches("(?i).*\\b" + condition.group(1) + "\\b.*")
-                || (condition.group(2) != null
-                && card.getTypeLine().matches("(?i).*\\b" + condition.group(2) + "\\b.*"))));
     }
 
     private void validatePeaceTime(GameRulesDto rules, GameStateDto state, List<PlayerStateDto> playerStates,

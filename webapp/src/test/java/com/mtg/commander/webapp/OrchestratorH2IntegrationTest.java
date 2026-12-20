@@ -2,6 +2,8 @@ package com.mtg.commander.webapp;
 
 import com.mtg.commander.dto.OrchestratorDtos.CreateDecisionRequest;
 import com.mtg.commander.dto.OrchestratorDtos.CreateDecisionResponse;
+import com.mtg.commander.dto.OrchestratorDtos.CreateChoiceDecisionRequest;
+import com.mtg.commander.dto.OrchestratorDtos.ChoiceOption;
 import com.mtg.commander.dto.OrchestratorDtos.DecisionView;
 import com.mtg.commander.dto.OrchestratorDtos.ResolveDecisionRequest;
 import com.mtg.commander.dto.AiGameDtos;
@@ -33,6 +35,7 @@ import com.mtg.commander.service.AiMemoryService;
 import com.mtg.commander.service.AccessRecordService;
 import com.mtg.commander.service.AiConversationHistoryService;
 import com.mtg.commander.service.AiGameInformationService;
+import com.mtg.commander.service.ActionProposalService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -87,9 +90,211 @@ class OrchestratorH2IntegrationTest {
     @Autowired AiConversationHistoryService conversationHistory;
     @Autowired AiRevealedObservationRepository observations;
     @Autowired AiGameInformationService gameInformation;
+    @Autowired ActionProposalService actionProposals;
+    @Autowired HumanDecisionController humanDecisions;
+    @Autowired com.mtg.commander.service.PublicGameEventService publicEvents;
     @Autowired ObjectMapper objectMapper;
     @MockBean OllamaClient ollama;
     @MockBean ContextAssemblyService context;
+
+    @Test
+    void inactiveGamePermissionsDoNotExpireAndResumeWithRemainingTime() {
+        GameSession game = new GameSession();
+        game.setSlotKey("paused-permissions");
+        game = games.saveAndFlush(game);
+        GameSession other = new GameSession();
+        other.setSlotKey("paused-other");
+        other = games.saveAndFlush(other);
+        try {
+            activeGames.activate(game);
+            AccessRequest pending = accessRecords.createRequest(new AccessRecordService.NewRequest(
+                    2, 2, AccessScope.DRAW, "Effect", "Draw", 1, null));
+            AccessRequest approved = accessRecords.createRequest(new AccessRecordService.NewRequest(
+                    2, 2, AccessScope.DRAW, "Effect", "Draw", 1, null));
+            AccessLease lease = accessRecords.approve(approved.getId(), "human", List.of(
+                    new AccessRecordService.GrantDefinition(AccessScope.DRAW, 2, 1, "LIBRARY",
+                            null, Duration.ofMinutes(10), 1))).get(0);
+            activeGames.activate(other);
+            Instant paused = Instant.now().minusSeconds(3600);
+            GameSession inactive = games.findById(game.getId()).orElseThrow();
+            inactive.setInactiveSince(paused);
+            games.saveAndFlush(inactive);
+            AccessRequest pendingRecord = accessRequests.findById(pending.getId()).orElseThrow();
+            pendingRecord.setExpiresAt(paused.plusSeconds(600));
+            accessRequests.saveAndFlush(pendingRecord);
+            AccessLease leaseRecord = accessLeases.findById(lease.getId()).orElseThrow();
+            leaseRecord.setExpiresAt(paused.plusSeconds(300));
+            accessLeases.saveAndFlush(leaseRecord);
+
+            accessRecords.expireDueRecords();
+            assertThat(accessRequests.findById(pending.getId()).orElseThrow().getStatus().name())
+                    .isEqualTo("PENDING");
+            assertThat(accessLeases.findById(lease.getId()).orElseThrow().getStatus().name())
+                    .isEqualTo("ACTIVE");
+            activeGames.activate(games.findById(game.getId()).orElseThrow());
+            assertThat(accessRequests.findById(pending.getId()).orElseThrow().getExpiresAt())
+                    .isAfter(Instant.now().plusSeconds(590));
+            assertThat(accessLeases.findById(lease.getId()).orElseThrow().getExpiresAt())
+                    .isAfter(Instant.now().plusSeconds(290));
+        } finally {
+            activeGames.activate(games.findById(game.getId()).orElseThrow());
+            messages.deleteAll();
+            accessAudit.deleteAll(accessAudit.findFiltered(game.getId(), null, null, null, null,
+                    PageRequest.of(0, 200)));
+            accessLeases.deleteAll(accessLeases.findByGameSessionIdOrderByCreatedAtDesc(game.getId()));
+            accessRequests.deleteAll(accessRequests.findByGameSessionIdOrderByCreatedAtDesc(game.getId()));
+            activeGames.clearActiveGame();
+            games.deleteById(game.getId());
+            games.deleteById(other.getId());
+        }
+    }
+
+    @Test
+    void humanStructuredChoiceUsesActionValidationAndAppearsInQueue() {
+        GameSession game = new GameSession();
+        game.setSlotKey("human-structured-choice");
+        game = games.saveAndFlush(game);
+        try {
+            activeGames.activate(game);
+            seats.setHuman(1, true);
+            ChoiceOption draw = new ChoiceOption("DRAW", 2, null, null, null,
+                    List.of(), List.of(), List.of(), null);
+            ChoiceOption scry = new ChoiceOption("SCRY", 1, null, null, null,
+                    List.of(), List.of(), List.of(), null);
+            long id = orchestrator.createChoiceDecision(
+                    new CreateChoiceDecisionRequest(1, "Choose an effect", List.of(draw, scry)),
+                    "human-structured-choice").decisionId();
+            routing.routeDecision(id);
+            String response = """
+                    {"message":"Draw","actions":[
+                      {"type":"CHOOSE_OPTION","data":{"optionNumber":1,"reasoning":"Cards"}},
+                      {"type":"DRAW_REQUEST","data":{"targetSeat":1,"amount":2,
+                          "sourceCardName":"Effect","reason":"Chosen effect"}}
+                    ]}
+                    """;
+            assertThatThrownBy(() -> humanDecisions.respondStructured(1, id, "human-structured-choice",
+                    response.replace("\"amount\":2", "\"amount\":3")))
+                    .isInstanceOfSatisfying(ResponseStatusException.class,
+                            error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+            assertThat(messages.list().items()).singleElement().satisfies(item -> {
+                assertThat(item.kind()).isEqualTo("DECISION");
+                assertThat(item.status()).isEqualTo("PENDING");
+            });
+            humanDecisions.respondStructured(1, id, "human-structured-choice", response);
+            assertThat(messages.list().items()).anySatisfy(item -> {
+                assertThat(item.kind()).isEqualTo("DECISION");
+                assertThat(item.status()).isEqualTo("COMPLETED");
+                assertThat(item.move().comment()).contains("Chose option 1");
+            }).anySatisfy(item -> {
+                assertThat(item.kind()).isEqualTo("ACCESS_REQUEST");
+                assertThat(item.accessRequest().requestedAmount()).isEqualTo(2);
+            });
+        } finally {
+            messages.deleteAll();
+            queue.deleteAll(queue.findByGameSessionIdAndStatusInOrderByCreatedAtAscIdAsc(
+                    game.getId(), List.of("PENDING", "WAITING")));
+            accessAudit.deleteAll(accessAudit.findFiltered(game.getId(), null, null, null, null,
+                    PageRequest.of(0, 200)));
+            accessRequests.deleteAll(accessRequests.findByGameSessionIdOrderByCreatedAtDesc(game.getId()));
+            activeGames.clearActiveGame();
+            games.deleteById(game.getId());
+        }
+    }
+
+    @Test
+    void structuredAiBatchCreatesSeparateProposalsWithoutExecutingThem() throws Exception {
+        GameSession game = new GameSession();
+        game.setSlotKey("structured-action-batch");
+        Player player = new Player();
+        player.setName("Action player");
+        PlayerGameState state = new PlayerGameState();
+        state.setGameSession(game);
+        state.setPlayer(player);
+        state.setPlayerId(2);
+        state.setDisplayName("Action player");
+        game.getPlayers().add(state);
+        game.setCurrentPlayer(state);
+        game.setCurrentPhase("Upkeep");
+        game = games.saveAndFlush(game);
+        try {
+            activeGames.activate(game);
+            seats.setHuman(2, false);
+            seats.setOllamaModel(2, "batch-model");
+            when(context.assembleContext(any())).thenReturn("action prompt");
+            when(ollama.generate(eq("batch-model"), any())).thenReturn("""
+                    {"message":"My plan","actions":[
+                      {"type":"PHASE_ADVANCE","data":{"targetPhase":"MAIN_PHASE_1","reasoning":"advance"}},
+                      {"type":"PHASE_ADVANCE","data":{"targetPhase":"END_STEP","reasoning":"later"}}
+                    ]}
+                    """);
+            long original = orchestrator.createDecision(
+                    new CreateDecisionRequest(2, "PLAYER_ACTION", "Plan turn")).decisionId();
+            routing.routeDecision(original);
+            eventually(() -> assertThat(orchestrator.getAllPendingDecisions()).hasSize(3)
+                    .anySatisfy(decision -> {
+                        assertThat(decision.id()).isEqualTo(original);
+                        assertThat(decision.structuredResponse()).isTrue();
+                    }));
+            assertThat(games.findById(game.getId()).orElseThrow().getCurrentPhase()).isEqualTo("Upkeep");
+            List<DecisionView> proposed = orchestrator.getAllPendingDecisions().stream()
+                    .filter(DecisionView::actionProposal).toList();
+            assertThat(proposed).hasSize(2);
+            actionProposals.approveActionProposal(proposed.get(0).id());
+            assertThat(games.findById(game.getId()).orElseThrow().getCurrentPhase()).isEqualTo("Main");
+            actionProposals.rejectActionProposal(proposed.get(1).id(), "Not yet");
+            orchestrator.resolveDecision(original, new ResolveDecisionRequest("APPROVED", null, null));
+            assertThat(orchestrator.getAllPendingDecisions()).isEmpty();
+        } finally {
+            messages.deleteAll();
+            activeGames.clearActiveGame();
+            queue.deleteAll(queue.findByGameSessionIdAndStatusOrderByCreatedAtAsc(game.getId(), "PENDING"));
+            history.deleteAll(history.findByGameSessionIdOrderByCreatedAtAsc(game.getId()));
+            games.deleteById(game.getId());
+        }
+    }
+
+    @Test
+    void invalidAiBatchRollsBackItsEarlierProposals() throws Exception {
+        GameSession game = new GameSession();
+        game.setSlotKey("invalid-action-batch");
+        Player player = new Player();
+        player.setName("Action player");
+        PlayerGameState state = new PlayerGameState();
+        state.setGameSession(game);
+        state.setPlayer(player);
+        state.setPlayerId(2);
+        state.setDisplayName("Action player");
+        game.getPlayers().add(state);
+        game = games.saveAndFlush(game);
+        try {
+            activeGames.activate(game);
+            seats.setHuman(2, false);
+            seats.setOllamaModel(2, "invalid-batch-model");
+            when(context.assembleContext(any())).thenReturn("action prompt");
+            when(ollama.generate(eq("invalid-batch-model"), any())).thenReturn("""
+                    {"message":"My plan","actions":[
+                      {"type":"PHASE_ADVANCE","data":{"targetPhase":"MAIN_PHASE_1","reasoning":"advance"}},
+                      {"type":"UNKNOWN","data":{}}
+                    ]}
+                    """);
+            long original = orchestrator.createDecision(
+                    new CreateDecisionRequest(2, "PLAYER_ACTION", "Plan turn")).decisionId();
+            routing.routeDecision(original);
+            eventually(() -> {
+                assertThat(messages.list().items()).singleElement()
+                        .satisfies(item -> assertThat(item.status()).isEqualTo("FAILED"));
+                assertThat(orchestrator.getAllPendingDecisions()).singleElement().satisfies(decision -> {
+                    assertThat(decision.id()).isEqualTo(original);
+                    assertThat(decision.status()).isEqualTo("PENDING");
+                });
+            });
+        } finally {
+            messages.deleteAll();
+            activeGames.clearActiveGame();
+            queue.deleteAll(queue.findByGameSessionIdAndStatusOrderByCreatedAtAsc(game.getId(), "PENDING"));
+            games.deleteById(game.getId());
+        }
+    }
 
     @Test
     void accessRequestIsQueuedAndDecisionBecomesSeatScopedConversation() {
@@ -244,13 +449,21 @@ class OrchestratorH2IntegrationTest {
     void failedModelResponseCanBeRetried() throws Exception {
         GameSession game = new GameSession();
         game.setSlotKey("orchestrator-retry");
+        Player player = new Player();
+        player.setName("Retry player");
+        PlayerGameState state = new PlayerGameState();
+        state.setGameSession(game);
+        state.setPlayer(player);
+        state.setPlayerId(2);
+        state.setDisplayName("Retry player");
+        game.getPlayers().add(state);
         game = games.saveAndFlush(game);
         try {
             activeGames.activate(game);
             seats.setHuman(2, false);
             seats.setOllamaModel(2, "retry-model");
             when(context.assembleContext(any())).thenReturn("retry prompt");
-            when(ollama.generate("retry-model", "retry prompt"))
+            when(ollama.generate(eq("retry-model"), any()))
                     .thenThrow(new IllegalStateException("Model unavailable"))
                     .thenReturn("Choose Plains");
             long id = orchestrator.createDecision(
@@ -303,7 +516,8 @@ class OrchestratorH2IntegrationTest {
             seats.setHuman(2, false);
             seats.setOllamaModel(2, "context-model");
             ContextAssemblyService realContext = new ContextAssemblyService(
-                    activeGames, gameInformation, history, memory, conversation, objectMapper);
+                    activeGames, gameInformation, history, memory, conversation, publicEvents, objectMapper,
+                    org.mockito.Mockito.mock(com.mtg.commander.service.AiLeaseService.class));
             when(context.assembleContext(any())).thenAnswer(invocation ->
                     realContext.assembleContext(invocation.getArgument(0)));
             when(ollama.generate(eq("context-model"), any())).thenAnswer(invocation -> {
@@ -361,9 +575,61 @@ class OrchestratorH2IntegrationTest {
     }
 
     @Test
+    void aiDecisionMustBeRetriedAfterSwitchingAwayAndBack() throws Exception {
+        GameSession game = new GameSession();
+        game.setSlotKey("stale-ai-source");
+        game = games.saveAndFlush(game);
+        GameSession other = new GameSession();
+        other.setSlotKey("stale-ai-other");
+        other = games.saveAndFlush(other);
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        try {
+            activeGames.activate(game);
+            seats.setHuman(2, false);
+            seats.setOllamaModel(2, "stale-model");
+            when(context.assembleContext(any())).thenReturn("prompt");
+            when(ollama.generate(eq("stale-model"), any())).thenAnswer(invocation -> {
+                started.countDown();
+                if (!release.await(10, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("Decision was not released");
+                }
+                return "Late response";
+            });
+            long id = orchestrator.createDecision(
+                    new CreateDecisionRequest(2, "CARD_TRIGGER", "Choose")).decisionId();
+            routing.routeDecision(id);
+            assertThat(started.await(3, TimeUnit.SECONDS)).isTrue();
+            activeGames.activate(other);
+            activeGames.activate(games.findById(game.getId()).orElseThrow());
+            release.countDown();
+            eventually(() -> assertThat(orchestrator.getAllPendingDecisions()).singleElement()
+                    .satisfies(item -> assertThat(item.status()).isEqualTo("PENDING")));
+            assertThat(messages.list().items()).singleElement()
+                    .satisfies(item -> assertThat(item.status()).isEqualTo("FAILED"));
+        } finally {
+            release.countDown();
+            messages.deleteAll();
+            queue.deleteAll(queue.findByGameSessionIdAndStatusInOrderByCreatedAtAscIdAsc(
+                    game.getId(), List.of("PENDING", "WAITING")));
+            activeGames.clearActiveGame();
+            games.deleteById(game.getId());
+            games.deleteById(other.getId());
+        }
+    }
+
+    @Test
     void aiDecisionIsDeliveredOnceAndItsResponseIsRecorded() throws Exception {
             GameSession game = new GameSession();
             game.setSlotKey("orchestrator-delivery");
+            Player player = new Player();
+            player.setName("Delivery player");
+            PlayerGameState state = new PlayerGameState();
+            state.setGameSession(game);
+            state.setPlayer(player);
+            state.setPlayerId(2);
+            state.setDisplayName("Delivery player");
+            game.getPlayers().add(state);
             game = games.saveAndFlush(game);
             CountDownLatch started = new CountDownLatch(1);
             CountDownLatch release = new CountDownLatch(1);
@@ -373,7 +639,7 @@ class OrchestratorH2IntegrationTest {
                 seats.setOllamaModel(2, "decision-model");
                 when(context.assembleContext(argThat(decision -> decision.playerSeat() == 2
                         && decision.decisionReason().equals("Choose a land")))).thenReturn("seat-specific prompt");
-                when(ollama.generate("decision-model", "seat-specific prompt")).thenAnswer(invocation -> {
+                when(ollama.generate(eq("decision-model"), any())).thenAnswer(invocation -> {
                     started.countDown();
                     if (!release.await(10, TimeUnit.SECONDS)) {
                         throw new IllegalStateException("Decision was not released");

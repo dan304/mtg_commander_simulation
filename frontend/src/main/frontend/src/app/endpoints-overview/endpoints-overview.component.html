@@ -26,12 +26,19 @@
     }
 
     <h3>Mulligans</h3>
-    <p>Card identities are private. Refresh to see new requests.</p>
+    <p>Only cards submitted for review are shown. Refresh to see new requests.</p>
     @for (mulligan of mulligans; track mulligan.seat) {
       <article class="request-card">
         <p>Seat {{mulligan.seat}}: {{mulligan.status}}; mulligans taken: {{mulligan.mulliganCount}};
           cards to put on bottom when keeping: {{mulligan.cardsToBottom}}</p>
-        @if (mulligan.status === 'PENDING') {
+        @if (mulligan.status === 'BOTTOM_PENDING') {
+          <p>Bottom in this order:
+            @for (card of mulligan.selectedCards; track card.id; let last = $last) {
+              {{card.name}} ({{card.id}}){{last ? '' : ', '}}
+            } @empty { No cards; keep the full hand. }
+          </p>
+        }
+        @if (mulligan.status === 'PENDING' || mulligan.status === 'BOTTOM_PENDING') {
           <div class="actions">
             <button type="button" class="approve" (click)="decideMulligan(mulligan.seat, true)">Approve</button>
             <button type="button" class="deny" (click)="decideMulligan(mulligan.seat, false)">Deny</button>
@@ -53,16 +60,47 @@
           </p>
           <p>Source card: {{request.sourceCardName}}</p>
           <p>Reason: {{request.reason}}</p>
+          @if (request.scope === searchScope && request.searchSpec; as spec) {
+            <p>Search: {{spec.mode}}; text: {{spec.textFilter || '(none)'}}; types: {{spec.types.join(', ') || '(none)'}};
+              section: {{spec.searchFirstHalf ? 'first' : 'second'}}; destination: {{spec.destination}};
+              reveal: {{spec.reveal}}; shuffle: {{spec.shuffle}}; battlefield tapped: {{spec.tapped}}.</p>
+            <p>Optional eligibility: OR within each category, AND across categories.
+              The final choice still requires approval.</p>
+            <label>Search eligibility
+              <select [(ngModel)]="form.searchEligibility">
+                <option value="">Choose eligibility</option>
+                <option value="all">Allow all library cards</option>
+                <option value="restricted">Restrict by selected types and/or cards</option>
+              </select>
+            </label>
+            <label>Allowed card types
+              <p-multiselect [options]="searchTypes" optionLabel="label" optionValue="id"
+                [filter]="true" [showClear]="true" placeholder="All types" [(ngModel)]="form.searchTypeIds"
+                ariaLabel="Allowed card types"></p-multiselect>
+            </label>
+            <div>
+              <button type="button" (click)="loadSearchCards(request)">Load target library for optional whitelist</button>
+              @if (searchCards.get(request.id); as cards) {
+                <label>Allowed cards
+                  <p-multiselect [options]="cards" optionLabel="label" optionValue="id"
+                    [filter]="true" [showClear]="true" placeholder="All cards" [(ngModel)]="form.searchCardIds"
+                    ariaLabel="Allowed library cards"></p-multiselect>
+                </label>
+              }
+            </div>
+          }
           <div class="review-form">
             <label>Max amount
               <input type="number" min="1" max="100" [(ngModel)]="form.maxAmount">
             </label>
-            <label>Allowed zones
-              <input type="text" [placeholder]="allowedZoneValues.join(',')" [(ngModel)]="form.allowedZones">
-            </label>
-            <label>Card filter
-              <input type="text" [(ngModel)]="form.cardFilter">
-            </label>
+            @if (request.scope !== searchScope) {
+              <label>Allowed zones
+                <input type="text" [placeholder]="allowedZoneValues.join(',')" [(ngModel)]="form.allowedZones">
+              </label>
+              <label>Card filter
+                <input type="text" [(ngModel)]="form.cardFilter">
+              </label>
+            }
             <label>Valid minutes
               <input type="number" min="1" max="60" [(ngModel)]="form.validMinutes">
             </label>

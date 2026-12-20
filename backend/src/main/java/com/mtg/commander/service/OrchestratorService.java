@@ -63,6 +63,30 @@ public class OrchestratorService {
 
     @Transactional
     public CreateDecisionResponse createDecision(CreateDecisionRequest request, String expectedSlotKey) {
+        return createDecision(request, expectedSlotKey, 4000);
+    }
+
+    @Transactional
+    public CreateDecisionResponse createChoiceDecision(CreateChoiceDecisionRequest request, String expectedSlotKey) {
+        if (request == null) {
+            throw badRequest("A choice request is required.");
+        }
+        List<ChoiceOption> options = ChoiceDecisions.validate(request.options());
+        CreateDecisionResponse response = createDecision(new CreateDecisionRequest(request.playerSeat(),
+                DecisionQueueItem.TYPE_ADMIN_REQUEST, request.decisionReason()), expectedSlotKey, 4000);
+        DecisionQueueItem item = decisionQueue.findById(response.decisionId()).orElseThrow();
+        item.setDecisionType(DecisionQueueItem.TYPE_CHOICE);
+        item.setChoiceOptions(ChoiceDecisions.toJson(options));
+        decisionQueue.save(item);
+        return response;
+    }
+
+    @Transactional
+    CreateDecisionResponse createSearchDecision(CreateDecisionRequest request) {
+        return createDecision(request, null, 30000);
+    }
+
+    private CreateDecisionResponse createDecision(CreateDecisionRequest request, String expectedSlotKey, int maxReasonLength) {
         GameSession game = activeGames.getActiveGame();
         if (expectedSlotKey != null && !expectedSlotKey.equals(game.getSlotKey())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The active game has changed.");
@@ -75,8 +99,8 @@ public class OrchestratorService {
         }
         if (request.decisionType() == null || !DECISION_TYPES.contains(request.decisionType())
                 || request.decisionReason() == null || request.decisionReason().isBlank()
-                || request.decisionReason().length() > 4000) {
-            throw badRequest("A valid decision type and reason of at most 4000 characters are required.");
+                || request.decisionReason().length() > maxReasonLength) {
+            throw badRequest("A valid decision type and reason of at most " + maxReasonLength + " characters are required.");
         }
 
         // Create the decision item
@@ -140,6 +164,15 @@ public class OrchestratorService {
      */
     @Transactional
     public void resolveDecision(long decisionId, ResolveDecisionRequest request) {
+        resolveDecision(decisionId, request, false);
+    }
+
+    @Transactional
+    void resolveExecutedAction(long decisionId) {
+        resolveDecision(decisionId, new ResolveDecisionRequest("APPROVED", null, null), true);
+    }
+
+    private void resolveDecision(long decisionId, ResolveDecisionRequest request, boolean executed) {
         GameSession game = activeGames.getActiveGame();
         if (request == null || request.result() == null || !RESULTS.contains(request.result())
                 || (request.decisionText() != null && request.decisionText().length() > 4000)
@@ -167,9 +200,11 @@ public class OrchestratorService {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "The AI response is not complete.");
             }
         }
-        if (DecisionHistory.RESULT_APPROVED.equals(request.result())
-                && (DecisionQueueItem.TYPE_PLAYER_ACTION.equals(item.getDecisionType())
-                    || DecisionQueueItem.TYPE_PHASE_CHANGE.equals(item.getDecisionType()))) {
+        if (DecisionHistory.RESULT_APPROVED.equals(request.result()) && !executed
+                && (item.getActionPayload() != null
+                    || (!item.isStructuredResponse()
+                        && (DecisionQueueItem.TYPE_PLAYER_ACTION.equals(item.getDecisionType())
+                            || DecisionQueueItem.TYPE_PHASE_CHANGE.equals(item.getDecisionType()))))) {
             throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED,
                     "Action execution is not yet available; the proposal remains pending.");
         }
@@ -250,7 +285,10 @@ public class OrchestratorService {
                 item.getStatus(),
                 item.getCreatedAt(),
                 item.getExpiresAt(),
-                item.getMessageQueueItemId()
+                item.getMessageQueueItemId(),
+                item.getActionPayload() != null,
+                item.isStructuredResponse(),
+                ChoiceDecisions.fromJson(item.getChoiceOptions())
         );
     }
 

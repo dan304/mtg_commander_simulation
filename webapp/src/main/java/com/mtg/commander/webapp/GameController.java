@@ -9,6 +9,7 @@ import com.mtg.commander.service.GameSnapshotService;
 import com.mtg.commander.service.PlayerGameStateService;
 import com.mtg.commander.dto.BattlefieldFeatureDtos;
 import com.mtg.commander.service.BattlefieldFeatureService;
+import com.mtg.commander.service.PlayableCardEstimateService;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -49,6 +50,27 @@ public class GameController {
     @GetMapping("/{slot}")
     public GameStateDto loadGame(@PathVariable String slot) {
         return seatAccess.projectGameState(gameStateService.load(slot));
+    }
+
+    @PostMapping("/playable-card-indices")
+    public List<Integer> getPlayableCardIndices(@RequestBody GameStateDto state) {
+        if (state == null || state.currentPlayerId() == null || state.players() == null) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST,
+                    "Game state with a current player is required.");
+        }
+        int currentPlayerId = state.currentPlayerId();
+        GameStateDto.PlayerStateDto currentPlayer = state.players().stream()
+                .filter(player -> player != null && player.playerId() == currentPlayerId)
+                .findFirst()
+                .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.BAD_REQUEST,
+                        "The current player is missing from the game state."));
+        seatAccess.authorizeSeat(currentPlayerId, "view playable card hints");
+        if (!currentPlayer.humanPlayer()) {
+            return List.of();
+        }
+        return PlayableCardEstimateService.getPlayableHandIndexes(state, currentPlayerId, false, true);
     }
 
     @PostMapping("/saves")

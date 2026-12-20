@@ -3,6 +3,7 @@ package com.mtg.commander.webapp;
 import com.mtg.commander.dto.AiAdminQueueDtos;
 import com.mtg.commander.model.AiAdminQueueItem;
 import com.mtg.commander.model.GameSession;
+import com.mtg.commander.model.GameCardInstance;
 import com.mtg.commander.model.Player;
 import com.mtg.commander.model.PlayerGameState;
 import com.mtg.commander.repository.AiAdminQueueItemRepository;
@@ -13,6 +14,9 @@ import com.mtg.commander.service.AiAdminQueueService;
 import com.mtg.commander.service.AiMessageService;
 import com.mtg.commander.service.OllamaClient;
 import com.mtg.commander.service.PlayerSeatService;
+import com.mtg.commander.service.AiMulliganService;
+import com.mtg.commander.service.AiGameInformationService;
+import com.mtg.commander.service.GameStateService;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,9 +34,11 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.any;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -62,7 +68,60 @@ class AiMessageH2IntegrationTest {
     @Autowired PlayerSeatService seats;
     @Autowired AiAdminQueueService queue;
     @Autowired AiMessageService messages;
+    @Autowired AiMulliganService mulligans;
+    @Autowired AiGameInformationService gameInformation;
+    @Autowired GameStateService gameState;
     @MockBean OllamaClient ollama;
+
+    @Test
+    void directAdminMessageCanRequestMulliganAndSubmitAReviewedKeepChoice() throws Exception {
+        GameSession game = new GameSession();
+        game.setSlotKey("h2-ai-mulligan-message");
+        Player player = new Player();
+        player.setName("Mulligan player");
+        PlayerGameState state = new PlayerGameState();
+        state.setGameSession(game);
+        state.setPlayer(player);
+        state.setPlayerId(2);
+        state.setDisplayName("Mulligan player");
+        game.getPlayers().add(state);
+        for (int i = 0; i < 7; i++) {
+            GameCardInstance hand = new GameCardInstance();
+            hand.setName("Old " + i);
+            hand.setOwner(state);
+            state.getHand().add(hand);
+            GameCardInstance deck = new GameCardInstance();
+            deck.setName("Fresh " + i);
+            deck.setOwner(state);
+            state.getDeck().add(deck);
+        }
+        game = games.saveAndFlush(game);
+        try {
+            activeGames.activate(game);
+            seats.setHuman(2, false);
+            seats.setOllamaModel(2, "mulligan-model");
+            when(ollama.generate(eq("mulligan-model"), any())).thenReturn(
+                    "{\"message\":\"Mulligan please\",\"actions\":[{\"type\":\"MULLIGAN_REQUEST\",\"data\":{}}]}",
+                    "{\"message\":\"Draw now\",\"actions\":[{\"type\":\"MULLIGAN_REQUEST\",\"data\":{}}]}",
+                    "{\"message\":\"Keep\",\"actions\":[{\"type\":\"MULLIGAN_KEEP\",\"data\":{\"bottomCardIds\":[]}}]}");
+            messages.sendMessage(2, "Review your opening hand.");
+            eventually(() -> assertThat(mulligans.status(2).status()).isEqualTo("PENDING"));
+            mulligans.decide(2, true);
+            messages.sendMessage(2, "Your mulligan is approved.");
+            eventually(() -> assertThat(mulligans.status(2).mulliganCount()).isEqualTo(1));
+            assertThat(gameInformation.getHand(2).cards()).extracting(card -> card.name())
+                    .containsExactly("Fresh 0", "Fresh 1", "Fresh 2", "Fresh 3", "Fresh 4", "Fresh 5", "Fresh 6");
+            messages.sendMessage(2, "Keep or mulligan?");
+            eventually(() -> assertThat(mulligans.status(2).status()).isEqualTo("BOTTOM_PENDING"));
+            mulligans.decide(2, true);
+            assertThatThrownBy(() -> mulligans.requestOrDraw(2))
+                    .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        } finally {
+            queue.deleteAll();
+            activeGames.clearActiveGame();
+            gameState.deleteSlot(game.getSlotKey());
+        }
+    }
 
     @Test
     void deletesOnlyActiveGameQueueIncludingReplies() throws Exception {

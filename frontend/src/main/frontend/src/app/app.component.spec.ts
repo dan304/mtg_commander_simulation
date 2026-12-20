@@ -96,12 +96,6 @@ describe('AppComponent game menu', () => {
     select.dispatchEvent(new Event('change'));
     fixture.detectChanges();
     expect(root.querySelector<HTMLInputElement>('#player-pin')?.type).toBe('text');
-    expect(root.textContent).toContain('Player login is not available yet');
-    expect(root.querySelector<HTMLButtonElement>('.login-form button[type=submit]')?.disabled).toBeTrue();
-    const login = spyOn(TestBed.inject(AdminApiService), 'login');
-    fixture.componentInstance.playerPin = '1234';
-    fixture.componentInstance.submitLogin();
-    expect(login).not.toHaveBeenCalled();
   });
 
   it('reports incorrect admin passwords and clears the credential', async () => {

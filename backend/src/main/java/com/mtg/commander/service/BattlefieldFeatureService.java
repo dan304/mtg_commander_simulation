@@ -24,12 +24,14 @@ public class BattlefieldFeatureService {
     private final GameSessionRepository gameSessions;
     private final GameCardInstanceRepository cardInstances;
     private final EntityManager entityManager;
+    private final PublicGameEventService publicEvents;
 
     public BattlefieldFeatureService(GameSessionRepository gameSessions,
-            GameCardInstanceRepository cardInstances, EntityManager entityManager) {
+            GameCardInstanceRepository cardInstances, EntityManager entityManager, PublicGameEventService publicEvents) {
         this.gameSessions = gameSessions;
         this.cardInstances = cardInstances;
         this.entityManager = entityManager;
+        this.publicEvents = publicEvents;
     }
 
     @Transactional
@@ -81,8 +83,8 @@ public class BattlefieldFeatureService {
                 token.setText(buildCustomText(request.keywords()));
                 token.setManaCostString("");
                 token.setTypeLine(buildTypeLine(request.types()));
-                token.setPower(validateOneDigit(request.power(), "Power"));
-                token.setToughness(validateOneDigit(request.toughness(), "Toughness"));
+                token.setPower(validateStat(request.power(), "Power"));
+                token.setToughness(validateStat(request.toughness(), "Toughness"));
                 token.setColours(request.colours());
             }
             entityManager.persist(token);
@@ -90,6 +92,37 @@ public class BattlefieldFeatureService {
         }
         session.setVersion(session.getVersion());
         gameSessions.saveAndFlush(session);
+        publicEvents.recordAutomatic(session, "Player " + request.playerSeatId() + " created "
+                + request.quantity() + " battlefield token(s).");
+    }
+
+    @Transactional
+    public void addCountersToCard(String slot, Long cardInstanceId, String counterName, int amount) {
+        GameSession session = requireSession(slot);
+        if (amount < 1 || amount > 99 || counterName == null || counterName.isBlank()
+                || counterName.trim().length() > 40) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "A counter type of at most 40 characters and an amount from 1 to 99 are required.");
+        }
+        GameCardInstance card = session.getPlayers().stream()
+                .flatMap(player -> java.util.stream.Stream.concat(player.getBattlefield().stream(),
+                        player.getLands().stream()))
+                .filter(candidate -> Objects.equals(candidate.getId(), cardInstanceId))
+                .findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "The target permanent is not on a battlefield."));
+        String name = counterName.trim();
+        GameCardCounter existing = card.getCounters().stream()
+                .filter(counter -> name.equalsIgnoreCase(counter.getName()))
+                .findFirst().orElse(null);
+        if (existing == null) {
+            card.getCounters().add(new GameCardCounter(card, "OTHER", name, amount));
+        } else {
+            existing.setAmount(existing.getAmount() + amount);
+        }
+        gameSessions.saveAndFlush(session);
+        publicEvents.recordAutomatic(session, "Added " + amount + " " + name + " counter(s) to "
+                + card.getName() + ".");
     }
 
     @Transactional
@@ -121,6 +154,8 @@ public class BattlefieldFeatureService {
             stack.removeAll(changed);
         }
         gameSessions.saveAndFlush(session);
+        publicEvents.recordAutomatic(session, "Battlefield token action " + action + " affected "
+                + changed.size() + " token(s).");
         return new StackActionResult(source.getId(), stack.size(), changed.size(), action);
     }
 
@@ -206,13 +241,15 @@ public class BattlefieldFeatureService {
         List<String> values = types == null || types.isEmpty()
                 ? List.of("Creature")
                 : types;
-        return String.join(" ", values) + (values.stream().noneMatch("Creature"::equalsIgnoreCase)
+        List<String> nonCreatureCardTypes = List.of("artifact", "enchantment", "land", "planeswalker", "battle");
+        boolean otherCardType = values.stream().anyMatch(type -> nonCreatureCardTypes.contains(type.toLowerCase()));
+        return String.join(" ", values) + (values.stream().noneMatch("Creature"::equalsIgnoreCase) && !otherCardType
                 ? " Creature" : "");
     }
 
-    private String validateOneDigit(String value, String label) {
-        if (value == null || !value.matches("[0-9]")) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, label + " must be one digit.");
+    private String validateStat(String value, String label) {
+        if (value == null || !value.matches("[0-9]{1,40}")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, label + " must be a non-negative integer of at most 40 digits.");
         }
         return value;
     }

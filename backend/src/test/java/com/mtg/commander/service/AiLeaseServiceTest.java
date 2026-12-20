@@ -11,9 +11,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 import com.mtg.commander.repository.AccessLeaseRepository;
+import com.mtg.commander.repository.PendingScryRepository;
 
 import java.util.List;
 import java.util.Optional;
+import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -27,6 +29,7 @@ class AiLeaseServiceTest {
     private AccessRecordService records;
     private AccessLeaseRepository leases;
     private EntityManager entityManager;
+    private PendingScryRepository pendingScries;
     private PlayerGameState target;
     private AiLeaseService service;
 
@@ -34,6 +37,7 @@ class AiLeaseServiceTest {
     void setUp() {
         GameSession game = new GameSession();
         game.setId(7L);
+        game.setActiveGame(true);
         target = new PlayerGameState();
         target.setPlayerId(2);
         for (long id = 1; id <= 5; id++) {
@@ -47,7 +51,10 @@ class AiLeaseServiceTest {
         records = mock(AccessRecordService.class);
         leases = mock(AccessLeaseRepository.class);
         entityManager = mock(EntityManager.class);
-        service = new AiLeaseService(active, records, leases, entityManager, mock(AiMemoryService.class));
+        pendingScries = mock(PendingScryRepository.class);
+        service = new AiLeaseService(active, records, leases, entityManager, mock(AiMemoryService.class),
+                java.time.Clock.systemUTC(), mock(LibrarySearchService.class), mock(PublicGameEventService.class),
+                pendingScries);
     }
 
     @Test
@@ -126,6 +133,22 @@ class AiLeaseServiceTest {
     }
 
     @Test
+    void drawCannotModifyALibraryWithPendingHumanScry() {
+        lease(1, 1, AccessScope.DRAW, 1, null);
+        when(pendingScries.existsByGameSessionIdAndPlayerSeatAndCompletedFalse(7L, 2)).thenReturn(true);
+        assertThat(statusOf(() -> service.resolveDraw(1, 1, 1))).isEqualTo(409);
+        assertThat(target.getDeck()).hasSize(5);
+        verify(records, never()).consume(anyLong(), anyInt());
+    }
+
+    @Test
+    void drawActionCannotSpendAnotherScope() {
+        lease(1, 1, AccessScope.SCRY, 1, null);
+        assertThat(statusOf(() -> service.resolveDraw(1, 1, 1))).isEqualTo(400);
+        verify(records, never()).consume(anyLong(), anyInt());
+    }
+
+    @Test
     void discardRejectsCardsOutsideTheApprovedZoneWithoutPartialEffect() {
         lease(1, 1, AccessScope.DISCARD, 2, null);
 
@@ -156,12 +179,46 @@ class AiLeaseServiceTest {
     }
 
     @Test
+    void directEndpointsCannotBypassApprovalForLibraryChoices() {
+        for (AccessScope scope : List.of(AccessScope.SCRY, AccessScope.SURVEIL, AccessScope.SEARCH_AND_MOVE)) {
+            lease(1, 1, scope, 3, null);
+            assertThat(statusOf(() -> service.resolveDirect(1, 1,
+                    new AiLeaseService.Resolution(null, null, List.of(1L, 2L, 3L), List.of(), null))))
+                    .isEqualTo(501);
+        }
+        assertThat(target.getDeck()).hasSize(5);
+        verify(records, never()).consume(anyLong(), anyInt());
+    }
+
+    @Test
     void scryMustCoverExactlyTheTopCards() {
         lease(1, 1, AccessScope.SCRY, 3, null);
 
         assertThat(statusOf(() -> service.resolve(1, 1,
                 new AiLeaseService.Resolution(null, null, List.of(1L, 3L), List.of(), null)))).isEqualTo(400);
         assertThat(target.getDeck()).extracting(GameCardInstance::getName).startsWith("Library 1", "Library 2");
+    }
+
+    @Test
+    void libraryPreviewRequiresLiveLeaseAndExactUnchangedTopBatch() {
+        AccessLease lease = lease(1, 1, AccessScope.SURVEIL, 3, null);
+        lease.setExpiresAt(Instant.now().plusSeconds(60));
+        service.previewLibrary(1, 1);
+        assertThat(lease.getLibraryPreview()).isEqualTo("1,2,3");
+        assertThat(service.validateLibraryChoice(1, 1, List.of(3L, 2L), List.of(1L))).isZero();
+        assertThat(statusOf(() -> service.validateLibraryChoice(1, 1, List.of(1L, 2L), List.of(10L))))
+                .isEqualTo(400);
+        assertThat(statusOf(() -> service.validateLibraryChoice(1, 1, List.of(1L), List.of(2L))))
+                .isEqualTo(400);
+        assertThat(statusOf(() -> service.validateLibraryChoice(1, 3, List.of(1L), List.of(2L, 3L))))
+                .isEqualTo(403);
+        java.util.Collections.swap(target.getDeck(), 0, 1);
+        assertThat(statusOf(() -> service.validateLibraryChoice(1, 1, List.of(1L), List.of(2L, 3L))))
+                .isEqualTo(409);
+        lease.setExpiresAt(Instant.now().minusSeconds(1));
+        assertThat(statusOf(() -> service.validateLibraryChoice(1, 1, List.of(1L), List.of(2L, 3L))))
+                .isEqualTo(403);
+        verify(records, never()).consume(anyLong(), anyInt());
     }
 
     @Test

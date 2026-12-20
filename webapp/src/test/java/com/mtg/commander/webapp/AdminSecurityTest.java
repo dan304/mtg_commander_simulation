@@ -9,6 +9,8 @@ import com.mtg.commander.service.OrchestratorService;
 import com.mtg.commander.service.DecisionRoutingService;
 import com.mtg.commander.service.ActionProposalService;
 import com.mtg.commander.service.AccessRecordService;
+import com.mtg.commander.service.PublicGameEventService;
+import com.mtg.commander.service.HumanScryService;
 import com.mtg.commander.repository.AdminMessageTemplateRepository;
 import com.mtg.commander.dto.AiGameDtos;
 import com.mtg.commander.dto.OrchestratorDtos;
@@ -33,7 +35,9 @@ import jakarta.servlet.http.Cookie;
 import java.util.List;
 import java.util.Optional;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
@@ -53,7 +57,8 @@ class AdminSecurityTest {
             PlayerSeatController.class, AiGameController.class, AdminMulliganController.class,
             AiMulliganController.class, AdminMessageTemplateController.class, AdminActiveGameController.class,
             AdminAiMessageController.class, OrchestratorController.class, ActionProposalController.class,
-            AdminAccessController.class, AdminDatabaseBackupController.class})
+            AdminAccessController.class, AdminDatabaseBackupController.class, PlayerDecisionController.class,
+            PlayerLoginController.class, HumanScryController.class})
     static class TestConfig {
         @Bean
         PlayerSeatService playerSeatService() {
@@ -91,6 +96,11 @@ class AdminSecurityTest {
         }
 
         @Bean
+        PublicGameEventService publicGameEventService() {
+            return mock(PublicGameEventService.class);
+        }
+
+        @Bean
         ActionProposalService actionProposalService() {
             return mock(ActionProposalService.class);
         }
@@ -98,6 +108,21 @@ class AdminSecurityTest {
         @Bean
         AccessRecordService accessRecordService() {
             return mock(AccessRecordService.class);
+        }
+
+        @Bean
+        SeatAccessService seatAccessService() {
+            return mock(SeatAccessService.class);
+        }
+
+        @Bean
+        HumanDecisionController humanDecisionController() {
+            return mock(HumanDecisionController.class);
+        }
+
+        @Bean
+        HumanScryService humanScryService() {
+            return mock(HumanScryService.class);
         }
 
         @Bean
@@ -129,11 +154,20 @@ class AdminSecurityTest {
     private AccessRecordService accessRecords;
     @Autowired
     private DatabaseBackupService databaseBackups;
+    @Autowired
+    private PublicGameEventService publicEvents;
+    @Autowired
+    private SeatAccessService seatAccess;
+    @Autowired
+    private HumanDecisionController humanDecisions;
+    @Autowired
+    private HumanScryService humanScries;
 
     private MockMvc mvc;
 
     @BeforeEach
     void setUp() {
+        reset(seatAccess, humanDecisions);
         mvc = MockMvcBuilders.webAppContextSetup(context)
                 .addFilters(context.getBean("springSecurityFilterChain", Filter.class))
                 .build();
@@ -150,6 +184,87 @@ class AdminSecurityTest {
         mvc.perform(get("/api/admin/message-templates").header("X-Api-Key", "seat-key"))
                 .andExpect(status().isUnauthorized());
         mvc.perform(get("/api/admin/active-game")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void playerDecisionResponseRequiresCsrfAndSeatAuthorization() throws Exception {
+        String path = "/api/player/decisions/12/respond";
+        String body = "{\"seat\":1,\"slotKey\":\"game\",\"response\":\"{}\"}";
+        MvcResult login = mvc.perform(post("/api/admin/login").contentType(APPLICATION_JSON)
+                .content("{\"password\":\"secret\"}")).andExpect(status().isOk()).andReturn();
+        MockHttpSession human = (MockHttpSession) login.getRequest().getSession();
+        Cookie xsrf = login.getResponse().getCookie("XSRF-TOKEN");
+        mvc.perform(post(path).session(human).contentType(APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(path).cookie(xsrf).header("X-XSRF-TOKEN", xsrf.getValue())
+                        .contentType(APPLICATION_JSON).content(body)).andExpect(status().isForbidden());
+        when(seatAccess.authenticatedAsHumanAdmin()).thenReturn(true);
+        when(seats.listSeats()).thenReturn(List.of(new PlayerSeatDto(1, true, null, false)));
+        mvc.perform(post(path).session(human).cookie(xsrf).header("X-XSRF-TOKEN", xsrf.getValue())
+                        .contentType(APPLICATION_JSON).content(body)).andExpect(status().isOk());
+        verify(humanDecisions).respondStructured(1, 12, "game", "{}");
+    }
+
+    @Test
+    void scryCreationRequiresAdminAndPlayerMutationsRequireCsrf() throws Exception {
+        String start = "{\"slotKey\":\"game\",\"gameVersion\":1,\"seat\":1,\"amount\":2,\"libraryIds\":[1,2]}";
+        mvc.perform(post("/api/admin/scry").contentType(APPLICATION_JSON).content(start))
+                .andExpect(status().isForbidden());
+        MvcResult login = mvc.perform(post("/api/admin/login").contentType(APPLICATION_JSON)
+                .content("{\"password\":\"secret\"}")).andExpect(status().isOk()).andReturn();
+        MockHttpSession session = (MockHttpSession) login.getRequest().getSession();
+        Cookie xsrf = login.getResponse().getCookie("XSRF-TOKEN");
+        mvc.perform(post("/api/admin/scry").session(session).contentType(APPLICATION_JSON).content(start))
+                .andExpect(status().isForbidden());
+        when(seatAccess.authenticatedAsHumanAdmin()).thenReturn(true);
+        when(seats.listSeats()).thenReturn(List.of(new PlayerSeatDto(1, true, null, false)));
+        mvc.perform(post("/api/admin/scry").session(session).cookie(xsrf).header("X-XSRF-TOKEN", xsrf.getValue())
+                .contentType(APPLICATION_JSON).content(start)).andExpect(status().isOk());
+        String layout = "{\"version\":0,\"stack\":[],\"top\":[1],\"bottom\":[2]}";
+        mvc.perform(put("/api/player/scry/7").param("slotKey", "game").param("seat", "1")
+                .session(session).contentType(APPLICATION_JSON).content(layout)).andExpect(status().isForbidden());
+        mvc.perform(put("/api/player/scry/7").param("slotKey", "game").param("seat", "1").session(session)
+                .cookie(xsrf).header("X-XSRF-TOKEN", xsrf.getValue())
+                .contentType(APPLICATION_JSON).content(layout)).andExpect(status().isOk());
+        verify(humanScries).update("game", 1, 7L,
+                new HumanScryService.Layout(0, List.of(), List.of(1L), List.of(2L)));
+    }
+
+    @Test
+    void playerLoginIssuesCsrfCookieForDecisionResponses() throws Exception {
+        when(seats.verifyPin(1, "1234")).thenReturn(true);
+        when(seats.listSeats()).thenReturn(List.of(new PlayerSeatDto(1, true, null, true)));
+        when(seatAccess.authenticatedPlayerSeat()).thenReturn(1);
+        MvcResult login = mvc.perform(post("/api/player/login").contentType(APPLICATION_JSON)
+                        .content("{\"seat\":1,\"pin\":\"1234\"}"))
+                .andExpect(status().isOk()).andReturn();
+        MockHttpSession session = (MockHttpSession) login.getRequest().getSession();
+        Cookie xsrf = login.getResponse().getCookie("XSRF-TOKEN");
+        assertThat(xsrf).isNotNull();
+        String path = "/api/player/decisions/12/respond";
+        String body = "{\"seat\":1,\"slotKey\":\"game\",\"response\":\"{}\"}";
+        mvc.perform(post(path).session(session).contentType(APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(path).session(session).cookie(xsrf).header("X-XSRF-TOKEN", xsrf.getValue())
+                        .contentType(APPLICATION_JSON).content(body)).andExpect(status().isOk());
+    }
+
+    @Test
+    void publicEventManagementRequiresAdminSessionAndCsrf() throws Exception {
+        String path = "/api/admin/orchestrator/events?slotKey=game";
+        String body = "{\"description\":\"Player 2 drew a card\"}";
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        MvcResult login = mvc.perform(post("/api/admin/login").contentType(APPLICATION_JSON)
+                .content("{\"password\":\"secret\"}")).andExpect(status().isOk()).andReturn();
+        MockHttpSession human = (MockHttpSession) login.getRequest().getSession();
+        Cookie xsrf = login.getResponse().getCookie("XSRF-TOKEN");
+        mvc.perform(post(path).session(human).contentType(APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(path).cookie(xsrf).header("X-XSRF-TOKEN", xsrf.getValue())
+                        .contentType(APPLICATION_JSON).content(body)).andExpect(status().isUnauthorized());
+        mvc.perform(post(path).session(human).cookie(xsrf).header("X-XSRF-TOKEN", xsrf.getValue())
+                        .contentType(APPLICATION_JSON).content(body)).andExpect(status().isCreated());
+        verify(publicEvents).addManual("game", "Player 2 drew a card");
     }
 
     @Test

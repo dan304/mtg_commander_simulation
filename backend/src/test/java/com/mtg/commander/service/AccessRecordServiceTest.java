@@ -71,7 +71,8 @@ class AccessRecordServiceTest {
             return saved;
         });
         service = new AccessRecordService(activeGame, requests, leases, audit, queueItems, queueReplies,
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                Clock.fixed(NOW, ZoneOffset.UTC), mock(jakarta.persistence.EntityManager.class),
+                mock(LibrarySearchService.class));
     }
 
     @Test
@@ -87,6 +88,16 @@ class AccessRecordServiceTest {
         verify(audit).save(event.capture());
         assertThat(event.getValue().getEventType()).isEqualTo(AccessAuditEventType.REQUEST_CREATED);
         assertThat(event.getValue().getActorSeat()).isEqualTo(1);
+    }
+
+    @Test
+    void expirySweepDoesNotExpirePermissionsWithoutAnActiveGame() {
+        when(activeGame.activeGameForUpdate()).thenReturn(Optional.empty());
+        assertThat(service.expireDueRecords()).isZero();
+        verify(requests, org.mockito.Mockito.never())
+                .findByGameSessionIdAndStatusAndExpiresAtBefore(anyLong(), any(), any());
+        verify(leases, org.mockito.Mockito.never())
+                .findByGameSessionIdAndStatusAndExpiresAtBefore(anyLong(), any(), any());
     }
 
     @Test

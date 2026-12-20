@@ -66,6 +66,9 @@ public class PlayerGameState {
     @Column(name = "mulligan_kept", nullable = false)
     private boolean mulliganKept;
 
+    @Column(name = "mulligan_choice", columnDefinition = "text")
+    private String mulliganChoice;
+
     @OneToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "commander_instance_id")
     private GameCardInstance commander;
@@ -184,6 +187,12 @@ public class PlayerGameState {
     }
     public void setMulliganKept(boolean mulliganKept) {
         this.mulliganKept = mulliganKept;
+    }
+    public String getMulliganChoice() {
+        return mulliganChoice;
+    }
+    public void setMulliganChoice(String mulliganChoice) {
+        this.mulliganChoice = mulliganChoice;
     }
     public GameCardInstance getCommander() {
         return commander;

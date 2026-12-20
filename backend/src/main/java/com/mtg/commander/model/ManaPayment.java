@@ -7,6 +7,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -51,8 +52,7 @@ public final class ManaPayment {
         List<GameCardInstance> cards = new ArrayList<>(lands);
         cards.addAll(battlefield);
         for (GameCardInstance card : cards) {
-            if (seen.add(card) && !card.isFaceDown() && !card.isTapped() && !(isCreature(card) && card.isSummoningSick()
-                    && !hasHaste(card))) {
+            if (seen.add(card) && isAvailable(card)) {
                 List<Option> options = options(card, commanderColours, creatureSpell);
                 if (!options.isEmpty()) {
                     sources.add(options);
@@ -60,6 +60,66 @@ public final class ManaPayment {
             }
         }
         return pay(requirements, 0, generic, life, payLife, new int[6], new BitSet(), sources, new HashSet<>());
+    }
+
+    /**
+     * Describe the same immediate tap abilities used by the payment estimate.
+     * Each source can be used only once; its options are alternatives.
+     */
+    public static List<ManaSource> availableSources(List<GameCardInstance> lands, List<GameCardInstance> battlefield,
+                                                     int life, Set<String> commanderColours) {
+        List<ManaSource> result = new ArrayList<>();
+        Set<GameCardInstance> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        List<GameCardInstance> cards = new ArrayList<>(lands);
+        cards.addAll(battlefield);
+        for (GameCardInstance card : cards) {
+            if (!seen.add(card) || !isAvailable(card)) {
+                continue;
+            }
+            List<ManaOption> unrestricted = describeOptions(options(card, commanderColours, false), life, false);
+            List<ManaOption> creatureOptions = describeOptions(options(card, commanderColours, true), life, false);
+            List<ManaOption> all = new ArrayList<>(unrestricted);
+            for (ManaOption option : creatureOptions) {
+                if (!unrestricted.contains(option)) {
+                    all.add(new ManaOption(option.mana(), option.lifeCost(), true));
+                }
+            }
+            if (!all.isEmpty()) {
+                result.add(new ManaSource(card.getId(), card.getName(), List.copyOf(all)));
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    private static List<ManaOption> describeOptions(List<Option> options, int life, boolean creatureOnly) {
+        List<ManaOption> result = new ArrayList<>();
+        for (Option option : options) {
+            if (life <= option.life()) {
+                continue;
+            }
+            Map<String, Integer> mana = new LinkedHashMap<>();
+            for (int i = 0; i < COLOURS.length(); i++) {
+                if (option.mana()[i] > 0) {
+                    mana.put(String.valueOf(COLOURS.charAt(i)), option.mana()[i]);
+                }
+            }
+            ManaOption described = new ManaOption(mana, option.life(), creatureOnly);
+            if (!result.contains(described)) {
+                result.add(described);
+            }
+        }
+        return result;
+    }
+
+    private static boolean isAvailable(GameCardInstance card) {
+        return !card.isFaceDown() && !card.isTapped()
+                && !(isCreature(card) && card.isSummoningSick() && !hasHaste(card));
+    }
+
+    public record ManaSource(Long instanceId, String name, List<ManaOption> options) {
+    }
+
+    public record ManaOption(Map<String, Integer> mana, int lifeCost, boolean creatureSpellOnly) {
     }
 
     public static boolean isLand(GameCardInstance card) {

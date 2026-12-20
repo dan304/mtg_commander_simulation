@@ -21,5 +21,6 @@ public interface AccessRequestRepository extends JpaRepository<AccessRequest, Lo
 
     List<AccessRequest> findByGameSessionIdOrderByCreatedAtDesc(Long gameSessionId);
 
-    List<AccessRequest> findByStatusAndExpiresAtBefore(AccessRequestStatus status, Instant now);
+    List<AccessRequest> findByGameSessionIdAndStatusAndExpiresAtBefore(
+            Long gameSessionId, AccessRequestStatus status, Instant now);
 }

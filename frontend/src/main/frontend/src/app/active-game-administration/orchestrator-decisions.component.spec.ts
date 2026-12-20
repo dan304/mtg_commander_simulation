@@ -10,15 +10,31 @@ describe('OrchestratorDecisionsComponent', () => {
   let component: OrchestratorDecisionsComponent;
   const pending: OrchestratorDecision = {
     id: 1, gameSessionId: 7, playerSeat: 2, decisionType: 'CARD_TRIGGER',
-    decisionReason: 'Choose a land', status: 'PENDING', createdAt: '', expiresAt: null, messageQueueItemId: null
+    decisionReason: 'Choose a land', status: 'PENDING', createdAt: '', expiresAt: null,
+    messageQueueItemId: null, actionProposal: false
   };
 
   beforeEach(() => {
-    api = jasmine.createSpyObj('api', ['listDecisions', 'createDecision', 'routeDecision', 'resolveDecision']);
+    api = jasmine.createSpyObj('api', ['listDecisions', 'createDecision', 'createChoiceDecision', 'routeDecision',
+      'resolveDecision',
+      'listPublicEvents', 'addPublicEvent', 'approveAction', 'rejectAction']);
     api.listDecisions.and.returnValue(of([pending]));
+    api.listPublicEvents.and.returnValue(of([]));
     component = new OrchestratorDecisionsComponent(api);
     component.slotKey = 'save-a';
     component.aiSeats = [{ seat: 2, human: false }];
+    component.seats = [{ seat: 2, human: false }];
+  });
+
+  it('records a public event explicitly and preserves the draft on failure', () => {
+    api.addPublicEvent.and.returnValues(throwError(() => new Error('offline')), of(undefined));
+    component.eventDraft = 'Player 3 drew a card';
+    component.addEvent();
+    expect(component.eventDraft).toBe('Player 3 drew a card');
+    expect(component.eventError).toContain('Could not record');
+    component.addEvent();
+    expect(api.addPublicEvent).toHaveBeenCalledWith('save-a', 'Player 3 drew a card');
+    expect(component.eventDraft).toBe('');
   });
 
   it('creates a decision for the displayed save without automatically routing it', () => {
@@ -29,6 +45,29 @@ describe('OrchestratorDecisionsComponent', () => {
     expect(api.createDecision).toHaveBeenCalledOnceWith('save-a', 2, 'ADMIN_REQUEST', 'Choose a land');
     expect(api.routeDecision).not.toHaveBeenCalled();
     expect(component.status).toContain('Route');
+  });
+
+  it('creates a choice decision from the option builder and validates the options first', () => {
+    api.createChoiceDecision.and.returnValue(of({ decisionId: 3 }));
+    component.playerSeat = 2;
+    component.reason = 'Pick one';
+    component.decisionType = 'CHOICE';
+    component.choiceDraft[0].kind = 'TOKENS';
+    component.choiceDraft[0].amount = 3;
+    component.create();
+    expect(component.error).toContain('Token options');
+    expect(api.createChoiceDecision).not.toHaveBeenCalled();
+
+    Object.assign(component.choiceDraft[0], { name: 'Angel', power: '4', toughness: '4', types: 'Angel, Creature',
+      keywords: 'flying' });
+    component.choiceDraft[1].kind = 'COUNTERS';
+    component.choiceDraft[1].counterType = '+1/+1';
+    component.create();
+    const options = api.createChoiceDecision.calls.mostRecent().args[3];
+    expect(options[0]).toEqual(jasmine.objectContaining({ kind: 'TOKENS', amount: 3, name: 'Angel',
+      types: ['Angel', 'Creature'], keywords: ['flying'] }));
+    expect(options[1]).toEqual(jasmine.objectContaining({ kind: 'COUNTERS', counterType: '+1/+1' }));
+    expect(api.createDecision).not.toHaveBeenCalled();
   });
 
   it('preserves the request when creation fails', () => {
@@ -52,7 +91,7 @@ describe('OrchestratorDecisionsComponent', () => {
     }] };
     expect(component.canRecordChoice({ ...waiting, decisionType: 'PLAYER_ACTION' })).toBeFalse();
     component.resolve(waiting, 'APPROVED');
-    expect(api.resolveDecision).toHaveBeenCalledOnceWith(1, 'APPROVED', null);
+    expect(api.resolveDecision).toHaveBeenCalledOnceWith(1, 'APPROVED', null, 'Plains');
     expect(component.status).toContain('no game action');
   });
 

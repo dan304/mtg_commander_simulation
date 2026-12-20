@@ -5,6 +5,7 @@ import com.mtg.commander.dto.OrchestratorDtos.DecisionView;
 import com.mtg.commander.model.DecisionQueueItem;
 import com.mtg.commander.model.AiAdminQueueItem;
 import com.mtg.commander.model.GameSession;
+import com.mtg.commander.model.PlayerGameState;
 import com.mtg.commander.repository.AiAdminQueueItemRepository;
 import com.mtg.commander.repository.DecisionQueueRepository;
 import org.junit.jupiter.api.Test;
@@ -28,6 +29,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 
 class DecisionRoutingServiceTest {
     @Test
@@ -46,6 +49,9 @@ class DecisionRoutingServiceTest {
                 Clock.systemUTC(), "fallback");
         GameSession game = new GameSession();
         game.setId(1L);
+        PlayerGameState aiPlayer = new PlayerGameState();
+        aiPlayer.setPlayerId(2);
+        game.getPlayers().add(aiPlayer);
         when(active.getActiveGame()).thenReturn(game);
         when(seats.listSeats()).thenReturn(List.of(new PlayerSeatDto(1, true), new PlayerSeatDto(2, false)));
 
@@ -84,7 +90,7 @@ class DecisionRoutingServiceTest {
         service.routeDecision(2);
         assertThat(ai.getStatus()).isEqualTo(DecisionQueueItem.STATUS_WAITING);
         assertThat(ai.getMessageQueueItemId()).isEqualTo(42L);
-        verify(worker).process(2L, 42L, 1L, 2, "model", "prompt");
+        verify(worker).process(eq(2L), eq(42L), eq(1L), eq(0L), eq(2), eq("model"), anyString());
         assertThatThrownBy(() -> service.routeDecision(2))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
@@ -105,6 +111,9 @@ class DecisionRoutingServiceTest {
                 context, worker, new TransactionTemplate(manager), Clock.systemUTC(), "fallback");
         GameSession game = new GameSession();
         game.setId(1L);
+        PlayerGameState aiPlayer = new PlayerGameState();
+        aiPlayer.setPlayerId(2);
+        game.getPlayers().add(aiPlayer);
         DecisionQueueItem decision = new DecisionQueueItem();
         decision.setPlayerSeat(2);
         decision.setDecisionReason("Choose");
@@ -119,7 +128,8 @@ class DecisionRoutingServiceTest {
             message.setId(42L);
             return message;
         });
-        doThrow(new TaskRejectedException("full")).when(worker).process(2L, 42L, 1L, 2, "fallback", "prompt");
+        doThrow(new TaskRejectedException("full")).when(worker)
+                .process(eq(2L), eq(42L), eq(1L), eq(0L), eq(2), eq("fallback"), anyString());
 
         assertThatThrownBy(() -> service.routeDecision(2))
                 .isInstanceOfSatisfying(ResponseStatusException.class,

@@ -90,10 +90,26 @@ class AiMemoryServiceTest {
 
     @Test
     void promptObservationsAreBoundedAndScopedToGameAndRecipient() {
-        when(observations.findByGameSessionIdAndRecipientSeatOrderByObservedAtDescIdDesc(42L, 2,
+        when(observations.findByGameSessionIdAndRecipientSeatAndOutdatedFalseOrderByObservedAtDescIdDesc(42L, 2,
                 PageRequest.of(0, 20))).thenReturn(List.of());
         assertThat(service.getRecentRevealedInformation(42L, 2)).isEmpty();
-        verify(observations).findByGameSessionIdAndRecipientSeatOrderByObservedAtDescIdDesc(42L, 2,
+        verify(observations).findByGameSessionIdAndRecipientSeatAndOutdatedFalseOrderByObservedAtDescIdDesc(42L, 2,
                 PageRequest.of(0, 20));
+    }
+
+    @Test
+    void memoriesBecomeOutdatedFourTurnsAfterTheyWereRecorded() {
+        when(observations.markOutdated(42L, 3)).thenReturn(2);
+
+        assertThat(service.markOutdated(42L, 7)).isEqualTo(2);
+        verify(observations).markOutdated(42L, 3);
+    }
+
+    @Test
+    void currentMemoriesExcludeOutdatedUnlessRequested() {
+        when(observations.findByGameSessionIdAndRecipientSeatAndOutdatedFalseOrderByObservedAtAsc(42L, 2))
+                .thenReturn(new ArrayList<>());
+        assertThat(service.getRevealedInformation(2, false)).isEmpty();
+        verify(observations).findByGameSessionIdAndRecipientSeatAndOutdatedFalseOrderByObservedAtAsc(42L, 2);
     }
 }

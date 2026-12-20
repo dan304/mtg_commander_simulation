@@ -89,7 +89,7 @@ public class AiGameInformationService {
     }
 
     List<AiGameDtos.PlayableCard> playableCardsForPlayer(GameSession game, int playerId) {
-        return gameStateService.getPlayableCardsOnHand(game.getId(), playerId, false, false).stream()
+        return gameStateService.getPlayableCardsOnHand(game.getId(), playerId, false, true).stream()
                 .filter(card -> !card.isFaceDown() && card.getName() != null)
                 .map(this::playableCard)
                 .toList();

@@ -1,0 +1,381 @@
+package com.mtg.commander.service;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.mtg.commander.dto.BattlefieldFeatureDtos.CreateTokenRequest;
+import com.mtg.commander.dto.OrchestratorDtos.ChoiceOption;
+import com.mtg.commander.dto.OrchestratorDtos.ProposeAttackRequest;
+import com.mtg.commander.dto.OrchestratorDtos.ProposeCastSpellRequest;
+import com.mtg.commander.dto.OrchestratorDtos.ProposePhaseAdvanceRequest;
+import com.mtg.commander.dto.OrchestratorDtos.ProposeTokenRequest;
+import com.mtg.commander.model.AccessScope;
+import com.mtg.commander.model.AccessRequest;
+import com.mtg.commander.model.GameSession;
+import com.mtg.commander.model.PlayerGameState;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+
+@Service
+public class AiActionCallService {
+    private final ObjectMapper mapper;
+    private final ActionProposalService proposals;
+    private final AccessRecordService accessRecords;
+    private final AiLeaseService leases;
+    private final AiMulliganService mulligans;
+
+    public AiActionCallService(ObjectMapper mapper, ActionProposalService proposals, AccessRecordService accessRecords,
+                               AiLeaseService leases, AiMulliganService mulligans) {
+        this.mapper = mapper;
+        this.proposals = proposals;
+        this.accessRecords = accessRecords;
+        this.leases = leases;
+        this.mulligans = mulligans;
+    }
+
+    public record ProcessedResponse(String text, boolean structured) {}
+
+    static String instructions(GameSession game, int seat) {
+        PlayerGameState player = game.getPlayerById(seat);
+        if (player == null) {
+            throw new IllegalStateException("Player seat is not in the active game.");
+        }
+        return "\n=== ACTION RESPONSE FORMAT ===\n"
+                + "Return one JSON object only: {\"message\":\"your explanation\",\"actions\":["
+                + "{\"type\":\"ACTION_TYPE\",\"data\":{...}}]}. Use an empty actions array to pass. "
+                + "Actions are reviewed separately; do not assume proposals execute. Up to 10 proposals per response.\n"
+                + "CAST_SPELL data: {\"cardName\":\"name\",\"targetPermanentId\":null,\"reasoning\":\"why\"}\n"
+                + "ATTACK data: {\"attackerCardIds\":[123],\"targetPlayerSeat\":2,\"reasoning\":\"why\"}\n"
+                + "PHASE_ADVANCE data: {\"targetPhase\":\"MAIN_PHASE_1\",\"reasoning\":\"why\"}\n"
+                + "CREATE_TOKENS data: {\"token\":{\"playerSeatId\":" + seat
+                + ",\"copySourceInstanceId\":null,\"legendary\":false,\"name\":\"Angel\","
+                + "\"power\":\"4\",\"toughness\":\"4\",\"colours\":[\"White\"],"
+                + "\"keywords\":[\"flying\"],\"types\":[\"Angel\",\"Creature\"],"
+                + "\"temporary\":false,\"quantity\":1},\"reasoning\":\"why\"}\n"
+                + "DRAW_REQUEST data: {\"targetSeat\":" + seat
+                + ",\"amount\":1,\"sourceCardName\":\"source\",\"reason\":\"why\"}\n"
+                + "USE_DRAW_LEASE data: {\"leaseId\":123,\"amount\":1}; only after approval. Send this action alone.\n"
+                + "SCRY_REQUEST or SURVEIL_REQUEST data: {\"targetSeat\":" + seat
+                + ",\"amount\":3,\"sourceCardName\":\"source\",\"reason\":\"why\"}.\n"
+                + "PREVIEW_LIBRARY data: {\"leaseId\":123}; only after approval. "
+                + "The preview appears in your next explicitly requested prompt. Send this action alone.\n"
+                + "LIBRARY_CHOICE data: {\"leaseId\":123,\"keepOnTop\":[123],\"other\":[124]}; "
+                + "include every previewed card once, in desired order. Other cards go to the bottom for scry "
+                + "or the graveyard for surveil. This choice requires administrator approval.\n"
+                + "SEARCH_REQUEST data: {\"targetSeat\":" + seat + ",\"amount\":1,"
+                + "\"sourceCardName\":\"source\",\"reason\":\"why\",\"search\":{"
+                + "\"mode\":\"FILTERED\",\"textFilter\":\"draw\",\"types\":[\"Creature\"],"
+                + "\"searchFirstHalf\":true,\"destination\":\"HAND\",\"reveal\":true,"
+                + "\"shuffle\":true,\"tapped\":false}}. Mode is FILTERED or SECTION; "
+                + "SECTION requires empty textFilter and types. For FILTERED, searchFirstHalf selects the fallback section. "
+                + "types may be an array or a comma-separated string. "
+                + "Destinations: HAND, BATTLEFIELD, LIBRARY_TOP, LIBRARY_BOTTOM. "
+                + "If shuffled, library-top/bottom selections are placed after shuffling.\n"
+                + "After the lease is approved, use PREVIEW_LIBRARY alone. "
+                + "SEARCH_CHOICE data: {\"leaseId\":123,\"cardIds\":[123]}; select up to the approved amount "
+                + "from the preview, obeying the fallbackLimit. A separate administrator approval is required.\n"
+                + "MULLIGAN_REQUEST data: {}; request a mulligan or draw after its approval. Send this action alone.\n"
+                + "MULLIGAN_KEEP data: {\"bottomCardIds\":[123]}; submit exactly the required number in bottom order. "
+                + "Use [] to keep all seven. An administrator must approve the choice.\n"
+                + "Mulligan status: " + (game.isMulliganClosed() || game.getTurnNumber() >= 2
+                    ? "CLOSED" : player.getMulliganStatus()) + "; mulligans taken: " + player.getMulliganCount()
+                + "; cards to bottom if keeping: " + (player.isMulliganKept() ? 0
+                    : Math.max(0, player.getMulliganCount() - 2)) + "; already kept: "
+                + player.isMulliganKept() + ".\n"
+                + "Do not invent actions or credentials.\n"
+                + "ADD_COUNTERS data: {\"cardInstanceId\":123,\"counterType\":\"+1/+1\",\"amount\":1,"
+                + "\"reasoning\":\"why\"}; the target must be on a battlefield; needs administrator approval.\n"
+                + "HAND_VIEW_REQUEST data: {\"targetSeat\":2,\"amount\":1,\"sourceCardName\":\"source\","
+                + "\"reason\":\"why\"} (opponents only; amount 1). LIBRARY_TOP_REQUEST uses the same fields "
+                + "with amount = number of top cards. After approval send USE_VIEW_LEASE data: {\"leaseId\":123}. "
+                + "What you see is saved to your memory and shown in the memory section of your prompts. "
+                + "Memories become outdated after 4 turns.\n"
+                + "CHOOSE_OPTION data: {\"optionNumber\":1,\"reasoning\":\"why\"} is only valid when the "
+                + "current decision offers numbered options.\n";
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public ProcessedResponse process(int seat, String response) {
+        return process(seat, response, List.of());
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public ProcessedResponse process(int seat, String response, List<ChoiceOption> choiceOptions) {
+        if (response == null || response.isBlank()) {
+            throw invalid("The AI returned an empty response.");
+        }
+        String text = response.trim();
+        if (!text.startsWith("{")) {
+            if (!choiceOptions.isEmpty()) {
+                throw invalid("A choice decision requires a JSON response with CHOOSE_OPTION.");
+            }
+            return new ProcessedResponse(response, false);
+        }
+        JsonNode root;
+        try {
+            root = mapper.readTree(text);
+        } catch (JsonProcessingException exception) {
+            throw invalid("The AI returned malformed action JSON.");
+        }
+        requireFields(root, Set.of("message", "actions"));
+        String message = text(root, "message", 4000);
+        JsonNode actions = root.path("actions");
+        if (!actions.isArray() || actions.size() > 10) {
+            throw invalid("AI actions must be an array containing at most 10 items.");
+        }
+        if (!choiceOptions.isEmpty()) {
+            for (JsonNode action : actions) {
+                requireFields(action, Set.of("type", "data"));
+            }
+            ChoiceDecisions.verify(seat, actions, choiceOptions);
+        }
+        List<String> outcomes = new ArrayList<>();
+        for (JsonNode action : actions) {
+            requireFields(action, Set.of("type", "data"));
+            String type = text(action, "type", 40);
+            JsonNode data = action.path("data");
+            if (actions.size() != 1 && ("USE_DRAW_LEASE".equals(type) || "MULLIGAN_REQUEST".equals(type)
+                    || "PREVIEW_LIBRARY".equals(type))) {
+                throw invalid(type + " must be sent alone because it changes the game or reveals a new hand.");
+            }
+            outcomes.add(execute(seat, type, data, choiceOptions));
+        }
+        return new ProcessedResponse(message + (outcomes.isEmpty() ? "" : "\n" + String.join("\n", outcomes)), true);
+    }
+
+    private String execute(int seat, String type, JsonNode data, List<ChoiceOption> choiceOptions) {
+        return switch (type) {
+            case "CHOOSE_OPTION" -> {
+                requireFields(data, Set.of("optionNumber", "reasoning"));
+                if (choiceOptions.isEmpty()) {
+                    throw invalid("CHOOSE_OPTION is only valid when answering a choice decision.");
+                }
+                int number = integer(data, "optionNumber");
+                text(data, "reasoning", 4000);
+                yield "Chose option " + number + ".";
+            }
+            case "ADD_COUNTERS" -> {
+                requireFields(data, Set.of("cardInstanceId", "counterType", "amount", "reasoning"));
+                yield "Counter proposal " + proposals.proposeCounters(seat, longInteger(data, "cardInstanceId"),
+                        text(data, "counterType", 40), integer(data, "amount"), text(data, "reasoning", 4000))
+                        .decisionId() + " awaits administrator review.";
+            }
+            case "HAND_VIEW_REQUEST", "LIBRARY_TOP_REQUEST" -> {
+                requireFields(data, Set.of("targetSeat", "amount", "sourceCardName", "reason"));
+                boolean hand = "HAND_VIEW_REQUEST".equals(type);
+                AccessScope scope = hand ? AccessScope.HAND_VIEW : AccessScope.LIBRARY_TOP_N;
+                AccessRequest request = accessRecords.createRequest(new AccessRecordService.NewRequest(seat,
+                        integer(data, "targetSeat"), scope, text(data, "sourceCardName", 255),
+                        text(data, "reason", 500), integer(data, "amount"), null));
+                yield scope + " request " + request.getId() + " awaits administrator review.";
+            }
+            case "USE_VIEW_LEASE" -> {
+                requireFields(data, Set.of("leaseId"));
+                AiLeaseService.HiddenPayload payload = leases.consumeRead(longInteger(data, "leaseId"), seat);
+                yield "Viewed " + payload.cards().size() + " card(s) of player " + payload.targetSeat()
+                        + "; they are saved to your memory for 4 turns and appear in your next prompt.";
+            }
+            case "CAST_SPELL" -> {
+                requireFields(data, Set.of("cardName", "targetPermanentId", "reasoning"));
+                yield "Cast proposal " + proposals.proposeCastSpell(seat, convert(data, ProposeCastSpellRequest.class))
+                        .decisionId() + " awaits administrator review.";
+            }
+            case "ATTACK" -> {
+                requireFields(data, Set.of("attackerCardIds", "targetPlayerSeat", "reasoning"));
+                yield "Attack proposal " + proposals.proposeAttack(seat, convert(data, ProposeAttackRequest.class))
+                        .decisionId() + " awaits administrator review.";
+            }
+            case "PHASE_ADVANCE" -> {
+                requireFields(data, Set.of("targetPhase", "reasoning"));
+                yield "Phase proposal " + proposals.proposePhaseAdvance(seat, convert(data, ProposePhaseAdvanceRequest.class))
+                        .decisionId() + " awaits administrator review.";
+            }
+            case "CREATE_TOKENS" -> {
+                requireFields(data, Set.of("token", "reasoning"));
+                requireFields(data.path("token"), Set.of("playerSeatId", "copySourceInstanceId", "legendary", "name",
+                        "power", "toughness", "colours", "keywords", "types", "temporary", "quantity"));
+                ProposeTokenRequest token = convert(data, ProposeTokenRequest.class);
+                CreateTokenRequest details = token.token();
+                if (details == null || details.playerSeatId() != seat) {
+                    throw invalid("Token proposals must belong to the responding seat.");
+                }
+                yield "Token proposal " + proposals.proposeTokens(seat, token).decisionId()
+                        + " awaits administrator review.";
+            }
+            case "DRAW_REQUEST" -> {
+                requireFields(data, Set.of("targetSeat", "amount", "sourceCardName", "reason"));
+                int target = integer(data, "targetSeat");
+                int amount = integer(data, "amount");
+                AccessRequest request = accessRecords.createRequest(new AccessRecordService.NewRequest(seat, target,
+                        AccessScope.DRAW, text(data, "sourceCardName", 255), text(data, "reason", 500), amount, null));
+                yield "Draw request " + request.getId() + " awaits administrator review.";
+            }
+            case "SCRY_REQUEST", "SURVEIL_REQUEST" -> {
+                requireFields(data, Set.of("targetSeat", "amount", "sourceCardName", "reason"));
+                AccessScope scope = "SCRY_REQUEST".equals(type) ? AccessScope.SCRY : AccessScope.SURVEIL;
+                AccessRequest request = accessRecords.createRequest(new AccessRecordService.NewRequest(seat,
+                        integer(data, "targetSeat"), scope, text(data, "sourceCardName", 255),
+                        text(data, "reason", 500), integer(data, "amount"), null));
+                yield scope + " request " + request.getId() + " awaits administrator review.";
+            }
+            case "SEARCH_REQUEST" -> {
+                requireFields(data, Set.of("targetSeat", "amount", "sourceCardName", "reason", "search"));
+                JsonNode options = data.path("search");
+                requireFields(options, Set.of("mode", "textFilter", "types", "searchFirstHalf", "destination",
+                        "reveal", "shuffle", "tapped"));
+                for (String field : List.of("searchFirstHalf", "reveal", "shuffle", "tapped")) {
+                    if (!options.path(field).isBoolean()) {
+                        throw invalid(field + " must be true or false.");
+                    }
+                }
+                if (!options.path("mode").isTextual() || !options.path("destination").isTextual()
+                        || !options.path("textFilter").isTextual()
+                        || (!options.path("types").isArray() && !options.path("types").isTextual())) {
+                    throw invalid("Search mode, filters and destination have an invalid format.");
+                }
+                ObjectNode normalized = options.deepCopy();
+                if (options.path("types").isTextual()) {
+                    String typeString = options.path("types").textValue();
+                    if (typeString.length() > 3000) {
+                        throw invalid("Search types are too long.");
+                    }
+                    ArrayNode array = normalized.putArray("types");
+                    if (!typeString.isBlank()) {
+                        for (String value : typeString.split(",", -1)) {
+                            array.add(value.trim());
+                        }
+                    }
+                }
+                for (JsonNode value : normalized.path("types")) {
+                    if (!value.isTextual()) {
+                        throw invalid("Search types must be text.");
+                    }
+                }
+                LibrarySearchService.Spec spec = convert(normalized, LibrarySearchService.Spec.class);
+                AccessRequest request = accessRecords.createSearchRequest(new AccessRecordService.NewRequest(seat,
+                        integer(data, "targetSeat"), AccessScope.SEARCH_AND_MOVE, text(data, "sourceCardName", 255),
+                        text(data, "reason", 500), integer(data, "amount"), null), spec);
+                yield "Search request " + request.getId() + " awaits administrator review.";
+            }
+            case "PREVIEW_LIBRARY" -> {
+                requireFields(data, Set.of("leaseId"));
+                long leaseId = longInteger(data, "leaseId");
+                leases.previewLibrary(leaseId, seat);
+                yield "Library preview " + leaseId + " is ready for the next prompt.";
+            }
+            case "LIBRARY_CHOICE" -> {
+                requireFields(data, Set.of("leaseId", "keepOnTop", "other"));
+                yield "Library choice proposal " + proposals.proposeLibraryChoice(seat, longInteger(data, "leaseId"),
+                        cardIds(data, "keepOnTop"), cardIds(data, "other")).decisionId()
+                        + " awaits administrator review.";
+            }
+            case "SEARCH_CHOICE" -> {
+                requireFields(data, Set.of("leaseId", "cardIds"));
+                yield "Search choice proposal " + proposals.proposeSearchChoice(seat, longInteger(data, "leaseId"),
+                        cardIds(data, "cardIds")).decisionId() + " awaits administrator review.";
+            }
+            case "USE_DRAW_LEASE" -> {
+                requireFields(data, Set.of("leaseId", "amount"));
+                long leaseId = longInteger(data, "leaseId");
+                int amount = integer(data, "amount");
+                AiLeaseService.ResolutionResult result = leases.resolveDraw(leaseId, seat, amount);
+                yield "Approved draw lease " + result.leaseId() + " moved " + result.cardsMoved() + " card(s).";
+            }
+            case "MULLIGAN_REQUEST" -> {
+                requireFields(data, Set.of());
+                AiMulliganService.Result result = mulligans.requestOrDraw(seat);
+                yield "Mulligan status: " + result.request().status() + "; mulligans taken: "
+                        + result.request().mulliganCount() + ".";
+            }
+            case "MULLIGAN_KEEP" -> {
+                requireFields(data, Set.of("bottomCardIds"));
+                JsonNode ids = data.path("bottomCardIds");
+                if (!ids.isArray() || ids.size() > 7) {
+                    throw invalid("bottomCardIds must be an array of at most seven card IDs.");
+                }
+                List<Long> cardIds = new ArrayList<>();
+                for (JsonNode id : ids) {
+                    if (!id.isIntegralNumber() || !id.canConvertToLong() || id.longValue() < 1) {
+                        throw invalid("Every bottom-card ID must be a positive integer.");
+                    }
+                    cardIds.add(id.longValue());
+                }
+                mulligans.bottom(seat, cardIds);
+                yield "Mulligan bottom-card choice awaits administrator review.";
+            }
+            default -> throw invalid("Unsupported AI action type: " + type);
+        };
+    }
+
+    private <T> T convert(JsonNode node, Class<T> target) {
+        try {
+            return mapper.treeToValue(node, target);
+        } catch (JsonProcessingException | IllegalArgumentException exception) {
+            throw invalid("The AI action parameters do not match the required format.");
+        }
+    }
+
+    private static void requireFields(JsonNode node, Set<String> allowed) {
+        if (!node.isObject()) {
+            throw invalid("Every AI action and its parameters must be JSON objects.");
+        }
+        node.fieldNames().forEachRemaining(name -> {
+            if (!allowed.contains(name)) {
+                throw invalid("Unexpected AI action field: " + name);
+            }
+        });
+    }
+
+    private static String text(JsonNode node, String field, int maximum) {
+        JsonNode value = node.path(field);
+        if (!value.isTextual() || value.textValue().isBlank() || value.textValue().length() > maximum) {
+            throw invalid(field + " must be nonempty text of at most " + maximum + " characters.");
+        }
+        return value.textValue();
+    }
+
+    private static long longInteger(JsonNode node, String field) {
+        JsonNode value = node.path(field);
+        if (!value.isIntegralNumber() || !value.canConvertToLong() || value.longValue() < 1) {
+            throw invalid(field + " must be a positive integer.");
+        }
+
+        return value.longValue();
+    }
+
+    private static List<Long> cardIds(JsonNode node, String field) {
+        JsonNode ids = node.path(field);
+        if (!ids.isArray() || ids.size() > AccessRecordService.MAX_AMOUNT) {
+            throw invalid(field + " must be an array of card IDs.");
+        }
+        List<Long> result = new ArrayList<>();
+        for (JsonNode id : ids) {
+            if (!id.isIntegralNumber() || !id.canConvertToLong() || id.longValue() < 1) {
+                throw invalid("Every card ID must be a positive integer.");
+            }
+            result.add(id.longValue());
+        }
+        return result;
+    }
+
+    private static int integer(JsonNode node, String field) {
+        long value = longInteger(node, field);
+        if (value > Integer.MAX_VALUE) {
+            throw invalid(field + " is too large.");
+        }
+        return (int) value;
+    }
+
+    private static ResponseStatusException invalid(String reason) {
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST, reason);
+    }
+}

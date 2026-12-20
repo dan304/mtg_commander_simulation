@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -42,8 +43,9 @@ public class AiMemoryController {
 
     @GetMapping("/revealed-information")
     public List<AiMemoryService.RevealedInformation> getRevealedInformation(
-            @RequestHeader(value = "X-Api-Key", required = false) String apiKey) {
-        return memory.getRevealedInformation(requireSeat(apiKey));
+            @RequestHeader(value = "X-Api-Key", required = false) String apiKey,
+            @RequestParam(defaultValue = "false") boolean includeOutdated) {
+        return memory.getRevealedInformation(requireSeat(apiKey), includeOutdated);
     }
 
     private int requireSeat(String apiKey) {
