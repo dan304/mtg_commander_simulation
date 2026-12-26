@@ -32,14 +32,21 @@ public class AiActionCallService {
     private final AccessRecordService accessRecords;
     private final AiLeaseService leases;
     private final AiMulliganService mulligans;
+    private final ScryActionService scries;
+    private final DiscardDecisionService discards;
+    private final ActiveGameService activeGames;
 
     public AiActionCallService(ObjectMapper mapper, ActionProposalService proposals, AccessRecordService accessRecords,
-                               AiLeaseService leases, AiMulliganService mulligans) {
+                               AiLeaseService leases, AiMulliganService mulligans, ScryActionService scries,
+                               DiscardDecisionService discards, ActiveGameService activeGames) {
         this.mapper = mapper;
         this.proposals = proposals;
         this.accessRecords = accessRecords;
         this.leases = leases;
         this.mulligans = mulligans;
+        this.scries = scries;
+        this.discards = discards;
+        this.activeGames = activeGames;
     }
 
     public record ProcessedResponse(String text, boolean structured) {}
@@ -71,6 +78,13 @@ public class AiActionCallService {
                 + "LIBRARY_CHOICE data: {\"leaseId\":123,\"keepOnTop\":[123],\"other\":[124]}; "
                 + "include every previewed card once, in desired order. Other cards go to the bottom for scry "
                 + "or the graveyard for surveil. This choice requires administrator approval.\n"
+                + "SCRY_CHOICE data: {\"actionId\":123,\"version\":0,\"keepOnTop\":[123],\"bottom\":[124]}; "
+                + "use only an action in YOUR PENDING SCRY ACTIONS. Include every inspected card exactly once, "
+                + "in desired order. The administrator already authorized this scry, so this completes it. "
+                + "Send this action alone.\n"
+                + "DISCARD_CHOICE data: {\"actionId\":123,\"version\":0,\"cardIds\":[123]}; use only an action "
+                + "in YOUR PENDING DISCARD ACTIONS. Choose between minimum and maximum different hand cards. "
+                + "This submits a choice; no cards move until administrator approval. Send this action alone.\n"
                 + "SEARCH_REQUEST data: {\"targetSeat\":" + seat + ",\"amount\":1,"
                 + "\"sourceCardName\":\"source\",\"reason\":\"why\",\"search\":{"
                 + "\"mode\":\"FILTERED\",\"textFilter\":\"draw\",\"types\":[\"Creature\"],"
@@ -144,7 +158,7 @@ public class AiActionCallService {
             String type = text(action, "type", 40);
             JsonNode data = action.path("data");
             if (actions.size() != 1 && ("USE_DRAW_LEASE".equals(type) || "MULLIGAN_REQUEST".equals(type)
-                    || "PREVIEW_LIBRARY".equals(type))) {
+                    || "PREVIEW_LIBRARY".equals(type) || "SCRY_CHOICE".equals(type) || "DISCARD_CHOICE".equals(type))) {
                 throw invalid(type + " must be sent alone because it changes the game or reveals a new hand.");
             }
             outcomes.add(execute(seat, type, data, choiceOptions));
@@ -278,6 +292,18 @@ public class AiActionCallService {
                         cardIds(data, "keepOnTop"), cardIds(data, "other")).decisionId()
                         + " awaits administrator review.";
             }
+            case "SCRY_CHOICE" -> {
+                requireFields(data, Set.of("actionId", "version", "keepOnTop", "bottom"));
+                scries.aiChoice(seat, longInteger(data, "actionId"), nonnegativeInteger(data, "version"),
+                        cardIds(data, "keepOnTop"), cardIds(data, "bottom"));
+                yield "Scry completed; the library now has the chosen top and bottom order.";
+            }
+            case "DISCARD_CHOICE" -> {
+                requireFields(data, Set.of("actionId", "version", "cardIds"));
+                discards.select(activeGames.getActiveGame().getSlotKey(), seat, longInteger(data, "actionId"),
+                        new DiscardDecisionService.Selection(nonnegativeInteger(data, "version"), cardIds(data, "cardIds")));
+                yield "Discard choice awaits administrator approval; no cards have moved.";
+            }
             case "SEARCH_CHOICE" -> {
                 requireFields(data, Set.of("leaseId", "cardIds"));
                 yield "Search choice proposal " + proposals.proposeSearchChoice(seat, longInteger(data, "leaseId"),
@@ -349,6 +375,14 @@ public class AiActionCallService {
             throw invalid(field + " must be a positive integer.");
         }
 
+        return value.longValue();
+    }
+
+    private static long nonnegativeInteger(JsonNode node, String field) {
+        JsonNode value = node.path(field);
+        if (!value.isIntegralNumber() || !value.canConvertToLong() || value.longValue() < 0) {
+            throw invalid(field + " must be a nonnegative integer.");
+        }
         return value.longValue();
     }
 

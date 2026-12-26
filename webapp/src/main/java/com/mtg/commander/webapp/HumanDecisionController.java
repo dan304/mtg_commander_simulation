@@ -56,7 +56,15 @@ public class HumanDecisionController {
 
     @Transactional(readOnly = true)
     public List<OrchestratorDtos.DecisionView> pendingForSeat(int seat) {
+        return pendingForSeat(seat, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<OrchestratorDtos.DecisionView> pendingForSeat(int seat, String expectedSlot) {
         GameSession game = activeGames.getActiveGame();
+        if (expectedSlot != null && !game.getSlotKey().equals(expectedSlot)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The active game has changed.");
+        }
         return decisions.findByGameSessionIdAndPlayerSeatAndStatusInOrderByCreatedAtAscIdAsc(
                         game.getId(), seat, List.of(DecisionQueueItem.STATUS_PENDING,
                                 DecisionQueueItem.STATUS_WAITING))

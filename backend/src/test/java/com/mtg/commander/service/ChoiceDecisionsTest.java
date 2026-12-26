@@ -24,7 +24,8 @@ class ChoiceDecisionsTest {
     private final ActionProposalService proposals = mock(ActionProposalService.class);
     private final AccessRecordService access = mock(AccessRecordService.class);
     private final AiActionCallService service = new AiActionCallService(new ObjectMapper(), proposals, access,
-            mock(AiLeaseService.class), mock(AiMulliganService.class));
+            mock(AiLeaseService.class), mock(AiMulliganService.class), mock(ScryActionService.class),
+            mock(DiscardDecisionService.class), mock(ActiveGameService.class));
 
     private static ChoiceOption option(String kind, int amount) {
         return new ChoiceOption(kind, amount, null, null, null, null, null, null, null);

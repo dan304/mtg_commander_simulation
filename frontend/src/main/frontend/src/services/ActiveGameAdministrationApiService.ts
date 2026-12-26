@@ -50,6 +50,25 @@ export interface PublicGameEvent {
   source: 'ADMIN' | 'AUTOMATIC';
 }
 
+export interface GameMessage {
+  id: number;
+  gameSessionId: number;
+  text: string;
+  sender: 'ADMIN' | 'PLAYER_1' | 'PLAYER_2' | 'PLAYER_3' | 'PLAYER_4';
+  recipient: 'ADMIN' | 'PLAYER_1' | 'PLAYER_2' | 'PLAYER_3' | 'PLAYER_4';
+  recipientPlayerId: number | null;
+  sentAt: string;
+  status: 'PENDING' | 'SENT' | 'ANSWERED';
+  parentId: number | null;
+  aiResponseStatus?: 'PENDING' | 'COMPLETED' | 'FAILED' | null;
+  aiResponseError?: string | null;
+}
+
+export interface GameMessageList {
+  slotKey: string;
+  messages: GameMessage[];
+}
+
 @Injectable({ providedIn: 'root' })
 export class ActiveGameAdministrationApiService {
   constructor(private readonly admin: AdminApiService) {}
@@ -62,12 +81,20 @@ export class ActiveGameAdministrationApiService {
     return this.admin.get<ActiveGameSummary>('/active-game');
   }
 
-  sendMessage(targetSeat: number, message: string): Observable<unknown> {
-    return this.admin.post('/ai/messages', { targetSeat, message });
-  }
-
   listQueue(): Observable<AiAdminQueue> {
     return this.admin.get<AiAdminQueue>('/ai/queue');
+  }
+
+  listTextMessages(): Observable<GameMessageList> {
+    return this.admin.get<GameMessageList>('/messages');
+  }
+
+  sendTextMessage(slotKey: string, seat: number, text: string, parentId: number | null): Observable<GameMessage> {
+    return this.admin.post<GameMessage>('/messages', { slotKey, seat, text, parentId });
+  }
+
+  retryTextMessage(slotKey: string, id: number): Observable<GameMessage> {
+    return this.admin.post<GameMessage>(`/messages/${id}/retry`, { slotKey });
   }
 
   acknowledgeQueueItem(id: number): Observable<void> {

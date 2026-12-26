@@ -69,6 +69,9 @@ public class GameSession {
     @Column(name = "active_game", nullable = false)
     private boolean activeGame;
 
+    @Column(name = "interaction_revision", nullable = false)
+    private long interactionRevision;
+
     @Column(name = "inactive_since")
     private Instant inactiveSince;
 

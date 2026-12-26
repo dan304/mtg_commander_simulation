@@ -5,10 +5,13 @@ import com.mtg.commander.dto.OrchestratorDtos.ConversationItem;
 import com.mtg.commander.model.AiAdminQueueItem;
 import com.mtg.commander.model.AiAdminQueueReply;
 import com.mtg.commander.model.AiConversationSummary;
+import com.mtg.commander.model.GameMessage;
 import com.mtg.commander.repository.AiAdminQueueItemRepository;
 import com.mtg.commander.repository.AiAdminQueueReplyRepository;
 import com.mtg.commander.repository.AiConversationSummaryRepository;
+import com.mtg.commander.repository.GameMessageRepository;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.PageRequest;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -17,6 +20,7 @@ import java.util.Optional;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.groups.Tuple.tuple;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -25,7 +29,8 @@ class AiConversationHistoryServiceTest {
     void includesOnlySeatOwnedMessagesAndRepliesAddressedToSeat() {
         AiAdminQueueItemRepository items = mock(AiAdminQueueItemRepository.class);
         AiAdminQueueReplyRepository replies = mock(AiAdminQueueReplyRepository.class);
-        AiConversationHistoryService history = new AiConversationHistoryService(items, replies);
+        GameMessageRepository messages = mock(GameMessageRepository.class);
+        AiConversationHistoryService history = new AiConversationHistoryService(items, replies, messages);
         AiAdminQueueItem own = item(1L, 2, "Your private question", "My answer");
         AiAdminQueueItem other = item(2L, 3, "Other private question", "Other private answer");
         AiAdminQueueItem pending = item(3L, 2, "Current question", "Current question");
@@ -35,15 +40,42 @@ class AiConversationHistoryServiceTest {
         when(items.findByGameSessionIdOrderByIdDesc(7L)).thenReturn(List.of(pending, other, own));
         when(replies.findByQueueItemIdInOrderByIdAsc(List.of(3L, 2L, 1L)))
                 .thenReturn(List.of(shared, privateReply));
+        GameMessage recent = text(GameMessage.Participant.ADMIN, "New text", "2026-01-01T00:00:00Z");
+        when(messages.findRecentConversation(7L, GameMessage.Participant.PLAYER_2,
+                List.of(GameMessage.Status.SENT, GameMessage.Status.ANSWERED), -1L, PageRequest.of(0, 20)))
+                .thenReturn(List.of(recent));
+        when(messages.findRecentConversation(7L, GameMessage.Participant.PLAYER_2,
+                List.of(GameMessage.Status.SENT, GameMessage.Status.ANSWERED), -1L, PageRequest.of(0, 2)))
+                .thenReturn(List.of(recent));
 
         assertThat(history.recent(7L, 2, 20))
                 .extracting(ConversationItem::sender, ConversationItem::message)
                 .containsExactly(
-                        org.assertj.core.groups.Tuple.tuple("Admin", "Your private question"),
-                        org.assertj.core.groups.Tuple.tuple("You", "My answer"),
-                        org.assertj.core.groups.Tuple.tuple("Admin", "Shared reply"));
+                        tuple("Admin", "Your private question"),
+                        tuple("You", "My answer"),
+                        tuple("Admin", "Shared reply"),
+                        tuple("Admin", "New text"));
         assertThat(history.recent(7L, 2, 2)).extracting(ConversationItem::message)
-                .containsExactly("My answer", "Shared reply");
+                .containsExactly("Shared reply", "New text");
+    }
+
+    @Test
+    void includesPersistedTextWithoutLegacyQueueAndRespectsTheHistoryLimit() {
+        GameMessageRepository messages = mock(GameMessageRepository.class);
+        AiConversationHistoryService history = new AiConversationHistoryService(
+                mock(AiAdminQueueItemRepository.class), mock(AiAdminQueueReplyRepository.class), messages);
+        GameMessage root = text(GameMessage.Participant.ADMIN, "Question", "2026-01-01T00:00:00Z");
+        GameMessage response = text(GameMessage.Participant.PLAYER_2, "Answer", "2026-01-01T00:01:00Z");
+        when(messages.findRecentConversation(7L, GameMessage.Participant.PLAYER_2,
+                List.of(GameMessage.Status.SENT, GameMessage.Status.ANSWERED), -1L, PageRequest.of(0, 20)))
+                .thenReturn(List.of(response, root));
+        when(messages.findRecentConversation(7L, GameMessage.Participant.PLAYER_2,
+                List.of(GameMessage.Status.SENT, GameMessage.Status.ANSWERED), -1L, PageRequest.of(0, 1)))
+                .thenReturn(List.of(response));
+
+        assertThat(history.recent(7L, 2, 20)).extracting(ConversationItem::sender, ConversationItem::message)
+                .containsExactly(tuple("Admin", "Question"), tuple("You", "Answer"));
+        assertThat(history.recent(7L, 2, 1)).extracting(ConversationItem::message).containsExactly("Answer");
     }
 
     @Test
@@ -92,5 +124,13 @@ class AiConversationHistoryServiceTest {
         reply.setMessage(message);
         reply.setCreatedAt(Instant.parse("2025-01-01T00:01:00Z"));
         return reply;
+    }
+
+    private static GameMessage text(GameMessage.Participant sender, String message, String sentAt) {
+        GameMessage text = new GameMessage();
+        text.setSender(sender);
+        text.setText(message);
+        text.setSentAt(Instant.parse(sentAt));
+        return text;
     }
 }

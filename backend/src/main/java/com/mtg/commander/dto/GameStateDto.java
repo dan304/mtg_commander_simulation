@@ -10,12 +10,18 @@ public record GameStateDto(
         Integer currentPlayerId,
         long version,
         List<PlayerStateDto> players,
-        GameRulesDto rules) {
+        GameRulesDto rules,
+        String interactionKey) {
+
+    public GameStateDto(String slotKey, int turnNumber, String currentPhase, Integer currentPlayerId,
+            long version, List<PlayerStateDto> players, GameRulesDto rules) {
+        this(slotKey, turnNumber, currentPhase, currentPlayerId, version, players, rules, null);
+    }
 
     public GameStateDto(String slotKey, int turnNumber, String currentPhase, Integer currentPlayerId,
             long version, List<PlayerStateDto> players) {
         this(slotKey, turnNumber, currentPhase, currentPlayerId, version, players,
-                GameRulesDto.commanderDefaults());
+                GameRulesDto.commanderDefaults(), null);
     }
 
     public record PlayerStateDto(

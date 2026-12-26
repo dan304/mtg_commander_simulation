@@ -274,6 +274,7 @@ scripts/start-all.sh  # Starts everything with logging to backend.log and fronte
 6. **Test frontend compilation** with the provided script before committing
 7. **Respect the AI authorization model** - don't bypass lease-based access controls
 8. **Verify backend endpoints exist for all frontend API calls** - A common failure mode is having a service method implemented but forgetting to expose it via a `@DeleteMapping` or other controller annotation (e.g., queue deletion was broken because the endpoint was missing despite `queue.deleteAll()` existing in the service layer)
+9. **Track implementation progress in `docs/TODO_Tasks.md` on every task** - Check off verified finished work and add subtasks when only part of a larger item is complete. Leave unfinished work unchecked.
 
 ## Useful Commands
 ```bash

@@ -1,6 +1,9 @@
-# Administration, player, and API exchange: current implementation
+# Administration, player, and API exchange: historical implementation baseline
 
-This document records the implemented state as a baseline for discussing future workflow changes. It describes current behavior, not a proposed design. In particular, the project does not currently have one general-purpose persisted interaction record that represents every exchange between an administrator, a human player, and an AI player.
+The baseline below predates the shared game-message and action work. Human scry
+arrangements now live in `actions` as `GameAction` records, while their delivery
+still uses the legacy queue. AI scry and decision routing remain on their legacy
+paths. See [the implementation backlog](../TODO_Tasks.md) for current progress.
 
 ## Communication paths and queues
 
@@ -37,7 +40,7 @@ This is the current baseline only. It does not prescribe whether future communic
 
 ## Defintions
 
-- "Message": This should be the basic class that other message queue / interaction classes extend. We call any communication object delivered between player and admin, in either direction, a message. A message has String "text" , a sender (value via enum, can be PLAYER_1, PLAYER_2, PLAYER_3, PLAYER_4 or ADMIN) , a recipient (same ENUM) , a timestamp when it was sent, int recipientPlayerId  , messageStatus which is an enum with "PENDING, SENT, ANSWERED", sessionId (id of the game session, in case it is saved as a savegame it needs to be loaded for the correct game later on again) - Basic messages containing text without any actions can be sent by admins and players anytime they wish (for AI players with a cooldown of 15 seconds, max 6 messages per player per two minutes - we do not want to encourage spamming messages). Also, each message needs to have a parentId field which refers to the id of the previous message, if it is a direct response to one. This will be used in the frontend for the queue to distinguish between gameplay steps  and responses tied to certain messages. Not every message to the same player / admin will have a filled parentId field, this depends on the 
+- "Message": This should be the basic class that other message queue / interaction classes extend. We call any communication object delivered between player and admin, in either direction, a message. A message has String "text" , a sender (value via enum, can be PLAYER_1, PLAYER_2, PLAYER_3, PLAYER_4 or ADMIN) , a recipient (same ENUM) , a timestamp when it was sent, int recipientPlayerId  , messageStatus which is an enum with "PENDING, SENT, ANSWERED", sessionId (id of the game session, in case it is saved as a savegame it needs to be loaded for the correct game later on again) - Basic messages containing text without any actions can be sent by admins and players anytime they wish (for AI players with a cooldown of 15 seconds, max 6 messages per player per two minutes - we do not want to encourage spamming messages). Also, each message needs to have a parentId field which refers to the id of the previous message, if it is a direct response to one. This will be used in the frontend for the queue to distinguish between gameplay steps  and responses tied to certain messages. Not every message to the same player / admin will have a filled parentId field, this depends on the the "message thread" so to speak. E.g. if a back and forth about how many tokens can be correctly created between player and admin goes over 4 messages , is finished, and then admin writes a new message about declaring attackers to the same player, but not by using the response button in the frontend in the message queue , thenm parent_id stays null, and visually a new message bubble begins, visually seperated form the previous repsonse.
 
 
 - "Decision": Both players and admins can send messages of type Decision to each other;  
@@ -71,3 +74,5 @@ Now, then the admin will procede to offer any player who did take the first mull
 
 Players will either respond with a no message, or with an access request for the second mulligan for 6 cards to keep.
 And now an AccessRequestResponse from the admin can aprove of that mulligan request, which prompts the player to look at the new cards they receive , and respond with either a simple message that they are fine with the new hand, or create another mulligan request, this time for 5 cards to keep. This then keep going with AccessRequest and AccessRequestResponse.
+
+

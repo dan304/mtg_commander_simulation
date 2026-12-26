@@ -18,7 +18,8 @@
   } @else {
   <p-toast></p-toast>
   <div class="workspace">
-    <app-ai-message-queue class="message-queue" *ngIf="administrationReady" [aiSeats]="aiSeats"></app-ai-message-queue>
+    <app-ai-message-queue class="message-queue" *ngIf="administrationReady"
+                          [aiSeats]="aiSeats" [seats]="seatConfigurations"></app-ai-message-queue>
     <section class="queue-placeholder" *ngIf="!administrationReady" aria-labelledby="queue-loading-heading">
       <p id="queue-loading-heading"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Loading queue…</p>
     </section>
@@ -113,6 +114,7 @@
   </section>
 
   <app-orchestrator-decisions *ngIf="administrationReady" [slotKey]="game?.slotKey ?? null"
+      [interactionKey]="activeInteractionKey"
       [aiSeats]="aiSeats" [seats]="seatConfigurations" [queue]="queueComponent?.queue ?? null"
       (queueRefresh)="queueComponent?.refresh()"></app-orchestrator-decisions>
 

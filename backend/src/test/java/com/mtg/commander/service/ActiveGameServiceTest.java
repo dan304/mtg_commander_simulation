@@ -26,7 +26,7 @@ class ActiveGameServiceTest {
     private final AccessRequestRepository requests = mock(AccessRequestRepository.class);
     private final AccessLeaseRepository leases = mock(AccessLeaseRepository.class);
     private final ActiveGameService service = new ActiveGameService(
-            games, requests, leases, Clock.fixed(NOW, ZoneOffset.UTC));
+            games, requests, leases, Clock.fixed(NOW, ZoneOffset.UTC), mock(ActiveSessionEvents.class));
 
     @Test
     void resumePreservesRemainingTimeWithoutRevivingExpiredPermissions() {

@@ -26,14 +26,17 @@ public class GameSnapshotService {
     private final GameStateService gameStates;
     private final EntityManager entityManager;
     private final FreshGameInitializer freshGameInitializer;
+    private final GameActionCopyService actionCopies;
 
     public GameSnapshotService(GameSessionRepository sessions, PlayerService players,
-            GameStateService gameStates, EntityManager entityManager, FreshGameInitializer freshGameInitializer) {
+            GameStateService gameStates, EntityManager entityManager, FreshGameInitializer freshGameInitializer,
+            GameActionCopyService actionCopies) {
         this.sessions = sessions;
         this.players = players;
         this.gameStates = gameStates;
         this.entityManager = entityManager;
         this.freshGameInitializer = freshGameInitializer;
+        this.actionCopies = actionCopies;
     }
 
     @Transactional
@@ -50,7 +53,9 @@ public class GameSnapshotService {
         if (source.isDefaultTemplate()) {
             players.prepareDefaultTemplate(source);
         }
-        entityManager.lock(source, LockModeType.OPTIMISTIC);
+        entityManager.lock(source, LockModeType.PESSIMISTIC_WRITE);
+        actionCopies.requireNoPendingHumanInteractions(source);
+        actionCopies.validatePendingDecisionCopies(source);
         GameSession target = new GameSession();
         target.setSlotKey(targetSlot);
         target.setTurnNumber(source.getTurnNumber());
@@ -131,6 +136,7 @@ public class GameSnapshotService {
                 copy.getAttachedCards().add(attachedCopy);
             }
         }
+        actionCopies.copy(source, target);
         entityManager.flush();
         return gameStates.load(targetSlot);
     }

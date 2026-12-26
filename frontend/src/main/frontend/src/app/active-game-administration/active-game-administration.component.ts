@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnDestroy, OnInit, ViewChild } from '@angular/core';
-import { Subscription, finalize, switchMap } from 'rxjs';
+import { Subject, Subscription, distinctUntilChanged, finalize, switchMap, takeUntil } from 'rxjs';
 import { MessageService } from 'primeng/api';
 import { AdminMessageTemplate } from '../../entities/AdminMessageTemplate';
 import { ActiveGameAdministrationApiService, ActiveGameSummary } from '../../services/ActiveGameAdministrationApiService';
@@ -10,6 +10,7 @@ import { AdminAuthService } from '../../services/AdminAuthService';
 import { AiConversationSummary } from '../../entities/AiConversationSummary';
 import { GameSession } from '../../entities/GameSession';
 import { SharedService } from '../shared.service';
+import { ActiveSessionService } from '../../services/ActiveSessionService';
 
 @Component({
   selector: 'app-active-game-administration',
@@ -34,6 +35,7 @@ export class ActiveGameAdministrationComponent implements OnInit, OnDestroy {
   sending = false;
   administrationReady = false;
   isAdminAuthenticated = false;
+  activeInteractionKey: string | null = null;
 
   // Summary panel state
   summaryExpanded = false;
@@ -56,13 +58,15 @@ export class ActiveGameAdministrationComponent implements OnInit, OnDestroy {
 
   private draftRevision = 0;
   private authSubscription?: Subscription;
+  private readonly sessionReset = new Subject<void>();
 
   constructor(
     private readonly api: ActiveGameAdministrationApiService,
     private readonly seats: PlayerSeatApiService,
     private readonly adminAuth: AdminAuthService,
     private readonly messageService: MessageService,
-    private readonly sharedService: SharedService
+    private readonly sharedService: SharedService,
+    private readonly sessions: ActiveSessionService
   ) {}
 
   ngOnInit(): void {
@@ -83,10 +87,35 @@ export class ActiveGameAdministrationComponent implements OnInit, OnDestroy {
         });
       }
     });
+    this.authSubscription.add(this.sessions.changes.pipe(
+      distinctUntilChanged((previous, next) => previous.interactionKey === next.interactionKey
+        && previous.connected === next.connected)
+    ).subscribe(state => {
+      this.activeInteractionKey = state.connected ? state.interactionKey : null;
+      this.sessionReset.next();
+      this.draftRevision++;
+      this.game = null;
+      this.message = '';
+      this.summaryText = '';
+      this.summaryStatus = '';
+      this.summaryLoading = false;
+      this.summarySaving = false;
+      this.summaryGenerating = false;
+      this.selectedSummarySeat = null;
+      this.sending = false;
+      this.showDeleteDialog = false;
+      this.gameError = state.connected ? 'The active game changed.' : 'Session updates are disconnected.';
+      if (state.connected && this.isAdminAuthenticated) {
+        this.refreshGame();
+        this.loadSaveSlots();
+      }
+    }));
   }
 
   ngOnDestroy(): void {
     this.authSubscription?.unsubscribe();
+    this.sessionReset.next();
+    this.sessionReset.complete();
   }
 
   loadAdministration(): void {
@@ -111,7 +140,7 @@ export class ActiveGameAdministrationComponent implements OnInit, OnDestroy {
 
   refreshGame(): void {
     this.gameError = '';
-    this.api.getActiveGame().subscribe({
+    this.api.getActiveGame().pipe(takeUntil(this.sessionReset)).subscribe({
       next: game => this.game = game,
       error: error => {
         this.game = null;
@@ -143,20 +172,28 @@ export class ActiveGameAdministrationComponent implements OnInit, OnDestroy {
       this.sendError = 'Select a player and enter a message before sending.';
       return;
     }
+    if (!this.game) {
+      this.sendError = 'Load an active game before sending a message.';
+      return;
+    }
     this.sendError = '';
     this.sendStatus = '';
     const draftMessage = this.message;
     const targetSeat = this.targetSeat;
+    const slotKey = this.game.slotKey;
     const draftRevision = this.draftRevision;
     this.sending = true;
-    this.api.sendMessage(targetSeat, draftMessage).pipe(
+    this.api.sendTextMessage(slotKey, targetSeat, draftMessage, null).pipe(
       finalize(() => this.sending = false)
     ).subscribe({
-      next: () => {
-        if (this.draftRevision === draftRevision && this.message === draftMessage && this.targetSeat === targetSeat) {
+      next: message => {
+        if (this.game?.slotKey === slotKey && this.draftRevision === draftRevision
+            && this.message === draftMessage && this.targetSeat === targetSeat) {
           this.message = '';
         }
-        this.sendStatus = `Message accepted for Player ${targetSeat}. See the queue for its status.`;
+        this.sendStatus = message.aiResponseStatus === 'FAILED'
+          ? `Message saved for Player ${targetSeat}, but the AI response failed. Retry it in the queue.`
+          : `Message accepted for Player ${targetSeat}. See the queue for its status.`;
         this.queueComponent?.refresh();
       },
       error: error => {
@@ -190,7 +227,7 @@ export class ActiveGameAdministrationComponent implements OnInit, OnDestroy {
 
     this.summaryLoading = true;
     this.summaryError = '';
-    this.api.getSummary(this.selectedSummarySeat).subscribe({
+    this.api.getSummary(this.selectedSummarySeat).pipe(takeUntil(this.sessionReset)).subscribe({
       next: (summary: AiConversationSummary) => {
         this.summaryText = summary.summaryText || '';
         this.summaryLoading = false;
@@ -209,7 +246,7 @@ export class ActiveGameAdministrationComponent implements OnInit, OnDestroy {
     this.summaryError = '';
     this.summaryStatus = '';
 
-    this.api.updateSummary(this.selectedSummarySeat, this.summaryText).subscribe({
+    this.api.updateSummary(this.selectedSummarySeat, this.summaryText).pipe(takeUntil(this.sessionReset)).subscribe({
       next: () => {
         this.summaryStatus = 'Summary saved successfully.';
         this.summarySaving = false;
@@ -229,7 +266,7 @@ export class ActiveGameAdministrationComponent implements OnInit, OnDestroy {
     this.summaryError = '';
     this.summaryStatus = '';
 
-    this.api.generateSummary(this.selectedSummarySeat).subscribe({
+    this.api.generateSummary(this.selectedSummarySeat).pipe(takeUntil(this.sessionReset)).subscribe({
       next: () => {
         this.summaryStatus = 'Summary generation started. Refresh in a few seconds.';
         this.summaryGenerating = false;

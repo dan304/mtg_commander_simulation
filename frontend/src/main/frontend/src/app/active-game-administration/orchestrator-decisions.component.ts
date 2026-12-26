@@ -1,6 +1,6 @@
 import { Component, EventEmitter, Input, OnChanges, OnDestroy, OnInit, Output, SimpleChanges } from '@angular/core';
 import { EMPTY, merge, Subject, Subscription, timer } from 'rxjs';
-import { catchError, switchMap } from 'rxjs/operators';
+import { catchError, switchMap, takeUntil } from 'rxjs/operators';
 import { AiAdminQueue } from '../../entities/AiAdminQueue';
 import { ActiveGameAdministrationApiService, ChoiceKind, ChoiceOption, OrchestratorDecision, PublicGameEvent } from '../../services/ActiveGameAdministrationApiService';
 import { PlayerSeat } from '../../services/PlayerSeatApiService';
@@ -25,6 +25,7 @@ interface ChoiceDraftRow {
 })
 export class OrchestratorDecisionsComponent implements OnInit, OnChanges, OnDestroy {
   @Input() slotKey: string | null = null;
+  @Input() interactionKey: string | null = null;
   @Input() aiSeats: PlayerSeat[] = [];
   @Input() seats: PlayerSeat[] = [];
   @Input() queue: AiAdminQueue | null = null;
@@ -50,6 +51,7 @@ export class OrchestratorDecisionsComponent implements OnInit, OnChanges, OnDest
   private readonly refreshRequests = new Subject<void>();
   private subscription?: Subscription;
   private eventSubscription?: Subscription;
+  private readonly reset = new Subject<void>();
 
   constructor(private readonly api: ActiveGameAdministrationApiService) {}
 
@@ -83,7 +85,8 @@ export class OrchestratorDecisionsComponent implements OnInit, OnChanges, OnDest
   }
 
   ngOnChanges(changes: SimpleChanges): void {
-    if (changes['slotKey']) {
+    if (changes['slotKey'] || changes['interactionKey']) {
+      this.reset.next();
       this.decisions = [];
       this.events = [];
       this.eventDraft = '';
@@ -96,6 +99,8 @@ export class OrchestratorDecisionsComponent implements OnInit, OnChanges, OnDest
       this.error = '';
       this.loadError = '';
       this.status = '';
+      this.busy = false;
+      this.eventBusy = false;
       this.refresh();
     }
   }
@@ -103,6 +108,8 @@ export class OrchestratorDecisionsComponent implements OnInit, OnChanges, OnDest
   ngOnDestroy(): void {
     this.subscription?.unsubscribe();
     this.eventSubscription?.unsubscribe();
+    this.reset.next();
+    this.reset.complete();
     this.refreshRequests.complete();
   }
 
@@ -119,7 +126,7 @@ export class OrchestratorDecisionsComponent implements OnInit, OnChanges, OnDest
     this.eventBusy = true;
     this.eventError = '';
     this.eventStatus = '';
-    this.api.addPublicEvent(slotKey, description).subscribe({
+    this.api.addPublicEvent(slotKey, description).pipe(takeUntil(this.reset)).subscribe({
       next: () => {
         this.eventBusy = false;
         if (this.slotKey === slotKey) {
@@ -155,7 +162,7 @@ export class OrchestratorDecisionsComponent implements OnInit, OnChanges, OnDest
     const request = isChoice
       ? this.api.createChoiceDecision(slotKey, this.playerSeat, reason, this.choiceDraft.map(row => this.toOption(row)))
       : this.api.createDecision(slotKey, this.playerSeat, this.decisionType, reason);
-    request.subscribe({
+    request.pipe(takeUntil(this.reset)).subscribe({
       next: () => {
         this.busy = false;
         if (this.slotKey === slotKey) {
@@ -242,7 +249,7 @@ export class OrchestratorDecisionsComponent implements OnInit, OnChanges, OnDest
     this.busy = true;
     this.error = '';
     this.status = '';
-    this.api.routeDecision(decision.id).subscribe({
+    this.api.routeDecision(decision.id).pipe(takeUntil(this.reset)).subscribe({
       next: () => {
         this.busy = false;
         if (this.slotKey === slotKey) {this.status = 'Decision sent. The AI response will appear in the message queue.';}
@@ -276,7 +283,7 @@ export class OrchestratorDecisionsComponent implements OnInit, OnChanges, OnDest
     this.busy = true;
     this.error = '';
     this.status = '';
-    this.api.approveAction(decision.id).subscribe({
+    this.api.approveAction(decision.id).pipe(takeUntil(this.reset)).subscribe({
       next: () => {
         this.busy = false;
         if (this.slotKey === slotKey) {
@@ -310,7 +317,7 @@ export class OrchestratorDecisionsComponent implements OnInit, OnChanges, OnDest
     const request = decision.actionProposal && result === 'REJECTED' && rejectionReason
       ? this.api.rejectAction(decision.id, rejectionReason)
       : this.api.resolveDecision(decision.id, result, result === 'REJECTED' ? rejectionReason : null, decisionText);
-    request.subscribe({
+    request.pipe(takeUntil(this.reset)).subscribe({
       next: () => {
         this.busy = false;
         if (this.slotKey === slotKey) {

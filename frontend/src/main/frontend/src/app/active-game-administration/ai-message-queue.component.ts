@@ -1,11 +1,12 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, Input, OnDestroy, OnInit } from '@angular/core';
-import { EMPTY, merge, Subject, Subscription, timer } from 'rxjs';
-import { catchError, filter, switchMap } from 'rxjs/operators';
+import { EMPTY, forkJoin, merge, Subject, Subscription, timer } from 'rxjs';
+import { catchError, distinctUntilChanged, filter, switchMap, takeUntil, tap } from 'rxjs/operators';
 import { AiAdminQueue, AiQueueItem } from '../../entities/AiAdminQueue';
-import { ActiveGameAdministrationApiService } from '../../services/ActiveGameAdministrationApiService';
+import { ActiveGameAdministrationApiService, GameMessage } from '../../services/ActiveGameAdministrationApiService';
 import { PlayerSeat } from '../../services/PlayerSeatApiService';
 import { AiAccessAdminApiService } from '../../services/AiAccessAdminApiService';
+import { ActiveSessionService } from '../../services/ActiveSessionService';
 
 interface ReplyDraft {
   message: string;
@@ -26,7 +27,14 @@ interface AccessDraft {
 })
 export class AiMessageQueueComponent implements OnInit, OnDestroy {
   @Input() aiSeats: PlayerSeat[] = [];
+  @Input() seats: PlayerSeat[] = [];
   queue: AiAdminQueue | null = null;
+  threads: GameMessage[][] = [];
+  newSeat: number | null = null;
+  newText = '';
+  textDrafts: Record<number, string> = {};
+  textError = '';
+  textBusy = false;
   loadError = '';
   deleteError = '';
   errors: Record<number, string> = {};
@@ -37,31 +45,132 @@ export class AiMessageQueueComponent implements OnInit, OnDestroy {
   private lastSlotKey: string | null = null;
   private readonly refreshRequests = new Subject<void>();
   private subscription?: Subscription;
+  private readonly sessionReset = new Subject<void>();
+  private sessionConnected = true;
 
   constructor(private readonly api: ActiveGameAdministrationApiService,
-              private readonly accessApi: AiAccessAdminApiService) {}
+              private readonly accessApi: AiAccessAdminApiService,
+              private readonly sessions: ActiveSessionService) {}
 
   ngOnInit(): void {
-    this.subscription = merge(timer(0, 10000).pipe(filter(() => !this.loadError)), this.refreshRequests).pipe(
-      switchMap(() => this.api.listQueue().pipe(
-        catchError(error => {
-          this.queue = null;
-          this.loadError = error instanceof HttpErrorResponse && error.status === 404
-            ? 'No saved active game is loaded.'
-            : 'Could not load the queue. Retry or check the admin session.';
-          return EMPTY;
-        })
-      ))
-    ).subscribe(queue => {
+    const sessionChanges = this.sessions.changes.pipe(
+      distinctUntilChanged((previous, next) => previous.interactionKey === next.interactionKey
+        && previous.connected === next.connected),
+      tap(state => {
+        this.sessionConnected = state.connected;
+        this.sessionReset.next();
+        this.queue = null;
+        this.threads = [];
+        this.drafts.clear();
+        this.accessDrafts.clear();
+        this.expandedMessages.clear();
+        this.errors = {};
+        this.textDrafts = {};
+        this.newText = '';
+        this.newSeat = null;
+        this.pending.clear();
+        this.textBusy = false;
+        this.textError = '';
+        this.deleteError = '';
+        this.loadError = state.connected ? '' : 'Session updates are disconnected. Waiting to reconnect.';
+      })
+    );
+    this.subscription = merge(timer(0, 10000).pipe(filter(() => !this.loadError)), this.refreshRequests,
+      sessionChanges).pipe(
+      switchMap(() => this.sessionConnected
+        ? forkJoin({ queue: this.api.listQueue(), text: this.api.listTextMessages() }).pipe(
+          catchError(error => {
+            this.queue = null;
+            this.threads = [];
+            this.loadError = error instanceof HttpErrorResponse && error.status === 404
+              ? 'No saved active game is loaded.'
+              : 'Could not load the queue. Retry or check the admin session.';
+            return EMPTY;
+          })
+        ) : EMPTY)
+    ).subscribe(({ queue, text }) => {
+      if (queue.slotKey !== text.slotKey) {
+        this.queue = null;
+        this.threads = [];
+        this.loadError = 'The active game changed while loading the queue. Refresh to retry.';
+        return;
+      }
       if (this.lastSlotKey !== null && this.lastSlotKey !== queue.slotKey) {
         this.drafts.clear();
         this.accessDrafts.clear();
         this.errors = {};
+        this.textDrafts = {};
+        this.newText = '';
+        this.newSeat = null;
+        this.textError = '';
       }
       this.lastSlotKey = queue.slotKey;
       this.queue = queue;
+      this.threads = this.groupThreads(text.messages);
       this.loadError = '';
     });
+  }
+
+  sendText(seat: number | null, text: string, parentId: number | null): void {
+    const slot = this.queue?.slotKey;
+    if (!slot || seat === null || !text.trim() || this.textBusy) { return; }
+    this.textBusy = true;
+    this.textError = '';
+    this.api.sendTextMessage(slot, seat, text, parentId).pipe(takeUntil(this.sessionReset)).subscribe({
+      next: () => {
+        this.textBusy = false;
+        if (this.queue?.slotKey !== slot) { return; }
+        if (parentId === null) { this.newText = ''; }
+        else { delete this.textDrafts[parentId]; }
+        this.refresh();
+      },
+      error: () => {
+        this.textBusy = false;
+        if (this.queue?.slotKey === slot) {
+          this.textError = 'Could not send the text message. Check the active game and retry.';
+        }
+      }
+    });
+  }
+
+  retryText(message: GameMessage): void {
+    const slot = this.queue?.slotKey;
+    if (!slot || this.textBusy || message.aiResponseStatus !== 'FAILED') { return; }
+    this.textBusy = true;
+    this.textError = '';
+    this.api.retryTextMessage(slot, message.id).pipe(takeUntil(this.sessionReset)).subscribe({
+      next: () => {
+        this.textBusy = false;
+        if (this.queue?.slotKey === slot) { this.refresh(); }
+      },
+      error: () => {
+        this.textBusy = false;
+        if (this.queue?.slotKey === slot) {
+          this.textError = 'Could not retry the AI response. Check the active game and retry.';
+        }
+      }
+    });
+  }
+
+  playerSeat(message: GameMessage): number {
+    return Number((message.sender === 'ADMIN' ? message.recipient : message.sender).slice(-1));
+  }
+
+  private groupThreads(messages: GameMessage[]): GameMessage[][] {
+    const threadByMessage = new Map<number, GameMessage[]>();
+    const threads: GameMessage[][] = [];
+    for (const message of messages) {
+      const thread = message.parentId === null ? undefined : threadByMessage.get(message.parentId);
+      if (thread) {
+        thread.push(message);
+        threadByMessage.set(message.id, thread);
+      } else {
+        const newThread = [message];
+        threads.push(newThread);
+        threadByMessage.set(message.id, newThread);
+      }
+    }
+    return threads.reverse();
   }
 
   accessDraft(item: AiQueueItem): AccessDraft {
@@ -95,7 +204,7 @@ export class AiMessageQueueComponent implements OnInit, OnDestroy {
     const reason = draft.reason.trim();
     const result = this.accessApi.decideFromQueue(request.id, draft.decision === 'allow',
       draft.decision === 'allow' ? draft.amount : null, reason);
-    result.subscribe({
+    result.pipe(takeUntil(this.sessionReset)).subscribe({
       next: () => {
         this.pending.delete(item.id);
         this.accessDrafts.delete(item.id);
@@ -111,6 +220,8 @@ export class AiMessageQueueComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.subscription?.unsubscribe();
+    this.sessionReset.next();
+    this.sessionReset.complete();
     this.refreshRequests.complete();
   }
 
@@ -139,7 +250,7 @@ export class AiMessageQueueComponent implements OnInit, OnDestroy {
     }
     this.pending.add(item.id);
     delete this.errors[item.id];
-    this.api.acknowledgeQueueItem(item.id).subscribe({
+    this.api.acknowledgeQueueItem(item.id).pipe(takeUntil(this.sessionReset)).subscribe({
       next: () => {
         item.acknowledged = true;
         this.pending.delete(item.id);
@@ -160,7 +271,7 @@ export class AiMessageQueueComponent implements OnInit, OnDestroy {
     }
     this.pending.add(item.id);
     delete this.errors[item.id];
-    this.api.replyToQueueItem(item.id, draft.recipients, draft.message).subscribe({
+    this.api.replyToQueueItem(item.id, draft.recipients, draft.message).pipe(takeUntil(this.sessionReset)).subscribe({
       next: reply => {
         item.replies.push(reply);
         item.acknowledged = true;
@@ -199,7 +310,7 @@ export class AiMessageQueueComponent implements OnInit, OnDestroy {
 
   confirmDeleteAll(): void {
     // Simple confirmation using window.confirm for now
-    const confirmed = window.confirm('Delete all queue messages? Pending access requests will remain available in Endpoints Overview.');
+    const confirmed = window.confirm('Delete legacy queue messages? Text conversations and pending access requests will remain.');
     if (confirmed) {
       this.deleteAllMessages();
     }
@@ -207,7 +318,7 @@ export class AiMessageQueueComponent implements OnInit, OnDestroy {
 
   private deleteAllMessages(): void {
     this.deleteError = '';
-    this.api.deleteAllQueueItems().subscribe({
+    this.api.deleteAllQueueItems().pipe(takeUntil(this.sessionReset)).subscribe({
       next: () => {
         this.refresh();
       },

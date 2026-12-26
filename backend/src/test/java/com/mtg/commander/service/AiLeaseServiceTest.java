@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 import com.mtg.commander.repository.AccessLeaseRepository;
-import com.mtg.commander.repository.PendingScryRepository;
+import com.mtg.commander.repository.GameActionRepository;
 
 import java.util.List;
 import java.util.Optional;
@@ -29,7 +29,7 @@ class AiLeaseServiceTest {
     private AccessRecordService records;
     private AccessLeaseRepository leases;
     private EntityManager entityManager;
-    private PendingScryRepository pendingScries;
+    private GameActionRepository pendingScries;
     private PlayerGameState target;
     private AiLeaseService service;
 
@@ -48,13 +48,14 @@ class AiLeaseServiceTest {
         game.getPlayers().add(target);
         ActiveGameService active = mock(ActiveGameService.class);
         when(active.getActiveGame()).thenReturn(game);
+        when(active.activeGameForUpdate()).thenReturn(Optional.of(game));
         records = mock(AccessRecordService.class);
         leases = mock(AccessLeaseRepository.class);
         entityManager = mock(EntityManager.class);
-        pendingScries = mock(PendingScryRepository.class);
+        pendingScries = mock(GameActionRepository.class);
         service = new AiLeaseService(active, records, leases, entityManager, mock(AiMemoryService.class),
                 java.time.Clock.systemUTC(), mock(LibrarySearchService.class), mock(PublicGameEventService.class),
-                pendingScries);
+                pendingScries, mock(ScryActionService.class));
     }
 
     @Test
@@ -135,7 +136,7 @@ class AiLeaseServiceTest {
     @Test
     void drawCannotModifyALibraryWithPendingHumanScry() {
         lease(1, 1, AccessScope.DRAW, 1, null);
-        when(pendingScries.existsByGameSessionIdAndPlayerSeatAndCompletedFalse(7L, 2)).thenReturn(true);
+        when(pendingScries.hasPendingScry(7L, 2)).thenReturn(true);
         assertThat(statusOf(() -> service.resolveDraw(1, 1, 1))).isEqualTo(409);
         assertThat(target.getDeck()).hasSize(5);
         verify(records, never()).consume(anyLong(), anyInt());
@@ -169,13 +170,14 @@ class AiLeaseServiceTest {
     }
 
     @Test
-    void scryReordersTopAndSendsOthersToTheBottom() {
+    void scryCannotExecuteWithoutAPersistedApprovedChoice() {
         lease(1, 1, AccessScope.SCRY, 3, null);
 
-        service.resolve(1, 1, new AiLeaseService.Resolution(null, null, List.of(3L, 2L), List.of(1L), null));
+        assertThat(statusOf(() -> service.resolve(1, 1,
+                new AiLeaseService.Resolution(null, null, List.of(3L, 2L), List.of(1L), null)))).isEqualTo(400);
 
         assertThat(target.getDeck()).extracting(GameCardInstance::getName)
-                .containsExactly("Library 3", "Library 2", "Library 4", "Library 5", "Library 1");
+                .containsExactly("Library 1", "Library 2", "Library 3", "Library 4", "Library 5");
     }
 
     @Test

@@ -4,7 +4,7 @@ import com.mtg.commander.dto.AiGameDtos;
 import com.mtg.commander.model.GameCardInstance;
 import com.mtg.commander.model.GameSession;
 import com.mtg.commander.model.PlayerGameState;
-import com.mtg.commander.repository.PendingScryRepository;
+import com.mtg.commander.repository.GameActionRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import org.springframework.http.HttpStatus;
@@ -22,10 +22,10 @@ import java.util.stream.Collectors;
 public class AiMulliganService {
     private final ActiveGameService activeGames;
     private final EntityManager entityManager;
-    private final PendingScryRepository pendingScries;
+    private final GameActionRepository pendingScries;
 
     public AiMulliganService(ActiveGameService activeGames, EntityManager entityManager,
-            PendingScryRepository pendingScries) {
+            GameActionRepository pendingScries) {
         this.activeGames = activeGames;
         this.entityManager = entityManager;
         this.pendingScries = pendingScries;
@@ -149,7 +149,7 @@ public class AiMulliganService {
     }
 
     private void requireLibraryUnlocked(GameSession game, int seat) {
-        if (pendingScries.existsByGameSessionIdAndPlayerSeatAndCompletedFalse(game.getId(), seat)) {
+        if (pendingScries.hasPendingScry(game.getId(), seat)) {
             throw conflict("The library cannot change while this player has a pending scry.");
         }
     }

@@ -1,5 +1,6 @@
 import { Component, HostListener, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { Subscription } from 'rxjs';
+import { ActiveSessionService, ActiveSessionState } from '../../services/ActiveSessionService';
 import { SharedService } from '../shared.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Card } from '../../entities/Card';
@@ -57,6 +58,10 @@ export class GamePageComponent implements OnInit, OnDestroy {
   isSavingGame = false;
   isLoadingGame = false;
   serverStateChanged = false;
+  interactionsAvailable = true;
+  private interactionKey: string | null = null;
+  private sessionState: ActiveSessionState | null = null;
+  private canConfirmSession = false;
 
   players: Player[] = [];
   selectedPlayerName: string = '';
@@ -90,7 +95,8 @@ export class GamePageComponent implements OnInit, OnDestroy {
     private sharedService: SharedService,
     readonly gameMenu: GameMenuService,
     private readonly adminApi: ActiveGameAdministrationApiService,
-    readonly playerControl: PlayerControlService
+    readonly playerControl: PlayerControlService,
+    private readonly sessions: ActiveSessionService
   ) {}
 
   toggleExpanded(player: Player): void {
@@ -117,6 +123,11 @@ export class GamePageComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    this.menuSubscription.add(this.sessions.changes.subscribe(state => {
+      this.sessionState = state;
+      if (!this.interactionKey) {return;}
+      this.checkSession();
+    }));
     this.menuSubscription.add(this.gameMenu.freshGameRequested.subscribe(() => {
       if (this.isSavingGame) {
         this.gameStateError = 'Wait for the current save to finish before starting a fresh game.';
@@ -301,6 +312,7 @@ export class GamePageComponent implements OnInit, OnDestroy {
     this.gameStateStatus = '';
     const state: LoadedGameState = {
       slotKey: this.loadedSlot,
+      interactionKey: this.interactionKey,
       turnNumber: this.turnNumber,
       currentPhase: this.currentPhase,
       currentPlayer: this.currentPlayer,
@@ -363,6 +375,7 @@ export class GamePageComponent implements OnInit, OnDestroy {
     this.gameStateStatus = '';
     const state: LoadedGameState = {
       slotKey: this.saveSlot,
+      interactionKey: this.interactionKey,
       turnNumber: this.turnNumber,
       currentPhase: this.currentPhase,
       currentPlayer: this.currentPlayer,
@@ -410,6 +423,9 @@ export class GamePageComponent implements OnInit, OnDestroy {
   }
 
   private applyGameState(state: LoadedGameState): void {
+    this.canConfirmSession = this.isLoadingGame || this.isSavingGame;
+    this.interactionKey = state.interactionKey ?? null;
+    this.interactionsAvailable = true;
     this.serverStateChanged = false;
     this.players = state.players;
     this.gameRules = state.rules ?? { ...DEFAULT_GAME_RULES };
@@ -417,6 +433,7 @@ export class GamePageComponent implements OnInit, OnDestroy {
     this.currentPhase = state.currentPhase;
     this.currentPlayer = state.currentPlayer;
     this.gameStateVersion = state.version;
+    this.checkSession();
     this.selectedCard = null;
     this.selectedPlayerName = '';
     this.refreshBattlefieldCards();
@@ -434,6 +451,35 @@ export class GamePageComponent implements OnInit, OnDestroy {
         this.plannedPlayStatus = 'PENDING';
       }
     });
+  }
+
+  private checkSession(): void {
+    if (!this.sessionState || !this.interactionKey) {return;}
+    if (this.sessionState.connected && this.sessionState.interactionKey === this.interactionKey) {
+      if (this.canConfirmSession) {
+        this.serverStateChanged = false;
+        this.interactionsAvailable = true;
+        this.canConfirmSession = false;
+      }
+      return;
+    }
+    if (!this.sessionState.connected || this.sessionState.interactionKey !== this.interactionKey) {
+      this.interactionsAvailable = false;
+      this.serverStateChanged = true;
+      this.draggedCard = null;
+      this.pendingCardMove = null;
+      this.activeInteraction = null;
+      this.interactionPlayer = null;
+      this.interactionMenuPlayerId = null;
+      this.gameStateError = this.sessionState.connected
+        ? 'The active game changed. Reload a save to continue; old interactions have been removed.'
+        : 'Session updates are disconnected. Reload after the connection recovers to continue safely.';
+    }
+  }
+
+  onDiscardChanged(): void {
+    this.serverStateChanged = true;
+    this.gameStateError = 'Discard or hand limit updated. Reload the saved game before changing the board.';
   }
 
   private markActiveSlot(slotKey: string | null): void {
@@ -484,6 +530,7 @@ export class GamePageComponent implements OnInit, OnDestroy {
 
     const state: LoadedGameState = {
       slotKey: this.loadedSlot,
+      interactionKey: this.interactionKey,
       turnNumber: this.turnNumber,
       currentPhase: this.currentPhase,
       currentPlayer: this.currentPlayer,
@@ -613,6 +660,10 @@ export class GamePageComponent implements OnInit, OnDestroy {
   }
 
   private moveCard(move: PendingCardMove): boolean {
+    if (this.serverStateChanged || !this.playerControl.canUseSeat(move.playerId)) {
+      this.cardMoveError = 'This player cannot move cards in the current game.';
+      return false;
+    }
     const sourcePlayer = this.players.find(player => player.playerId === move.playerId);
     const targetPlayer = this.players.find(player => player.playerId === move.targetPlayerId);
     if (!sourcePlayer || !targetPlayer) {
@@ -625,6 +676,11 @@ export class GamePageComponent implements OnInit, OnDestroy {
     const cardIndex = sourceCards.indexOf(move.card);
     if (cardIndex === -1) {
       this.cardMoveError = 'The card is no longer in its original area.';
+      return false;
+    }
+    if (move.targetArea === 'commandZone'
+        && (move.card !== targetPlayer.commander || targetCards.length !== 0)) {
+      this.cardMoveError = 'Only this player\'s commander can be placed in the Command Zone.';
       return false;
     }
 
@@ -646,6 +702,12 @@ export class GamePageComponent implements OnInit, OnDestroy {
       card.faceDown = false;
     }
     targetCards.push(card);
+    if (card.isCommander) {
+      card.inCommanderZone = move.targetArea === 'commandZone';
+      if (move.area === 'commandZone' && move.targetArea === 'battlefield') {
+        card.commanderManaTax += 2;
+      }
+    }
     if (move.targetArea === 'battlefield' && move.area !== 'battlefield') {
       card.applySummoningSickness();
     }
@@ -683,6 +745,7 @@ export class GamePageComponent implements OnInit, OnDestroy {
     case 'graveyard': return player.graveyard;
     case 'exiled': return player.exiled;
     case 'lands': return player.lands;
+    case 'commandZone': return player.commandZone;
     }
   }
 
@@ -1169,6 +1232,12 @@ export class GamePageComponent implements OnInit, OnDestroy {
     if (this.serverStateChanged || this.players.length !== this.gameRules.playerCount || this.isSavingGame) {
       return;
     }
+    const activeSlot = this.saveSlots.find(slot =>
+      slot.slotKey === this.loadedSlot && slot.activeGame && !slot.defaultTemplate);
+    if (activeSlot && this.currentPhase !== Phase.CLEANUP) {
+      this.setPhase(Phase.CLEANUP);
+      return;
+    }
     const previousTurn = this.turnNumber;
     const previousPlayer = this.currentPlayer;
     const previousPhase = this.currentPhase;
@@ -1194,9 +1263,6 @@ export class GamePageComponent implements OnInit, OnDestroy {
     }
     this.currentPhase = Phase.UPKEEP;
     this.refreshPlayableCardHints();
-    const activeSlot = previousTurn === 1
-      ? this.saveSlots.find(slot => slot.slotKey === this.loadedSlot && slot.activeGame && !slot.defaultTemplate)
-      : undefined;
     if (!activeSlot) {
       this.saveLatest();
       return;
@@ -1204,6 +1270,7 @@ export class GamePageComponent implements OnInit, OnDestroy {
     this.isSavingGame = true;
     this.gameStateApi.save(this.loadedSlot, {
       slotKey: this.loadedSlot,
+      interactionKey: this.interactionKey,
       turnNumber: this.turnNumber,
       currentPhase: this.currentPhase,
       currentPlayer: this.currentPlayer,
@@ -1239,6 +1306,7 @@ export class GamePageComponent implements OnInit, OnDestroy {
   private saveLatest(): void {
     this.gameStateApi.saveLatest({
       slotKey: this.loadedSlot,
+      interactionKey: this.interactionKey,
       turnNumber: this.turnNumber,
       currentPhase: this.currentPhase,
       currentPlayer: this.currentPlayer,
@@ -1252,6 +1320,11 @@ export class GamePageComponent implements OnInit, OnDestroy {
   }
 
   setPhase(phase: Phase) {
+    if (this.serverStateChanged || this.isSavingGame || this.isLoadingGame || phase === this.currentPhase) {return;}
+    const previousPhase = this.currentPhase;
+    const previousCards = (this.players.find(player => player.playerId === this.currentPlayer)?.battlefield ?? [])
+      .map(card => ({ card, tapped: card.tapped, counters: card.counters.map(counter =>
+        new Counter(counter.getType(), counter.getAmount(), counter.getName())) }));
     this.currentPhase = phase;
     if (phase === Phase.UPKEEP) {
       this.players.find(player => player.playerId === this.currentPlayer)?.battlefield.forEach(card => {
@@ -1267,5 +1340,31 @@ export class GamePageComponent implements OnInit, OnDestroy {
         }
       });
     }
+    if (!this.saveSlots.some(slot => slot.slotKey === this.loadedSlot && slot.activeGame && !slot.defaultTemplate)) {
+      return;
+    }
+    this.isSavingGame = true;
+    this.gameStateError = '';
+    this.gameStateApi.save(this.loadedSlot, {
+      slotKey: this.loadedSlot, interactionKey: this.interactionKey, turnNumber: this.turnNumber,
+      currentPhase: phase, currentPlayer: this.currentPlayer, version: this.gameStateVersion,
+      players: this.players, rules: this.gameRules
+    }).subscribe({
+      next: saved => {
+        this.applyGameState(this.gameStateApi.hydrate(saved));
+        this.isSavingGame = false;
+        this.gameStateStatus = phase === Phase.CLEANUP
+          ? 'Cleanup entered. Resolve any required discard, then select Next Turn again.' : 'Phase saved.';
+      },
+      error: error => {
+        this.currentPhase = previousPhase;
+        previousCards.forEach(previous => {
+          previous.card.tapped = previous.tapped;
+          previous.card.counters = previous.counters;
+        });
+        this.isSavingGame = false;
+        this.gameStateError = this.getRequestError(error, 'Could not change phase.');
+      }
+    });
   }
 }

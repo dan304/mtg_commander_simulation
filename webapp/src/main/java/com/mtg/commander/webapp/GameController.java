@@ -77,11 +77,11 @@ public class GameController {
     @PostMapping("/saves")
     public GameStateDto createSave(@RequestBody NewSaveRequest request) {
         seatAccess.authorizeMutation("create a save");
-        if (request == null) {
+        if (request == null || request.state() == null) {
             throw new ResponseStatusException(
                     org.springframework.http.HttpStatus.BAD_REQUEST, "Save request is required.");
         }
-        GameStateDto original = gameStateService.load(request.state().slotKey());
+        GameStateDto original = gameStateService.loadForSave(request.state().slotKey());
         GameStateDto state = seatAccess.mergeSeatSave(original, request.state());
         return seatAccess.projectGameState(gameStateService.createSave(request.title(), state));
     }
@@ -93,7 +93,7 @@ public class GameController {
             throw new ResponseStatusException(
                     org.springframework.http.HttpStatus.BAD_REQUEST, "Game state is required.");
         }
-        GameStateDto original = gameStateService.load(state.slotKey());
+        GameStateDto original = gameStateService.loadForSave(state.slotKey());
         GameStateDto merged = seatAccess.mergeSeatSave(original, state);
         return seatAccess.projectGameState(gameStateService.saveLatest(merged));
     }
@@ -105,7 +105,7 @@ public class GameController {
             throw new ResponseStatusException(
                     org.springframework.http.HttpStatus.BAD_REQUEST, "Game state is required.");
         }
-        GameStateDto original = gameStateService.load(slot);
+        GameStateDto original = gameStateService.loadForSave(slot);
         GameStateDto merged = seatAccess.mergeSeatSave(original, state);
         return seatAccess.projectGameState(gameStateService.save(slot, merged));
     }

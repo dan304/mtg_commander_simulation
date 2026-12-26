@@ -39,16 +39,16 @@ class PlayerDecisionControllerTest {
         when(access.authenticatedPlayerSeat()).thenReturn(1);
         controller.respond(12, new PlayerDecisionController.StructuredResponse(1, "slot", "{}"));
         verify(decisions).respondStructured(1, 12, "slot", "{}");
-        assertForbidden(() -> controller.pending(2));
+        assertForbidden(() -> controller.pending(2, "slot"));
     }
 
     @Test
     void administratorCanAccessHumanSeatsButNotAiSeats() {
         when(access.authenticatedAsHumanAdmin()).thenReturn(true);
         when(seats.adminControlledSeats()).thenReturn(List.of(2));
-        controller.pending(2);
-        verify(decisions).pendingForSeat(2);
-        assertForbidden(() -> controller.pending(3));
+        controller.pending(2, "slot");
+        verify(decisions).pendingForSeat(2, "slot");
+        assertForbidden(() -> controller.pending(3, "slot"));
     }
 
     @Test
@@ -58,7 +58,7 @@ class PlayerDecisionControllerTest {
                 List.of(), List.of(), List.of(), null);
         DecisionView delivered = new DecisionView(1L, 7L, 1, "CHOICE", "Choose",
                 "WAITING", null, null, 2L, false, false, List.of(option));
-        when(decisions.pendingForSeat(1)).thenReturn(List.of(delivered));
+        when(decisions.pendingForSeat(1, "slot")).thenReturn(List.of(delivered));
         controller.reply(1, new PlayerDecisionController.Reply(1, "slot", "Choose draw", 1));
         ArgumentCaptor<String> captured = ArgumentCaptor.forClass(String.class);
         verify(decisions).respondStructured(org.mockito.ArgumentMatchers.eq(1),
@@ -72,7 +72,7 @@ class PlayerDecisionControllerTest {
         when(access.authenticatedPlayerSeat()).thenReturn(1);
         DecisionView delivered = new DecisionView(1L, 7L, 1, "ADMIN_REQUEST", "Choose",
                 "WAITING", null, null, 2L, false, false);
-        when(decisions.pendingForSeat(1)).thenReturn(List.of(delivered));
+        when(decisions.pendingForSeat(1, "slot")).thenReturn(List.of(delivered));
         controller.reply(1, new PlayerDecisionController.Reply(1, "slot", "Pass", null));
         ArgumentCaptor<String> captured = ArgumentCaptor.forClass(String.class);
         verify(decisions).respondStructured(org.mockito.ArgumentMatchers.eq(1),
@@ -82,7 +82,7 @@ class PlayerDecisionControllerTest {
 
     @Test
     void anonymousSessionCannotReadOrSubmit() {
-        assertForbidden(() -> controller.pending(1));
+        assertForbidden(() -> controller.pending(1, "slot"));
         assertForbidden(() -> controller.respond(12, new PlayerDecisionController.StructuredResponse(1, "slot", "{}")));
         verifyNoInteractions(decisions);
     }
@@ -96,8 +96,8 @@ class PlayerDecisionControllerTest {
                 "PENDING", null, null, null, false, false);
         DecisionView proposal = new DecisionView(3L, 7L, 1, "PLAYER_ACTION", "Review",
                 "WAITING", null, null, 3L, true, false);
-        when(decisions.pendingForSeat(1)).thenReturn(List.of(delivered, undelivered, proposal));
-        assertThat(controller.pending(1)).containsExactly(delivered);
+        when(decisions.pendingForSeat(1, "slot")).thenReturn(List.of(delivered, undelivered, proposal));
+        assertThat(controller.pending(1, "slot")).containsExactly(delivered);
     }
 
     private static void assertForbidden(Runnable action) {

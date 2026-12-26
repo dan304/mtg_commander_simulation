@@ -1,8 +1,9 @@
 # AI messaging setup
 
-The administrator can send independent text prompts to AI-controlled seats. Ollama
-receives only the prompt, not the game state or previous messages. Queue replies
-are saved but are not delivered to an AI.
+The administrator can send text prompts to AI-controlled seats. Ollama receives
+the current game context, seat-specific information, conversation history and
+summary. Generated responses appear in the same text thread. Decisions and
+action/access records still use their legacy workflows.
 
 ## Ollama and models
 
@@ -27,31 +28,32 @@ parallel requests can still be queued internally by Ollama.
 
 ## Sending and monitoring messages
 
-1. Load a saved active game and configure at least two AI seats in Deck Assignment.
-2. In Active Game Administration, select a seat and send a message.
-3. The server persists a pending queue item and returns HTTP 202. This confirms
-   acceptance, **not** successful model generation. The queue displays its status.
-4. While the first request is pending, send a different message to another seat.
+1. Load a saved active game and configure an AI seat in Deck Assignment.
+2. In Active Game Administration, select a seat and send a message or reply.
+3. The server persists the message and returns HTTP 201. This confirms
+   acceptance, **not** successful model generation. The thread displays its AI response status.
+4. If another AI seat is configured, send it a message while the first is pending.
    The backend can process up to four generations concurrently; each response is
-   associated with its own seat and queue item, regardless of completion order.
+   associated with its own seat and parent message, regardless of completion order.
    Up to ten additional jobs can wait for a worker.
-5. On completion, the item contains the model's response as a MOVE with no cards.
-   Failures display a reason; the original prompt remains visible for resending.
+5. On completion, the response is stored as a child of the prompt. Supported
+   structured actions still use the existing action/access handlers. Failures
+   display a reason and a retry button on the original message.
 
 The HTTP request does not hold a database transaction during generation. The
 active game and AI seat are checked again before completion. If either is no
-longer valid, the item fails instead of producing a move. Generation responses
-over 10,000 characters are rejected, not truncated; prompts are limited to
-4,000 characters. There are no automatic retries.
+longer valid, the message fails instead of producing a reply. Prompts and
+persisted text replies are limited to 4,000 characters. There are no automatic retries.
 
 Jobs are held in memory while running. After an application restart, pending
-items are marked failed so the administrator can explicitly resend them. This
-recovery assumes a single application instance; do not run multiple instances
-against the same database with this prototype.
+messages are marked failed so the administrator can explicitly retry them. A
+save copied while a response is pending marks the copied delivery failed rather
+than transferring the in-flight job. Recovery assumes a single application
+instance; do not run multiple instances against the same database with this prototype.
 
 If Ollama is offline, a model is missing, a timeout occurs, or a response is
-invalid, inspect the failed queue item and server logs. If the worker queue is
-full, the request is rejected and the draft is retained. Admin endpoints still
+invalid, inspect the failed message and server logs. If the worker queue is
+full, the saved message is marked failed and can be retried. Admin endpoints still
 require an authenticated human session and CSRF token.
 
 ## Tests
@@ -62,5 +64,5 @@ The queue integration tests additionally require a disposable PostgreSQL
 database configured via `COMMANDER_TEST_DATABASE_URL`,
 `COMMANDER_TEST_DATABASE_USER`, and `COMMANDER_TEST_DATABASE_PASSWORD`.
 
-See [the orchestrator design](./AI_usage_and_orchestrator_design.md) for the
+See [the orchestrator design](../tasks/AI_usage_and_orchestrator_design.md) for the
 broader planned feature.

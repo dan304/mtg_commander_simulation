@@ -17,9 +17,7 @@ import com.mtg.commander.model.PlayerGameState;
 import com.mtg.commander.repository.CardRepository;
 import com.mtg.commander.repository.GameCardInstanceRepository;
 import com.mtg.commander.repository.GameSessionRepository;
-import com.mtg.commander.repository.PendingScryRepository;
-import com.mtg.commander.repository.DecisionQueueRepository;
-import com.mtg.commander.model.DecisionQueueItem;
+import com.mtg.commander.repository.GameActionRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 
@@ -51,8 +49,9 @@ public class GameStateService {
     private final ActiveGameService activeGameService;
     private final AiVisibilityService aiVisibilityService;
     private final AiMemoryService aiMemoryService;
-    private final PendingScryRepository pendingScries;
-    private final DecisionQueueRepository decisions;
+    private final GameActionRepository pendingScries;
+    private final GameActionCopyService actionCopies;
+    private final DiscardDecisionService discards;
 
     public GameStateService(
             GameSessionRepository gameSessionRepository,
@@ -64,7 +63,8 @@ public class GameStateService {
             ActiveGameService activeGameService,
             AiVisibilityService aiVisibilityService,
             AiMemoryService aiMemoryService,
-            PendingScryRepository pendingScries, DecisionQueueRepository decisions) {
+            GameActionRepository pendingScries,
+            GameActionCopyService actionCopies, DiscardDecisionService discards) {
         this.gameSessionRepository = gameSessionRepository;
         this.gameCardInstanceRepository = gameCardInstanceRepository;
         this.cardRepository = cardRepository;
@@ -75,7 +75,8 @@ public class GameStateService {
         this.aiVisibilityService = aiVisibilityService;
         this.aiMemoryService = aiMemoryService;
         this.pendingScries = pendingScries;
-        this.decisions = decisions;
+        this.actionCopies = actionCopies;
+        this.discards = discards;
     }
 
     @Transactional
@@ -102,6 +103,26 @@ public class GameStateService {
                     template.currentPlayerId(), template.version(), players);
         }
         activeGameService.activate(session);
+        discards.ensureCleanup(session);
+        return toDto(session);
+    }
+
+    @Transactional
+    public GameStateDto loadForSave(String requestedSlot) {
+        String slot = validateSlot(requestedSlot);
+        GameSession session = gameSessionRepository.findBySlotKey(slot)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Game session not found."));
+        if (session.isDefaultTemplate()) {
+            if (gameSessionRepository.findByActiveGameTrue().isPresent()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "The active game changed since it was loaded. Reload it before saving.");
+            }
+            return load(slot);
+        }
+        if (!session.isActiveGame()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "The active game changed since it was loaded. Reload it before saving.");
+        }
         return toDto(session);
     }
 
@@ -149,6 +170,10 @@ public class GameStateService {
 
     @Transactional
     public GameStateDto save(String requestedSlot, GameStateDto state) {
+        return saveState(requestedSlot, state, true);
+    }
+
+    private GameStateDto saveState(String requestedSlot, GameStateDto state, boolean enforceCleanup) {
         String slot = validateSlot(requestedSlot);
         if (state == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Game state is required.");
@@ -159,11 +184,15 @@ public class GameStateService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The default starting template cannot be overwritten.");
         }
         entityManager.refresh(session, LockModeType.PESSIMISTIC_WRITE);
+        if (enforceCleanup) {
+            activeGameService.validateInteractionKey(session, state.interactionKey());
+            discards.requireCleanupResolved(session, state.currentPhase(), state.turnNumber(), state.currentPlayerId());
+        }
         if (state.version() != session.getVersion()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "This save slot changed since it was loaded. Reload it before saving.");
         }
-        requireNoPendingHumanInteractions(session);
+        actionCopies.requireNoPendingHumanInteractions(session);
         if (session.isActiveGame() && session.getTurnNumber() < 2 && state.turnNumber() >= 2
                 && session.getPlayers().stream().anyMatch(player ->
                     (player.getMulliganCount() > 2 && !player.isMulliganKept())
@@ -301,7 +330,9 @@ public class GameStateService {
                 GameCardInstance commander = resolveInstance(commanderDto, player,
                         existingInstances, usedExistingIds, dtoInstances, false);
                 commander.setCommander(true);
-                if (!containsInstance(player.getCommandZone(), commander)) {
+                if (List.of(player.getDeck(), player.getHand(), player.getBattlefield(), player.getGraveyard(),
+                        player.getExiled(), player.getLands(), player.getCommandZone()).stream()
+                        .noneMatch(zone -> containsInstance(zone, commander))) {
                     player.getCommandZone().add(commander);
                 }
                 player.setCommander(commander);
@@ -385,6 +416,9 @@ public class GameStateService {
         }
         entityManager.flush();
         aiVisibilityService.expireSourcesLeavingPlay(session);
+        if (enforceCleanup) {
+            discards.ensureCleanup(session);
+        }
         return toDto(session);
     }
 
@@ -408,7 +442,7 @@ public class GameStateService {
     private void validatePendingScryLibraries(GameSession session, Map<Integer, PlayerStateDto> statesBySeat,
             GameRulesDto rules) {
         for (PlayerGameState player : session.getPlayers()) {
-            if (pendingScries.existsByGameSessionIdAndPlayerSeatAndCompletedFalse(session.getId(),
+            if (pendingScries.hasPendingScry(session.getId(),
                     player.getPlayerId())) {
                 PlayerStateDto submitted = statesBySeat.get(player.getPlayerId());
                 List<Long> existing = player.getDeck().stream().map(GameCardInstance::getId).toList();
@@ -461,10 +495,21 @@ public class GameStateService {
     public GameStateDto saveLatest(GameStateDto state) {
         GameSession latest = playerService.ensureSlot(PlayerService.LAST_SAVED_SLOT);
         GameSession source = mulliganSource(state);
+        if (source == null || !Objects.equals(source.getId(), latest.getId())) {
+            actionCopies.validatePendingDecisionCopies(source);
+            actionCopies.validatePendingDecisionCopies(latest);
+        }
+        actionCopies.validateSource(source, state);
+        actionCopies.clearTarget(source, latest);
         latest.setSessionTitle(PlayerService.LATEST_TITLE);
-        GameStateDto saved = overwriteSlot(latest, state);
+        overwriteSlot(latest, state);
         copyMulliganProgress(source, latest);
-        return saved;
+        actionCopies.copy(source, latest);
+        discards.ensureCleanup(latest);
+        if (source == null || !source.getId().equals(latest.getId())) {
+            activeGameService.interactionsReplaced(latest);
+        }
+        return toDto(latest);
     }
 
     /** Stores the given state as a new save slot with the given title. */
@@ -475,6 +520,8 @@ public class GameStateService {
                     "The save name must contain 1 to 255 characters.");
         }
         GameSession source = mulliganSource(state);
+        actionCopies.validatePendingDecisionCopies(source);
+        actionCopies.validateSource(source, state);
         GameSession target = playerService.createSaveSlot(title.trim());
         GameRulesDto rules;
         try {
@@ -492,7 +539,9 @@ public class GameStateService {
                 state.currentPlayerId(), state.version(), configuredPlayers, rules);
         overwriteSlot(target, configured);
         copyMulliganProgress(source, target);
+        actionCopies.copy(source, target);
         activeGameService.activate(target);
+        discards.ensureCleanup(target);
         return toDto(target);
     }
 
@@ -501,25 +550,22 @@ public class GameStateService {
             return null;
         }
         GameSession source = gameSessionRepository.findBySlotKey(state.slotKey()).orElse(null);
-        if (source == null || !source.isActiveGame() || source.isDefaultTemplate()) {
+        if (source == null || source.isDefaultTemplate()) {
             return null;
         }
+        if (!source.isActiveGame()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "The active game changed since it was loaded. Reload it before saving.");
+        }
         entityManager.refresh(source, LockModeType.PESSIMISTIC_WRITE);
+        activeGameService.validateInteractionKey(source, state.interactionKey());
+        discards.requireCleanupResolved(source, state.currentPhase(), state.turnNumber(), state.currentPlayerId());
         if (source.getVersion() != state.version()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "The active game changed since it was loaded. Reload it before saving.");
         }
-        requireNoPendingHumanInteractions(source);
+        actionCopies.requireNoPendingHumanInteractions(source);
         return source;
-    }
-
-    private void requireNoPendingHumanInteractions(GameSession session) {
-        if (decisions.existsByGameSessionIdAndStatusInAndActionPayloadContaining(session.getId(),
-                List.of(DecisionQueueItem.STATUS_PENDING, DecisionQueueItem.STATUS_WAITING),
-                "\"action\":\"HUMAN_INTERACTION\"")) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Resolve pending human interactions before saving the game.");
-        }
     }
 
     private void copyMulliganProgress(GameSession source, GameSession target) {
@@ -549,50 +595,18 @@ public class GameStateService {
         for (PlayerStateDto player : state.players()) {
             players.add(new PlayerStateDto(player.playerId(), player.name(), player.lifePoints(),
                     player.poisonCounters(), player.humanPlayer(), player.commanderDamageByPlayerId(),
-                    adopt(player.commander(), targetIds, converted),
-                    adopt(player.deck(), targetIds, converted),
-                    adopt(player.hand(), targetIds, converted),
-                    adopt(player.graveyard(), targetIds, converted),
-                    adopt(player.battlefield(), targetIds, converted),
-                    adopt(player.exiled(), targetIds, converted),
-                    adopt(player.lands(), targetIds, converted),
-                    adopt(player.commandZone(), targetIds, converted)));
+                    GameStateCardCopy.adopt(player.commander(), targetIds, converted),
+                    GameStateCardCopy.adopt(player.deck(), targetIds, converted),
+                    GameStateCardCopy.adopt(player.hand(), targetIds, converted),
+                    GameStateCardCopy.adopt(player.graveyard(), targetIds, converted),
+                    GameStateCardCopy.adopt(player.battlefield(), targetIds, converted),
+                    GameStateCardCopy.adopt(player.exiled(), targetIds, converted),
+                    GameStateCardCopy.adopt(player.lands(), targetIds, converted),
+                    GameStateCardCopy.adopt(player.commandZone(), targetIds, converted)));
         }
-        return save(target.getSlotKey(), new GameStateDto(target.getSlotKey(),
+        return saveState(target.getSlotKey(), new GameStateDto(target.getSlotKey(),
                 state.turnNumber(), state.currentPhase(), state.currentPlayerId(), target.getVersion(), players,
-                state.rules()));
-    }
-
-    private static List<CardInstanceDto> adopt(List<CardInstanceDto> cards, Set<Long> latestIds,
-            Map<Long, CardInstanceDto> converted) {
-        return cards == null ? null : cards.stream().map(card -> adopt(card, latestIds, converted)).toList();
-    }
-
-    // Drops instance ids of other sessions; the same source card maps to one shared converted DTO.
-    private static CardInstanceDto adopt(CardInstanceDto dto, Set<Long> latestIds,
-            Map<Long, CardInstanceDto> converted) {
-        if (dto == null) {
-            return null;
-        }
-        Long id = dto.gameInstanceId();
-        if (id != null && latestIds.contains(id)) {
-            return dto;
-        }
-        if (id != null && converted.containsKey(id)) {
-            return converted.get(id);
-        }
-        CardInstanceDto result = new CardInstanceDto(null, dto.id(), dto.sfyllId(), dto.scryfallId(), dto.name(),
-                dto.text(), dto.manaAsString(), dto.manaCost(), dto.typeLine(), dto.type(), dto.colour(),
-                dto.power(), dto.toughness(), dto.tapped(), dto.summoningSick(), dto.isToken(),
-                dto.legendary(), dto.temporaryToken(), dto.isCommander(),
-                dto.commanderManaTax(), dto.planeswalkerLoyalty(), dto.powerIncreaseFromText(),
-                dto.toughnessIncreaseFromText(), dto.inExile(), dto.inGraveyard(), dto.canBePlayedFromExile(),
-                dto.canBePlayedFromGraveyard(), dto.inExilePlayable(), dto.faceDown(), dto.foretold(), dto.counters(),
-                adopt(dto.attached(), latestIds, converted), dto.imagePath());
-        if (id != null) {
-            converted.put(id, result);
-        }
-        return result;
+                state.rules()), false);
     }
 
     private void addZone(
@@ -841,7 +855,7 @@ public class GameStateService {
                 : session.getCurrentPlayer().getPlayerId();
         return new GameStateDto(session.getSlotKey(), session.getTurnNumber(),
                 session.getCurrentPhase(), currentPlayerId, session.getVersion(), players,
-                rulesFor(session));
+                rulesFor(session), ActiveSessionEvents.key(session));
     }
 
     private static List<CardInstanceDto> toCardList(List<GameCardInstance> cards) {

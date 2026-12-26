@@ -3,6 +3,7 @@ package com.mtg.commander.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mtg.commander.dto.OrchestratorDtos.ActionProposalResponse;
 import com.mtg.commander.model.AccessRequest;
+import com.mtg.commander.model.GameSession;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -24,8 +25,27 @@ class AiActionCallServiceTest {
     private final AccessRecordService access = mock(AccessRecordService.class);
     private final AiLeaseService leases = mock(AiLeaseService.class);
     private final AiMulliganService mulligans = mock(AiMulliganService.class);
+    private final DiscardDecisionService discards = mock(DiscardDecisionService.class);
+    private final ActiveGameService activeGames = mock(ActiveGameService.class);
     private final AiActionCallService service = new AiActionCallService(new ObjectMapper(), proposals, access,
-            leases, mulligans);
+            leases, mulligans, mock(ScryActionService.class), discards, activeGames);
+
+    @Test
+    void routesDiscardChoicesThroughTheSharedSeatAndVersionValidation() {
+        GameSession game = new GameSession();
+        game.setSlotKey("save");
+        when(activeGames.getActiveGame()).thenReturn(game);
+        service.process(2, """
+                {"message":"Keep the others","actions":[{"type":"DISCARD_CHOICE",
+                "data":{"actionId":7,"version":0,"cardIds":[11,12]}}]}
+                """);
+        verify(discards).select("save", 2, 7, new DiscardDecisionService.Selection(0, List.of(11L, 12L)));
+        assertThatThrownBy(() -> service.process(2, """
+                {"message":"Two choices","actions":[{"type":"DISCARD_CHOICE",
+                "data":{"actionId":7,"version":0,"cardIds":[11,12]}},
+                {"type":"DISCARD_CHOICE","data":{"actionId":8,"version":0,"cardIds":[13]}}]}
+                """)).isInstanceOf(ResponseStatusException.class).hasMessageContaining("must be sent alone");
+    }
 
     @Test
     void stagesBatchedActionsForTheRespondingSeat() {

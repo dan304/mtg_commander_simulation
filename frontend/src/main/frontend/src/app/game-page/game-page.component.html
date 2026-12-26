@@ -110,7 +110,9 @@
           </span>
         </div>
         <div class="player-info">
+          <div class="hand-command-row">
           <app-card-area
+            class="hand-area"
             areaTitle="Hand"
             [bulkArtSide]="gameMenu.cardArtSide()"
             areaKey="hand"
@@ -130,6 +132,24 @@
             (cardPlayed)="onCardPlayed($event)"
             (cardStateChanged)="onPlayerStateChanged()">
           </app-card-area>
+          <app-card-area
+            class="command-zone-area"
+            areaTitle="Command Zone"
+            areaKey="commandZone"
+            [compact]="true"
+            [expanded]="true"
+            [bulkArtSide]="gameMenu.cardArtSide()"
+            [playerName]="player.name" [playerId]="player.playerId"
+            [cards]="player.commandZone"
+            [selectedCard]="selectedCard"
+            [battlefieldCards]="battlefieldCards"
+            (cardSelected)="selectCard($event, player.name)"
+            (cardDragStarted)="startCardDrag($event)"
+            (cardDragEnded)="endCardDrag()"
+            (cardDropped)="dropCardOnArea($event)"
+            (cardStateChanged)="onPlayerStateChanged()">
+          </app-card-area>
+          </div>
           <app-card-area
             areaTitle="Battlefield"
             [bulkArtSide]="gameMenu.cardArtSide()"
@@ -416,8 +436,13 @@
       </section>
     </div>
   }
+  @if (interactionsAvailable) {
+  <app-discard-notifications [slotKey]="scrySlotKey" [players]="players"
+    (stateChanged)="onDiscardChanged()">
+  </app-discard-notifications>
   <app-scry-notifications [slotKey]="scrySlotKey" [players]="players"
     (completed)="onScryCompleted($event)"></app-scry-notifications>
   <app-player-decision-notifications [slotKey]="scrySlotKey" [players]="players">
   </app-player-decision-notifications>
+  }
 </div>

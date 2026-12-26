@@ -126,7 +126,7 @@ All backend code compiles without errors or checkstyle violations.
 12. `backend/src/main/resources/db/changelog/iteration.xml` - Added decision tables migration
 
 ### Documentation (1 file)
-13. `docs/ORCHESTRATOR_IMPLEMENTATION_SUMMARY.md`
+13. `docs/tasks/ORCHESTRATOR_IMPLEMENTATION_SUMMARY.md`
 
 ## Architecture Highlights
 

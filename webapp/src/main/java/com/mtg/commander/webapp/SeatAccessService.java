@@ -147,7 +147,7 @@ public class SeatAccessService {
             }
         }
         return new GameStateDto(state.slotKey(), state.turnNumber(), state.currentPhase(),
-                state.currentPlayerId(), state.version(), projected, state.rules());
+                state.currentPlayerId(), state.version(), projected, state.rules(), state.interactionKey());
     }
 
     public GameStateDto mergeSeatSave(GameStateDto original, GameStateDto submitted) {
@@ -183,6 +183,6 @@ public class SeatAccessService {
             }
         }
         return new GameStateDto(submitted.slotKey(), submitted.turnNumber(), submitted.currentPhase(),
-                submitted.currentPlayerId(), submitted.version(), merged, submitted.rules());
+                submitted.currentPlayerId(), submitted.version(), merged, submitted.rules(), submitted.interactionKey());
     }
 }

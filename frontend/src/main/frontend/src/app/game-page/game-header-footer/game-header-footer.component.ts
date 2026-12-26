@@ -45,7 +45,8 @@ export class GameHeaderFooterComponent {
     Phase.MAIN,
     Phase.COMBAT,
     Phase.MAIN_2,
-    Phase.END_STEP
+    Phase.END_STEP,
+    Phase.CLEANUP
   ];
 
   slotLabel(slot: GameSession): string {

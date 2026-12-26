@@ -135,6 +135,12 @@ describe('GameStateApiService', () => {
       expect(player.battlefield.length).toBe(0);
       expect(player.graveyard.length).toBe(0);
       expect(player.commander).toBe(player.commandZone[0]);
+      expect(player.commander?.inCommanderZone).toBeTrue();
     }
+    dto.players[0].battlefield = [dto.players[0].commander!];
+    dto.players[0].commandZone = [];
+    const battlefieldCommander = service.hydrate(dto).players[0];
+    expect(battlefieldCommander.commander).toBe(battlefieldCommander.battlefield[0]);
+    expect(battlefieldCommander.commander?.inCommanderZone).toBeFalse();
   });
 });

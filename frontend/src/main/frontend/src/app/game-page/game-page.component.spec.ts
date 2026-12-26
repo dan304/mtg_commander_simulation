@@ -1,5 +1,7 @@
 import { EMPTY, of, Subject, throwError } from 'rxjs';
-import { fakeAsync, tick } from '@angular/core/testing';
+import { fakeAsync, TestBed, tick } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { Player } from '../../entities/Player';
 import { Card } from '../../entities/Card';
 import { CounterType } from '../../entities/CounterType';
@@ -12,6 +14,10 @@ import { GamePageComponent } from './game-page.component';
 import { GameMenuService } from '../game-menu.service';
 import { DisplayPreferencesService } from '../display-preferences.service';
 import { PlayerControlService } from '../../services/PlayerControlService';
+import { ActiveSessionService, ActiveSessionState } from '../../services/ActiveSessionService';
+import { GamePageModule } from './game-page.module';
+import { DiscardDecisionApiService } from '../../services/DiscardDecisionApiService';
+import { AdminAuthService } from '../../services/AdminAuthService';
 
 describe('GamePageComponent game loading', () => {
   const slots = [
@@ -23,6 +29,7 @@ describe('GamePageComponent game loading', () => {
   let adminApi: jasmine.SpyObj<ActiveGameAdministrationApiService>;
   let component: GamePageComponent;
   let control: jasmine.SpyObj<PlayerControlService>;
+  let sessionChanges: Subject<ActiveSessionState>;
 
   beforeEach(() => {
     api = jasmine.createSpyObj('GameStateApiService', [
@@ -44,7 +51,9 @@ describe('GamePageComponent game loading', () => {
     } as LoadedGameState));
     const preferences = jasmine.createSpyObj<DisplayPreferencesService>('DisplayPreferencesService',
       { read: { darkMode: false, cardArtSide: null, adminControlledSeats: null }, setCardArtSide: undefined });
-    component = new GamePageComponent(api, shared, new GameMenuService(preferences), adminApi, control);
+    sessionChanges = new Subject<ActiveSessionState>();
+    component = new GamePageComponent(api, shared, new GameMenuService(preferences), adminApi, control,
+      { changes: sessionChanges } as ActiveSessionService);
   });
 
   afterEach(() => component.ngOnDestroy());
@@ -297,6 +306,7 @@ describe('GamePageComponent game loading', () => {
     component.players[0].battlefield = [creature];
     component.loadedSlot = 'old';
     component.saveSlots = slots.map(slot => ({ ...slot, activeGame: slot.slotKey === 'old' }));
+    component.currentPhase = Phase.CLEANUP;
     api.save.and.returnValue(throwError(() => new Error('Reload the changed game')));
 
     component.nextTurn();
@@ -313,6 +323,7 @@ describe('GamePageComponent game loading', () => {
     component.players = [1, 2, 3, 4].map(id => new Player(`Player ${id}`, id));
     component.loadedSlot = 'old';
     component.saveSlots = slots.map(slot => ({ ...slot, activeGame: slot.slotKey === 'old' }));
+    component.currentPhase = Phase.CLEANUP;
     const saved = { slotKey: 'old' } as GameStateDto;
     api.save.and.returnValue(of(saved));
     api.hydrate.and.returnValue({
@@ -326,6 +337,110 @@ describe('GamePageComponent game loading', () => {
     expect(api.save.calls.mostRecent().args[1].turnNumber).toBe(2);
     expect(component.turnNumber).toBe(2);
     expect(api.saveLatest.calls.mostRecent().args[0].version).toBe(2);
+  });
+
+  it('enters and persists cleanup before an active game advances its turn', () => {
+    component.ngOnInit();
+    component.loadedSlot = 'old';
+    component.saveSlots = slots.map(slot => ({ ...slot, activeGame: slot.slotKey === 'old' }));
+    api.save.and.returnValue(of({ slotKey: 'old' } as GameStateDto));
+    api.hydrate.and.returnValue({
+      slotKey: 'old', turnNumber: 1, currentPhase: Phase.CLEANUP, currentPlayer: 1,
+      version: 2, players: component.players
+    } as LoadedGameState);
+    component.nextTurn();
+    expect(api.save.calls.mostRecent().args[1].currentPhase).toBe(Phase.CLEANUP);
+    expect(api.save.calls.mostRecent().args[1].turnNumber).toBe(1);
+    expect(component.currentPhase).toBe(Phase.CLEANUP);
+    expect(api.saveLatest).not.toHaveBeenCalled();
+  });
+
+  it('immediately removes interactions and blocks stale same-slot saves after a session event', () => {
+    api.hydrate.and.returnValue({
+      slotKey: 'old', interactionKey: '1:1', turnNumber: 1, currentPhase: Phase.UPKEEP, currentPlayer: 1,
+      version: 1, players: [1, 2, 3, 4].map(id => new Player(`Player ${id}`, id))
+    } as LoadedGameState);
+    component.ngOnInit();
+    component.saveSlot = 'old';
+    const card = new Card('Commander', '', '', ['Creature']);
+    component.startCardDrag({ playerId: 1, area: 'hand', card });
+    sessionChanges.next({ slotKey: 'old', interactionKey: '1:2', connected: true });
+    expect(component.interactionsAvailable).toBeFalse();
+    expect(component.serverStateChanged).toBeTrue();
+    expect(component.canSaveGame).toBeFalse();
+    expect(component.gameStateError).toContain('active game changed');
+    component.saveGame();
+    expect(api.save).not.toHaveBeenCalled();
+    api.hydrate.and.returnValue({
+      slotKey: 'old', interactionKey: '1:2', turnNumber: 1, currentPhase: Phase.UPKEEP, currentPlayer: 1,
+      version: 1, players: component.players
+    } as LoadedGameState);
+    component.loadGame();
+    expect(component.interactionsAvailable).toBeTrue();
+    expect(component.serverStateChanged).toBeFalse();
+  });
+
+  it('keeps each player row width while placing a one-card Command Zone alongside the hand', fakeAsync(() => {
+    TestBed.configureTestingModule({
+      imports: [GamePageModule],
+      providers: [
+        provideHttpClient(), provideHttpClientTesting(),
+        { provide: GameStateApiService, useValue: api }, { provide: SharedService, useValue: shared },
+        { provide: GameMenuService, useValue: component.gameMenu },
+        { provide: ActiveGameAdministrationApiService, useValue: adminApi },
+        { provide: PlayerControlService, useValue: control },
+        { provide: ActiveSessionService, useValue: { changes: sessionChanges } },
+        { provide: AdminAuthService, useValue: { isAdminAuthenticated: false, isAdminAuthenticated$: of(false) } },
+        { provide: DiscardDecisionApiService, useValue: { pending: () => of([]) } }
+      ]
+    });
+    const fixture = TestBed.createComponent(GamePageComponent);
+    fixture.nativeElement.style.width = '1200px';
+    fixture.detectChanges();
+    tick(0);
+    fixture.detectChanges();
+    const rows = fixture.nativeElement.querySelectorAll('.hand-command-row') as NodeListOf<HTMLElement>;
+    expect(rows.length).toBe(4);
+    for (const row of rows) {
+      const hand = row.querySelector<HTMLElement>('.hand-area')!;
+      const command = row.querySelector<HTMLElement>('.command-zone-area')!;
+      expect(command.getBoundingClientRect().width).toBeCloseTo(166, 1);
+      expect(hand.getBoundingClientRect().width).toBeGreaterThan(command.getBoundingClientRect().width);
+      expect(hand.getBoundingClientRect().width + command.getBoundingClientRect().width + 8)
+        .toBeCloseTo(row.getBoundingClientRect().width, 1);
+      expect(command.querySelector('.card-search')).toBeNull();
+      expect(command.querySelector('.play-card-button')).toBeNull();
+      expect(command.textContent).toContain('Command Zone');
+    }
+    fixture.destroy();
+  }));
+
+  it('casts the commander by dragging it from the Command Zone and rejects other cards in that zone', () => {
+    const player = new Player('Player', 1);
+    const commander = new Card('Commander', '', '', ['Creature']);
+    commander.isCommander = true;
+    commander.inCommanderZone = true;
+    player.commander = commander;
+    player.commandZone = [commander];
+    component.players = [player];
+    component.startCardDrag({ playerId: 1, area: 'commandZone', card: commander });
+    component.dropCardOnArea({ playerId: 1, area: 'battlefield' });
+    expect(player.commandZone).toEqual([]);
+    expect(player.battlefield).toEqual([commander]);
+    expect(commander.inCommanderZone).toBeFalse();
+    expect(commander.summoningSick).toBeTrue();
+    expect(commander.commanderManaTax).toBe(2);
+    const other = new Card('Other', '', '', ['Creature']);
+    player.hand = [other];
+    component.startCardDrag({ playerId: 1, area: 'hand', card: other });
+    component.dropCardOnArea({ playerId: 1, area: 'commandZone' });
+    expect(player.hand).toEqual([other]);
+    expect(player.commandZone).toEqual([]);
+    component.startCardDrag({ playerId: 1, area: 'battlefield', card: commander });
+    component.dropCardOnArea({ playerId: 1, area: 'commandZone' });
+    expect(player.commandZone).toEqual([commander]);
+    expect(commander.inCommanderZone).toBeTrue();
+    expect(commander.commanderManaTax).toBe(2);
   });
 
   it('splits, taps and removes unsaved token instances without reloading the game', () => {

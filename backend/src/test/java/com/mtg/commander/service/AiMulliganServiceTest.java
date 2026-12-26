@@ -3,7 +3,7 @@ package com.mtg.commander.service;
 import com.mtg.commander.model.GameCardInstance;
 import com.mtg.commander.model.GameSession;
 import com.mtg.commander.model.PlayerGameState;
-import com.mtg.commander.repository.PendingScryRepository;
+import com.mtg.commander.repository.GameActionRepository;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,7 +39,7 @@ class AiMulliganServiceTest {
         game.getPlayers().add(player);
         ActiveGameService active = mock(ActiveGameService.class);
         when(active.getActiveGame()).thenReturn(game);
-        service = new AiMulliganService(active, mock(EntityManager.class), mock(PendingScryRepository.class));
+        service = new AiMulliganService(active, mock(EntityManager.class), mock(GameActionRepository.class));
     }
 
     @Test

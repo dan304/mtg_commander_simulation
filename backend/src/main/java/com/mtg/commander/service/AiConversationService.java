@@ -78,6 +78,11 @@ public class AiConversationService {
     public List<ConversationItem> recentConversation(Long gameSessionId, int seat) {
         return history.recent(gameSessionId, seat, RECENT_MESSAGES_TO_KEEP);
     }
+
+    @Transactional(readOnly = true)
+    public List<ConversationItem> recentConversation(Long gameSessionId, int seat, Long excludedMessageId) {
+        return history.recent(gameSessionId, seat, RECENT_MESSAGES_TO_KEEP, excludedMessageId);
+    }
     
     /**
      * Check if summarization is needed based on character count or message count.

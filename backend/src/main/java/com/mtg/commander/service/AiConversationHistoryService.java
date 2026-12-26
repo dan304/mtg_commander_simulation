@@ -3,8 +3,11 @@ package com.mtg.commander.service;
 import com.mtg.commander.dto.OrchestratorDtos.ConversationItem;
 import com.mtg.commander.model.AiAdminQueueItem;
 import com.mtg.commander.model.AiAdminQueueReply;
+import com.mtg.commander.model.GameMessage;
 import com.mtg.commander.repository.AiAdminQueueItemRepository;
 import com.mtg.commander.repository.AiAdminQueueReplyRepository;
+import com.mtg.commander.repository.GameMessageRepository;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,19 +22,28 @@ import java.util.stream.Collectors;
 public class AiConversationHistoryService {
     private final AiAdminQueueItemRepository items;
     private final AiAdminQueueReplyRepository replies;
+    private final GameMessageRepository messages;
 
-    public AiConversationHistoryService(AiAdminQueueItemRepository items, AiAdminQueueReplyRepository replies) {
+    public AiConversationHistoryService(AiAdminQueueItemRepository items, AiAdminQueueReplyRepository replies,
+                                        GameMessageRepository messages) {
         this.items = items;
         this.replies = replies;
+        this.messages = messages;
     }
 
     @Transactional(readOnly = true)
     public List<ConversationItem> recent(Long gameId, int seat, int limit) {
-        List<AiAdminQueueItem> found = items.findByGameSessionIdOrderByIdDesc(gameId);
-        if (found.isEmpty()) {
-            return List.of();
+        return recent(gameId, seat, limit, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ConversationItem> recent(Long gameId, int seat, int limit, Long excludedMessageId) {
+        if (limit <= 0) {
+            throw new IllegalArgumentException("Conversation history limit must be positive.");
         }
-        Map<Long, List<AiAdminQueueReply>> byItem = replies
+        GameMessage.Participant player = GameMessage.Participant.player(seat);
+        List<AiAdminQueueItem> found = items.findByGameSessionIdOrderByIdDesc(gameId);
+        Map<Long, List<AiAdminQueueReply>> byItem = found.isEmpty() ? Map.of() : replies
                 .findByQueueItemIdInOrderByIdAsc(found.stream().map(AiAdminQueueItem::getId).toList())
                 .stream().collect(Collectors.groupingBy(AiAdminQueueReply::getQueueItemId));
         List<AiAdminQueueItem> selected = new ArrayList<>(found.stream()
@@ -62,6 +74,14 @@ public class AiConversationHistoryService {
                     result.add(new ConversationItem("Admin", reply.getMessage(), reply.getCreatedAt()));
                 }
             }
+        }
+        List<GameMessage> textMessages = new ArrayList<>(messages.findRecentConversation(gameId, player,
+                List.of(GameMessage.Status.SENT, GameMessage.Status.ANSWERED),
+                excludedMessageId == null ? -1L : excludedMessageId, PageRequest.of(0, limit)));
+        Collections.reverse(textMessages);
+        for (GameMessage message : textMessages) {
+            result.add(new ConversationItem(message.getSender() == GameMessage.Participant.ADMIN ? "Admin" : "You",
+                    message.getText(), message.getSentAt()));
         }
         result.sort(Comparator.comparing(ConversationItem::timestamp));
         return List.copyOf(result.subList(Math.max(0, result.size() - limit), result.size()));

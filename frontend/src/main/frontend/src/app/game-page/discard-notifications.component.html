@@ -1,0 +1,38 @@
+<section *ngIf="slotKey && targets.length" aria-label="Discard decisions">
+  <h3>Discard decisions</h3>
+  <button type="button" (click)="reload()">Refresh discards</button>
+  <p *ngIf="error" role="alert">{{error}}</p>
+  <details *ngIf="auth.isAdminAuthenticated">
+    <summary>Maximum hand size (blank means unlimited)</summary>
+    <div *ngFor="let seat of availableSeats">
+      <label [attr.for]="'hand-limit-' + seat.seat">Player {{seat.seat}}</label>
+      <input [id]="'hand-limit-' + seat.seat" inputmode="numeric" [(ngModel)]="limitDrafts[seat.seat]">
+      <button type="button" [disabled]="busy.has(-seat.seat)" (click)="setLimit(seat.seat)">Apply limit</button>
+    </div>
+  </details>
+  <article *ngFor="let decision of decisions">
+    <h4>Player {{decision.seat}}: {{decision.cleanupTurn === null ? 'discard' : 'Cleanup turn ' + decision.cleanupTurn}}</h4>
+    <p>Choose {{decision.minimum === decision.maximum ? decision.maximum : decision.minimum + ' to ' + decision.maximum}}
+      cards. {{decision.state === 'RESPONDED' ? 'Waiting for administrator approval.' : 'Waiting for a choice.'}}</p>
+    <p *ngIf="decision.resolutionReason">{{decision.resolutionReason}}</p>
+    <div class="hand-choices">
+      <label *ngFor="let card of decision.hand" [title]="card.text ?? ''">
+        <input type="checkbox" [checked]="(selections[decision.id] || decision.selected).includes(card.id)"
+          [disabled]="!canSelect(decision) || busy.has(decision.id)" (change)="toggle(decision, card.id)">
+        {{card.name ?? 'Card ' + card.id}}
+      </label>
+    </div>
+    <button *ngIf="canSelect(decision)" type="button" [disabled]="busy.has(decision.id)" (click)="submit(decision)">
+      Submit discard choice
+    </button>
+    <ng-container *ngIf="auth.isAdminAuthenticated">
+      <label [attr.for]="'discard-reason-' + decision.id">Review reason (required for denial)</label>
+      <input [id]="'discard-reason-' + decision.id" maxlength="4000" [(ngModel)]="reasons[decision.id]">
+      <button type="button" [disabled]="busy.has(decision.id) || decision.state !== 'RESPONDED'"
+        (click)="resolve(decision, 'approve')">Approve selected cards</button>
+      <button type="button" [disabled]="busy.has(decision.id)" (click)="resolve(decision, 'deny')">Deny discard</button>
+      <button type="button" [disabled]="busy.has(decision.id)" (click)="resolve(decision, 'resend')">Request a new choice</button>
+      <p *ngIf="decision.cleanupTurn !== null">Denying explicitly waives this player's discard for this cleanup turn.</p>
+    </ng-container>
+  </article>
+</section>

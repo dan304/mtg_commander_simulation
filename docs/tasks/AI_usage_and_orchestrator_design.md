@@ -88,8 +88,9 @@ Free-text decision responses and draw, scry, surveil, and token choice options a
 search and counter choices still require additional UI and are not submitted as if supported.
 The new seat and message fields and decision-history result require applying the database migrations.
 
-For delivered human decisions, `GET /api/player/decisions?seat=N` requires either that seat's
-PIN-authenticated session or an administrator controlling that seat. A structured response can be submitted to
+For delivered human decisions, `GET /api/player/decisions?seat=N&slotKey=S` requires either that seat's
+PIN-authenticated session or an administrator controlling that seat. It rejects a different active slot;
+the player UI clears stale notifications on its next poll. A structured response can be submitted to
 `POST /api/player/decisions/{id}/respond` with `seat`, `slotKey`, and `response` (the same JSON
 action-response format used by AI players). The response uses the existing action validator and is
 recorded in the administration queue; any action approvals required by that validator still apply.
@@ -102,13 +103,32 @@ stack dialog for the administrator or the PIN-authenticated target player. Card 
 after each move, and Show field dismisses the dialog without losing them. Confirmation validates the
 exact preview and ordering, updates the library and records the result in the administration queue.
 Pending human scry arrangements survive refresh and switching away from and back to the same session.
-They are not yet copied when a game is saved to a different slot or snapshot. This workflow does not
-yet send admin-initiated scry actions to AI players.
+Named saves, Latest, and snapshots copy pending arrangements and remap their game-card references.
+The existing human endpoint retains legacy queue notifications for compatibility, but new human
+scries also have shared message threads and use the same scry validation and deck-ordering service
+as AI players.
 No notification is shown for an empty pending list. A backend connection or version failure is reported
 separately because it is not possible to determine whether choices are outstanding.
-These endpoints do not yet preserve other decisions in copied saves.
+Named saves, Latest, and snapshots also preserve ordinary pending legacy admin-request and choice
+decisions without executable payloads. Waiting human deliveries are copied; in-flight AI deliveries
+become pending for an explicit retry. Unsupported decision payloads or inconsistent deliveries block
+copying rather than being silently lost. This does not yet copy pending human-interaction proposals,
+AI scry leases and their executable approval proposals, or other unsupported interactions.
 For AI decisions, a response generated against an older active-game version is discarded and the
 decision becomes pending for retry, including when a user switches away from a game and back.
+
+Discard decisions have backend-only shared-message/action support. An administrator calls
+`POST /api/admin/discards` with `slotKey`, `gameVersion`, `seat`, `minimum`, `maximum`, and `reason`.
+The target human can list `GET /api/player/discards?slotKey=S&seat=N` and submit
+`POST /api/player/discards/{id}/select?slotKey=S&seat=N`; the target AI can use the corresponding
+`/api/ai/v1/me/discards` paths with its API key. Selection contains `version` and `cardIds`.
+Human mutations require the CSRF header. An administrator can inspect pending selections for
+any seat through `GET /api/admin/discards?slotKey=S&seat=N` and approves or denies through
+`POST /api/admin/discards/{id}/approve` or `/deny` with `slotKey`, `seat`, and a body containing
+`version` and `reason` (required for denial). Approval checks the saved hand and selection again
+before moving cards; denial moves none. Pending discards and their linked messages are copied with
+remapped card IDs. There is no discard UI, automatic cleanup or maximum-hand-size calculation,
+resend flow, or automated AI-orchestrator integration yet.
 
 Single-request approvals from the queue grant one use for ten minutes of active-game time. When the
 active game changes or is cleared, pending access requests and active leases stop expiring until that
@@ -136,6 +156,21 @@ visible for manual review and do not execute actions. Model replies are not give
 
 ### AI scry and surveil
 
+An administrator can start a shared scry for either player type with
+`POST /api/admin/actions/scry`, using `slotKey`, `gameVersion`, `seat`, `amount`, and the complete
+saved `libraryIds` list. Administrator session authentication and CSRF protection are required.
+For an AI seat this automatically sends the persisted prompt to Ollama using the normal seat-scoped
+conversation context and summaries. The prompt exposes only inspected cards, including their instance
+IDs and rules text, under `YOUR PENDING SCRY ACTIONS`.
+The AI returns one `SCRY_CHOICE` action with `actionId`, `version`, `keepOnTop`, and `bottom`.
+Every inspected card must appear exactly once, in the desired top or bottom order. This scry has
+already been authorized by the administrator, so its completion uses the same backend checks and
+deck reordering as a human confirmation, without an extra approval step. Invalid, stale, duplicate,
+wrong-seat, or already-completed choices cannot execute. Failed Ollama delivery can be retried through
+the existing shared-message retry endpoint. Administrator-authorized actions without leases can be
+copied with their card and message references remapped. Frontend controls for starting AI scries
+through this new endpoint are not yet wired.
+
 The AI can request scry or surveil with a target and amount. Once the administrator grants the lease,
 the AI can call `PREVIEW_LIBRARY` and, on a subsequent explicitly sent prompt, see the approved top
 batch. It submits the complete batch as `LIBRARY_CHOICE`, specifying top order and cards for the bottom
@@ -143,6 +178,13 @@ batch. It submits the complete batch as `LIBRARY_CHOICE`, specifying top order a
 The server checks the requester, game, lease, batch membership and original library order again before
 moving cards. If the preview becomes stale, revoke the lease and grant a new request. An exhausted,
 revoked or expired lease cannot be used. The direct resolution endpoint remains blocked.
+For scry, `PREVIEW_LIBRARY` creates a shared action linked to the lease and use number, and
+`LIBRARY_CHOICE` persists its proposed top/bottom ordering before administrator review. Approval
+uses the same shared scry application code as human completion. Rejection persists the reason and
+`TRY_AGAIN` state, and the AI can submit a corrected choice while the lease remains valid.
+Expired or revoked lease-backed scries are excluded from pending-library locks. Their copied
+leases and executable approval decisions remain unsupported, so saves that would lose those links
+are explicitly blocked. Surveil remains on its existing implementation.
 
 ### AI library searches
 

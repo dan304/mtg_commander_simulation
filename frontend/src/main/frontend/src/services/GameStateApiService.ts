@@ -74,6 +74,7 @@ interface PlayerDto {
 }
 
 export interface GameStateDto {
+  interactionKey?: string | null;
   slotKey: string;
   turnNumber: number;
   currentPhase: string;
@@ -100,6 +101,7 @@ export const DEFAULT_GAME_RULES: GameRulesDto = {
 };
 
 export interface LoadedGameState {
+  interactionKey?: string | null;
   slotKey: string;
   turnNumber: number;
   currentPhase: Phase;
@@ -161,6 +163,7 @@ export class GameStateApiService {
   private toStateDto(slot: string, state: LoadedGameState): GameStateDto {
     return {
       slotKey: slot,
+      interactionKey: state.interactionKey,
       turnNumber: state.turnNumber,
       currentPhase: state.currentPhase,
       currentPlayerId: state.currentPlayer,
@@ -287,6 +290,9 @@ export class GameStateApiService {
       player.lands = (playerDto.lands ?? []).map(hydrateCard);
       player.commandZone = (playerDto.commandZone ?? []).map(hydrateCard);
       player.commander = playerDto.commander ? hydrateCard(playerDto.commander) : null;
+      if (player.commander) {
+        player.commander.inCommanderZone = player.commandZone.includes(player.commander);
+      }
       return player;
     });
 
@@ -301,6 +307,7 @@ export class GameStateApiService {
 
     return {
       slotKey: dto.slotKey,
+      interactionKey: dto.interactionKey,
       turnNumber: dto.turnNumber,
       currentPhase: this.phase(dto.currentPhase),
       currentPlayer: dto.currentPlayerId ?? 1,

@@ -3,7 +3,9 @@ import { FormsModule } from '@angular/forms';
 import { signal } from '@angular/core';
 import { of, throwError } from 'rxjs';
 import { HumanDecisionApiService } from '../../services/HumanDecisionApiService';
+import { GameMessage } from '../../services/ActiveGameAdministrationApiService';
 import { PlayerControlService } from '../../services/PlayerControlService';
+import { Player } from '../../entities/Player';
 import { PlayerDecisionNotificationsComponent } from './player-decision-notifications.component';
 
 describe('PlayerDecisionNotificationsComponent', () => {
@@ -16,11 +18,13 @@ describe('PlayerDecisionNotificationsComponent', () => {
   };
 
   beforeEach(async () => {
-    api = jasmine.createSpyObj('HumanDecisionApiService', ['pending', 'reply', 'messages', 'acknowledge']);
+    api = jasmine.createSpyObj('HumanDecisionApiService',
+      ['pending', 'reply', 'messages', 'acknowledge', 'conversation', 'sendConversation']);
     api.pending.and.returnValue(of([decision]));
     api.messages.and.returnValue(of([]));
     api.acknowledge.and.returnValue(of(undefined));
     api.reply.and.returnValue(of(undefined));
+    api.conversation.and.returnValue(of({ slotKey: 'game', messages: [] }));
     await TestBed.configureTestingModule({
       declarations: [PlayerDecisionNotificationsComponent],
       imports: [FormsModule],
@@ -28,7 +32,8 @@ describe('PlayerDecisionNotificationsComponent', () => {
         { provide: HumanDecisionApiService, useValue: api },
         { provide: PlayerControlService, useValue: {
           ready: signal(true), admin: signal(true),
-          settings: signal({ adminControlledSeats: [1], skipApproval: false }), playerSeat: signal(null)
+          settings: signal({ adminControlledSeats: [1], skipApproval: false }), playerSeat: signal(null),
+          hasProtectedSeats: signal(false)
         } }
       ]
     }).compileComponents();
@@ -42,7 +47,7 @@ describe('PlayerDecisionNotificationsComponent', () => {
     fixture.detectChanges();
     tick(0);
     fixture.detectChanges();
-    expect(api.pending).toHaveBeenCalledOnceWith(1);
+    expect(api.pending).toHaveBeenCalledOnceWith(1, 'game');
     const root: HTMLElement = fixture.nativeElement;
     root.querySelector<HTMLButtonElement>('.decision-toast')!.click();
     fixture.componentInstance.message = 'My choice';
@@ -63,6 +68,18 @@ describe('PlayerDecisionNotificationsComponent', () => {
     expect(fixture.componentInstance.error).toBe('');
   }));
 
+  it('clears open notifications when the active game changes elsewhere', fakeAsync(() => {
+    api.pending.and.returnValues(of([decision]), throwError(() => ({ status: 409 })));
+    fixture.detectChanges();
+    tick(0);
+    fixture.componentInstance.open(decision);
+    expect(fixture.componentInstance.active).not.toBeNull();
+    tick(5000);
+    expect(fixture.componentInstance.decisions).toEqual([]);
+    expect(fixture.componentInstance.active).toBeNull();
+    expect(fixture.componentInstance.error).toContain('active game changed');
+  }));
+
   it('displays and acknowledges an administrator message for the controlled seat', fakeAsync(() => {
     const message = { id: 12, slotKey: 'game', seat: 1, message: 'Hello', createdAt: '' };
     api.messages.and.returnValue(of([message]));
@@ -74,5 +91,55 @@ describe('PlayerDecisionNotificationsComponent', () => {
     fixture.componentInstance.acknowledge();
     expect(api.acknowledge).toHaveBeenCalledOnceWith(message);
     expect(fixture.componentInstance.messages).toEqual([]);
+  }));
+
+  it('displays and replies to a persisted conversation for a controlled human seat', fakeAsync(() => {
+    const root: GameMessage = {
+      id: 21, gameSessionId: 3, text: 'Hello', sender: 'ADMIN', recipient: 'PLAYER_1',
+      recipientPlayerId: 1, sentAt: '2026-01-01T00:00:00Z', status: 'SENT', parentId: null
+    };
+    const reply: GameMessage = {
+      ...root, id: 22, text: 'Hi', sender: 'PLAYER_1', recipient: 'ADMIN',
+      recipientPlayerId: null, parentId: 21
+    };
+    fixture.componentInstance.players = [new Player('Alice', 1)];
+    api.conversation.and.returnValue(of({ slotKey: 'game', messages: [root] }));
+    api.sendConversation.and.returnValue(of(reply));
+    fixture.detectChanges();
+    tick(0);
+    fixture.componentInstance.conversationOpen = true;
+    fixture.componentInstance.selectConversationSeat(1);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Hello');
+    fixture.componentInstance.conversationParentId = 21;
+    fixture.componentInstance.conversationText = 'Hi';
+    fixture.componentInstance.sendConversation();
+    expect(api.sendConversation).toHaveBeenCalledOnceWith(1, 'game', 'Hi', 21);
+    expect(fixture.componentInstance.conversations[1].map(message => message.status))
+      .toEqual(['ANSWERED', 'SENT']);
+  }));
+
+  it('does not show conversations from a different active game', fakeAsync(() => {
+    fixture.componentInstance.players = [new Player('Alice', 1)];
+    api.conversation.and.returnValue(of({ slotKey: 'other', messages: [] }));
+    fixture.detectChanges();
+    tick(0);
+    expect(fixture.componentInstance.conversationSeats).toEqual([]);
+    expect(fixture.componentInstance.conversationError).toContain('active game changed');
+  }));
+
+  it('allows shared-device conversations for human seats and keeps failed drafts', fakeAsync(() => {
+    const control = fixture.componentInstance.control;
+    control.admin.set(false);
+    fixture.componentInstance.players = [new Player('Alice', 1)];
+    api.sendConversation.and.returnValue(throwError(() => new Error('offline')));
+    fixture.detectChanges();
+    tick(0);
+    expect(api.conversation).toHaveBeenCalledOnceWith(1);
+    fixture.componentInstance.selectConversationSeat(1);
+    fixture.componentInstance.conversationText = 'Retry this';
+    fixture.componentInstance.sendConversation();
+    expect(fixture.componentInstance.conversationText).toBe('Retry this');
+    expect(fixture.componentInstance.conversationError).toContain('Could not send');
   }));
 });

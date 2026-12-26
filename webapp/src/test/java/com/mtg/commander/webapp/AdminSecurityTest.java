@@ -12,6 +12,7 @@ import com.mtg.commander.service.AccessRecordService;
 import com.mtg.commander.service.PublicGameEventService;
 import com.mtg.commander.service.HumanScryService;
 import com.mtg.commander.service.HumanInteractionService;
+import com.mtg.commander.service.DiscardDecisionService;
 import com.mtg.commander.repository.AdminMessageTemplateRepository;
 import com.mtg.commander.dto.AiGameDtos;
 import com.mtg.commander.dto.OrchestratorDtos;
@@ -60,7 +61,7 @@ class AdminSecurityTest {
             AdminAiMessageController.class, OrchestratorController.class, ActionProposalController.class,
             AdminAccessController.class, AdminDatabaseBackupController.class, PlayerDecisionController.class,
             PlayerLoginController.class, HumanScryController.class, AdminControlController.class,
-            PlayerInteractionController.class})
+            PlayerInteractionController.class, DiscardDecisionController.class})
     static class TestConfig {
         @Bean
         PlayerSeatService playerSeatService() {
@@ -133,6 +134,11 @@ class AdminSecurityTest {
         }
 
         @Bean
+        DiscardDecisionService discardDecisionService() {
+            return mock(DiscardDecisionService.class);
+        }
+
+        @Bean
         DatabaseBackupService databaseBackupService() {
             return mock(DatabaseBackupService.class);
         }
@@ -171,12 +177,14 @@ class AdminSecurityTest {
     private HumanScryService humanScries;
     @Autowired
     private HumanInteractionService interactions;
+    @Autowired
+    private DiscardDecisionService discards;
 
     private MockMvc mvc;
 
     @BeforeEach
     void setUp() {
-        reset(seatAccess, humanDecisions, interactions, seats);
+        reset(seatAccess, humanDecisions, interactions, seats, discards);
         mvc = MockMvcBuilders.webAppContextSetup(context)
                 .addFilters(context.getBean("springSecurityFilterChain", Filter.class))
                 .build();
@@ -309,6 +317,54 @@ class AdminSecurityTest {
                 .contentType(APPLICATION_JSON).content(layout)).andExpect(status().isOk());
         verify(humanScries).update("game", 1, 7L,
                 new HumanScryService.Layout(0, List.of(), List.of(1L), List.of(2L)));
+    }
+
+    @Test
+    void discardEndpointsEnforceCsrfAndSeatBoundaries() throws Exception {
+        MvcResult login = mvc.perform(post("/api/player/login").contentType(APPLICATION_JSON)
+                        .content("{\"seat\":1,\"pin\":\"1234\"}"))
+                .andExpect(status().isUnauthorized()).andReturn();
+        when(seats.verifyPin(1, "1234")).thenReturn(true);
+        when(seats.listSeats()).thenReturn(List.of(new PlayerSeatDto(1, true, null, true),
+                new PlayerSeatDto(2, false, null, false), new PlayerSeatDto(3, true, null, true)));
+        when(seatAccess.authenticatedPlayerSeat()).thenReturn(1);
+        login = mvc.perform(post("/api/player/login").contentType(APPLICATION_JSON)
+                        .content("{\"seat\":1,\"pin\":\"1234\"}"))
+                .andExpect(status().isOk()).andReturn();
+        MockHttpSession session = (MockHttpSession) login.getRequest().getSession();
+        Cookie xsrf = login.getResponse().getCookie("XSRF-TOKEN");
+        String selection = "{\"version\":0,\"cardIds\":[7]}";
+        String path = "/api/player/discards/12/select";
+        mvc.perform(post(path).session(session).param("slotKey", "game").param("seat", "1")
+                .contentType(APPLICATION_JSON).content(selection)).andExpect(status().isForbidden());
+        mvc.perform(post(path).session(session).cookie(xsrf).header("X-XSRF-TOKEN", xsrf.getValue())
+                .param("slotKey", "game").param("seat", "3").contentType(APPLICATION_JSON).content(selection))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(path).session(session).cookie(xsrf).header("X-XSRF-TOKEN", xsrf.getValue())
+                .param("slotKey", "game").param("seat", "1").contentType(APPLICATION_JSON).content(selection))
+                .andExpect(status().isOk());
+        verify(discards).select("game", 1, 12, new DiscardDecisionService.Selection(0, List.of(7L)));
+
+        mvc.perform(post("/api/admin/discards/12/approve").session(session).cookie(xsrf)
+                .header("X-XSRF-TOKEN", xsrf.getValue()).param("slotKey", "game").param("seat", "1")
+                .contentType(APPLICATION_JSON).content("{\"version\":0}")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/admin/discards").session(session).param("slotKey", "game").param("seat", "2"))
+                .andExpect(status().isForbidden());
+        MvcResult adminLogin = mvc.perform(post("/api/admin/login").contentType(APPLICATION_JSON)
+                .content("{\"password\":\"secret\"}")).andExpect(status().isOk()).andReturn();
+        MockHttpSession adminSession = (MockHttpSession) adminLogin.getRequest().getSession();
+        mvc.perform(get("/api/admin/discards").session(adminSession).param("slotKey", "game").param("seat", "2"))
+                .andExpect(status().isOk());
+        verify(discards).pending("game", 2);
+        when(seats.findSeatByApiKey("ai-key")).thenReturn(Optional.of(2));
+        when(seats.findSeatByApiKey("human-key")).thenReturn(Optional.of(1));
+        mvc.perform(get("/api/ai/v1/me/discards").param("slotKey", "game")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/ai/v1/me/discards").header("X-Api-Key", "human-key").param("slotKey", "game"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/ai/v1/me/discards/12/select").header("X-Api-Key", "ai-key")
+                .param("slotKey", "game").param("seat", "1").contentType(APPLICATION_JSON).content(selection))
+                .andExpect(status().isOk());
+        verify(discards).select("game", 2, 12, new DiscardDecisionService.Selection(0, List.of(7L)));
     }
 
     @Test

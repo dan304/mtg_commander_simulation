@@ -30,6 +30,18 @@
 .message-list { max-height: 75vh; overflow-y: auto; }
 .message, .reply { overflow-wrap: anywhere; border: 1px solid var(--theme-border); border-radius: 6px; padding: 0.75rem; }
 .message { margin-bottom: 0.75rem; background: var(--theme-surface-muted); }
+.text-thread-root, .text-thread-reply {
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--theme-border);
+  border-radius: 6px;
+  padding: 0.75rem;
+  background: var(--theme-surface);
+}
+.text-thread-reply {
+  width: 90%;
+  margin: 0.5rem 0 0.5rem auto;
+}
 .message.access-request { background: #e6f4e8; color: #173d22; border-color: #9dc5a5; }
 .access-request small { color: #355b3d; }
 .access-review { display: grid; gap: 0.5rem; }

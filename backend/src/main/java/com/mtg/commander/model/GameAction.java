@@ -1,0 +1,97 @@
+package com.mtg.commander.model;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import jakarta.persistence.Version;
+import lombok.Getter;
+import lombok.Setter;
+
+import java.time.Instant;
+
+@Entity
+@Table(name = "actions")
+@Getter
+@Setter
+public class GameAction {
+    public enum Type {
+        SCRY, SURVEIL, EXPLORE, DRAW, CREATE_TOKEN, SACRIFICE, SEARCH_IN_DECK, DISCARD,
+        GAIN_LIFE, PAY_LIFE, RETURN_FROM_GRAVEYARD, BOUNCE, EXILE, DESTROY, COUNTERS,
+        HAND_VIEW, LIBRARY_VIEW
+    }
+
+    public enum State {
+        PROPOSED, LEASED, RESPONDED, COMPLETED, TRY_AGAIN, DISMISSED
+    }
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "game_session_id", nullable = false)
+    private Long gameSessionId;
+
+    @Column(name = "player_seat", nullable = false)
+    private int playerSeat;
+
+    @Column(nullable = false)
+    private int amount;
+
+    @Column(name = "minimum_amount", nullable = false)
+    private int minimumAmount;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "action_type", nullable = false, length = 30)
+    private Type type;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "action_state", nullable = false, length = 20)
+    private State state;
+
+    @Column(name = "preview_ids", nullable = false, columnDefinition = "text")
+    private String previewIds = "";
+
+    @Column(name = "stack_ids", nullable = false, columnDefinition = "text")
+    private String stackIds = "";
+
+    @Column(name = "top_ids", nullable = false, columnDefinition = "text")
+    private String topIds = "";
+
+    @Column(name = "bottom_ids", nullable = false, columnDefinition = "text")
+    private String bottomIds = "";
+
+    @Column(name = "message_id")
+    private Long legacyQueueMessageId;
+
+    @Column(name = "game_message_id")
+    private Long gameMessageId;
+
+    @Column(name = "response_message_id")
+    private Long responseMessageId;
+
+    @Column(name = "lease_id")
+    private Long leaseId;
+
+    @Column(name = "lease_use")
+    private Integer leaseUse;
+
+    @Column(name = "resolution_reason", columnDefinition = "text")
+    private String resolutionReason;
+
+    @Column(name = "cleanup_turn")
+    private Integer cleanupTurn;
+
+    @Column(name = "cleanup_waived", nullable = false)
+    private boolean cleanupWaived;
+
+    @Column(name = "created_at", nullable = false)
+    private Instant createdAt;
+
+    @Version
+    private long version;
+}

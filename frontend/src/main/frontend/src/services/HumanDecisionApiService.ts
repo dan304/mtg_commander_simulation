@@ -2,7 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { API_BASE_URL } from '../environments/api';
-import { OrchestratorDecision } from './ActiveGameAdministrationApiService';
+import { GameMessage, GameMessageList, OrchestratorDecision } from './ActiveGameAdministrationApiService';
 
 export interface HumanMessage {
   id: number;
@@ -16,9 +16,9 @@ export interface HumanMessage {
 export class HumanDecisionApiService {
   constructor(private readonly http: HttpClient) {}
 
-  pending(seat: number): Observable<OrchestratorDecision[]> {
+  pending(seat: number, slotKey: string): Observable<OrchestratorDecision[]> {
     return this.http.get<OrchestratorDecision[]>(`${API_BASE_URL}/player/decisions`, {
-      withCredentials: true, params: new HttpParams().set('seat', seat)
+      withCredentials: true, params: new HttpParams().set('seat', seat).set('slotKey', slotKey)
     });
   }
 
@@ -33,6 +33,19 @@ export class HumanDecisionApiService {
     return this.http.get<HumanMessage[]>(`${API_BASE_URL}/player/messages`, {
       withCredentials: true, params: new HttpParams().set('seat', seat)
     });
+  }
+
+  conversation(seat: number): Observable<GameMessageList> {
+    return this.http.get<GameMessageList>(`${API_BASE_URL}/player/messages/conversation`, {
+      withCredentials: true, params: new HttpParams().set('seat', seat)
+    });
+  }
+
+  sendConversation(seat: number, slotKey: string, text: string, parentId: number | null): Observable<GameMessage> {
+    const match = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/);
+    return this.http.post<GameMessage>(`${API_BASE_URL}/player/messages/conversation`,
+      { seat, slotKey, text, parentId },
+      { withCredentials: true, headers: { 'X-XSRF-TOKEN': match ? decodeURIComponent(match[1]) : '' } });
   }
 
   acknowledge(message: HumanMessage): Observable<void> {

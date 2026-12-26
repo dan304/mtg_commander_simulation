@@ -76,9 +76,69 @@ class PostgresOrchestratorMigrationTest {
                 if (!connection.getAutoCommit()) {
                     connection.commit();
                 }
+                int beforeActions = 0;
+                while (beforeActions < changes.size()
+                        && !changes.get(beforeActions).getId().equals("general-actions-from-pending-scries")) {
+                    beforeActions++;
+                }
+                assertThat(beforeActions).isLessThan(changes.size());
+                liquibase.update(beforeActions - beforeOrchestrator, "");
+                statement.execute("INSERT INTO pending_scries "
+                        + "(game_session_id,player_seat,amount,preview_ids,stack_ids,top_ids,bottom_ids,"
+                        + "message_id,completed,created_at,version) "
+                        + "SELECT id,2,3,'11,12,13','13','12','11',42,FALSE,CURRENT_TIMESTAMP,4 "
+                        + "FROM game_sessions WHERE slot_key='upgrade-test'");
+                statement.execute("INSERT INTO pending_scries "
+                        + "(game_session_id,player_seat,amount,preview_ids,stack_ids,top_ids,bottom_ids,"
+                        + "message_id,completed,created_at,version) "
+                        + "SELECT id,3,1,'21','','21','',43,TRUE,CURRENT_TIMESTAMP,2 "
+                        + "FROM game_sessions WHERE slot_key='upgrade-test'");
+                if (!connection.getAutoCommit()) {
+                    connection.commit();
+                }
+                statement.execute("INSERT INTO game_players(name) VALUES ('hand-limit-upgrade')");
+                statement.execute("INSERT INTO player_game_states(game_session_id,player_id,seat,display_name)"
+                        + " SELECT g.id,p.id,1,p.name FROM game_sessions g CROSS JOIN game_players p"
+                        + " WHERE g.slot_key='upgrade-test' AND p.name='hand-limit-upgrade'");
                 liquibase.update("");
                 liquibase.update("");
                 connection.setAutoCommit(true);
+                try (ResultSet rows = statement.executeQuery("SELECT p.maximum_hand_size,g.interaction_revision"
+                        + " FROM player_game_states p JOIN game_sessions g ON g.id=p.game_session_id"
+                        + " WHERE g.slot_key='upgrade-test'")) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getInt(1)).isEqualTo(7);
+                    assertThat(rows.getLong(2)).isZero();
+                }
+                statement.execute("UPDATE player_game_states SET maximum_hand_size=NULL");
+                try (ResultSet rows = statement.executeQuery("SELECT maximum_hand_size FROM player_game_states")) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getObject(1)).isNull();
+                }
+                try (ResultSet rows = statement.executeQuery("SELECT cleanup_turn,cleanup_waived FROM actions")) {
+                    while (rows.next()) {
+                        assertThat(rows.getObject(1)).isNull();
+                        assertThat(rows.getBoolean(2)).isFalse();
+                    }
+                }
+                assertThatThrownBy(() -> statement.execute("UPDATE actions SET lease_id=-1 WHERE player_seat=2"))
+                        .isInstanceOf(SQLException.class);
+                try (ResultSet rows = statement.executeQuery("SELECT action_type,action_state,amount,preview_ids,"
+                        + "stack_ids,top_ids,bottom_ids,message_id,version FROM actions ORDER BY player_seat")) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getString(1)).isEqualTo("SCRY");
+                    assertThat(rows.getString(2)).isEqualTo("LEASED");
+                    assertThat(rows.getInt(3)).isEqualTo(3);
+                    assertThat(rows.getString(4)).isEqualTo("11,12,13");
+                    assertThat(rows.getString(5)).isEqualTo("13");
+                    assertThat(rows.getString(6)).isEqualTo("12");
+                    assertThat(rows.getString(7)).isEqualTo("11");
+                    assertThat(rows.getLong(8)).isEqualTo(42);
+                    assertThat(rows.getLong(9)).isEqualTo(4);
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getString(2)).isEqualTo("COMPLETED");
+                    assertThat(rows.next()).isFalse();
+                }
                 try (ResultSet rows = statement.executeQuery("SELECT summary_text,seat_scoped"
                         + " FROM ai_conversation_summaries")) {
                     assertThat(rows.next()).isTrue();
@@ -114,6 +174,34 @@ class PostgresOrchestratorMigrationTest {
                         .isInstanceOf(SQLException.class);
                 statement.execute("DELETE FROM access_requests WHERE expires_at > CURRENT_TIMESTAMP");
                 try (ResultSet rows = statement.executeQuery("SELECT COUNT(*) FROM ai_admin_queue_items")) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getInt(1)).isZero();
+                }
+                statement.execute("INSERT INTO game_messages "
+                        + "(dtype,game_session_id,message_text,sender,recipient,sent_at,message_status) "
+                        + "SELECT 'GameMessage',id,'Question','ADMIN','PLAYER_1',CURRENT_TIMESTAMP,'SENT' "
+                        + "FROM game_sessions WHERE slot_key='upgrade-test'");
+                statement.execute("INSERT INTO game_messages "
+                        + "(dtype,game_session_id,message_text,sender,recipient,sent_at,message_status,parent_id,rate_counted) "
+                        + "SELECT 'GameMessage',game_session_id,'Reply','PLAYER_1','ADMIN',CURRENT_TIMESTAMP,"
+                        + "'SENT',id,FALSE FROM game_messages WHERE message_text='Question'");
+                statement.execute("UPDATE game_messages SET ai_response_status='FAILED',"
+                        + "ai_response_error='Retry' WHERE message_text='Question'");
+                try (ResultSet rows = statement.executeQuery("SELECT ai_response_status,ai_response_error "
+                        + "FROM game_messages WHERE message_text='Question'")) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getString(1)).isEqualTo("FAILED");
+                    assertThat(rows.getString(2)).isEqualTo("Retry");
+                }
+                try (ResultSet rows = statement.executeQuery("SELECT rate_counted,parent_id IS NOT NULL "
+                        + "FROM game_messages WHERE message_text='Reply'")) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getBoolean(1)).isFalse();
+                    assertThat(rows.getBoolean(2)).isTrue();
+                }
+                statement.execute("DELETE FROM game_messages WHERE game_session_id="
+                        + "(SELECT id FROM game_sessions WHERE slot_key='upgrade-test')");
+                try (ResultSet rows = statement.executeQuery("SELECT COUNT(*) FROM game_messages")) {
                     assertThat(rows.next()).isTrue();
                     assertThat(rows.getInt(1)).isZero();
                 }

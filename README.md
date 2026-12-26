@@ -374,7 +374,7 @@ exactly the reported number of cards. The first mulligan is free. Counts belong 
 Both actions close when game turn 2 begins (after the first player's turn), and an unfinished bottom
 selection blocks that transition. The first turn transition saves the active slot before autosaving Latest.
 After an AI changes cards, reload the active game before saving; stale saves are rejected. The full AI
-request and response formats are in [AI_player_role.skill](docs/AI_player_role.skill).
+request and response formats are in [AI_player_role.skill](docs/summaries/AI_player_role.skill).
 
 The player-state DTO contains its own `id`, the persistent `playerId` (`Long`), `slotKey`,
 game `version`, optional `preparedDeckId`, and a `player` object in the existing frontend shape.

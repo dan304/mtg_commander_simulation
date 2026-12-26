@@ -26,13 +26,15 @@ public class ActiveGameService {
     private final AccessRequestRepository requests;
     private final AccessLeaseRepository leases;
     private final Clock clock;
+    private final ActiveSessionEvents events;
 
     public ActiveGameService(GameSessionRepository gameSessions, AccessRequestRepository requests,
-                             AccessLeaseRepository leases, Clock clock) {
+                             AccessLeaseRepository leases, Clock clock, ActiveSessionEvents events) {
         this.gameSessions = gameSessions;
         this.requests = requests;
         this.leases = leases;
         this.clock = clock;
+        this.events = events;
     }
 
     @Transactional
@@ -57,8 +59,10 @@ public class ActiveGameService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Game session not found."));
         resumePermissions(target, now);
         target.setActiveGame(true);
+        target.setInteractionRevision(target.getInteractionRevision() + 1);
         target.setInactiveSince(null);
         gameSessions.saveAndFlush(target);
+        events.changed();
     }
 
     @Transactional
@@ -73,6 +77,21 @@ public class ActiveGameService {
             active.setInactiveSince(now);
         });
         gameSessions.flush();
+        events.changed();
+    }
+
+    public void interactionsReplaced(GameSession session) {
+        session.setInteractionRevision(session.getInteractionRevision() + 1);
+        if (session.isActiveGame()) {
+            events.changed();
+        }
+    }
+
+    public void validateInteractionKey(GameSession session, String interactionKey) {
+        if (interactionKey != null && (!session.isActiveGame() || !interactionKey.equals(ActiveSessionEvents.key(session)))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "The active session changed. Reload the game before saving.");
+        }
     }
 
     @Transactional

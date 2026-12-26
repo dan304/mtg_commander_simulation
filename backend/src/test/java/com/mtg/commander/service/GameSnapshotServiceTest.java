@@ -21,7 +21,7 @@ class GameSnapshotServiceTest {
     private final EntityManager entityManager = mock(EntityManager.class);
     private final FreshGameInitializer initializer = mock(FreshGameInitializer.class);
     private final GameSnapshotService service = new GameSnapshotService(
-            sessions, players, states, entityManager, initializer);
+            sessions, players, states, entityManager, initializer, mock(GameActionCopyService.class));
 
     @Test
     void preservesRulesAndCardFlagsInSnapshot() {

@@ -1,11 +1,12 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { of, Subject, throwError } from 'rxjs';
 import { MessageService } from 'primeng/api';
-import { ActiveGameAdministrationApiService } from '../../services/ActiveGameAdministrationApiService';
+import { ActiveGameAdministrationApiService, GameMessage } from '../../services/ActiveGameAdministrationApiService';
 import { PlayerSeatApiService } from '../../services/PlayerSeatApiService';
 import { AdminAuthService } from '../../services/AdminAuthService';
 import { SharedService } from '../shared.service';
 import { ActiveGameAdministrationComponent } from './active-game-administration.component';
+import { ActiveSessionService, ActiveSessionState } from '../../services/ActiveSessionService';
 
 describe('ActiveGameAdministrationComponent', () => {
   let api: jasmine.SpyObj<ActiveGameAdministrationApiService>;
@@ -14,9 +15,14 @@ describe('ActiveGameAdministrationComponent', () => {
   let messageService: jasmine.SpyObj<MessageService>;
   let sharedService: jasmine.SpyObj<SharedService>;
   let component: ActiveGameAdministrationComponent;
+  let sessionChanges: Subject<ActiveSessionState>;
+  const response: GameMessage = {
+    id: 1, gameSessionId: 1, text: 'Message', sender: 'ADMIN', recipient: 'PLAYER_2',
+    recipientPlayerId: 2, sentAt: '', status: 'SENT', parentId: null, aiResponseStatus: 'PENDING'
+  };
 
   beforeEach(() => {
-    api = jasmine.createSpyObj('api', ['listTemplates', 'getActiveGame', 'sendMessage']);
+    api = jasmine.createSpyObj('api', ['listTemplates', 'getActiveGame', 'sendTextMessage']);
     seats = jasmine.createSpyObj('seats', ['listSeats']);
     adminAuth = jasmine.createSpyObj('adminAuth', ['checkAuth'], { isAdminAuthenticated$: of(true), isAdminAuthenticated: true });
     messageService = jasmine.createSpyObj('messageService', ['add']);
@@ -27,7 +33,9 @@ describe('ActiveGameAdministrationComponent', () => {
     }));
     sharedService = jasmine.createSpyObj('sharedService', ['getSaveSlots', 'deleteSaveSlot']);
     sharedService.getSaveSlots.and.returnValue(of([]));
-    component = new ActiveGameAdministrationComponent(api, seats, adminAuth, messageService, sharedService);
+    sessionChanges = new Subject<ActiveSessionState>();
+    component = new ActiveGameAdministrationComponent(api, seats, adminAuth, messageService, sharedService,
+      { changes: sessionChanges } as ActiveSessionService);
     component.ngOnInit();
   });
 
@@ -43,25 +51,25 @@ describe('ActiveGameAdministrationComponent', () => {
   it('posts the edited message and reports an error without losing the draft', () => {
     component.targetSeat = 2;
     component.message = 'Edited draft';
-    api.sendMessage.and.returnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
+    api.sendTextMessage.and.returnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
     component.send();
-    expect(api.sendMessage).toHaveBeenCalledOnceWith(2, 'Edited draft');
+    expect(api.sendTextMessage).toHaveBeenCalledOnceWith('save', 2, 'Edited draft', null);
     expect(component.sendError).toContain('Could not send');
     expect(component.message).toBe('Edited draft');
     expect(component.sending).toBeFalse();
   });
 
   it('prevents duplicate submissions while accepting new messages after the request completes', () => {
-    const request = new Subject<unknown>();
-    api.sendMessage.and.returnValues(request, of({ queueItemId: 2 }));
+    const request = new Subject<GameMessage>();
+    api.sendTextMessage.and.returnValues(request, of(response));
     component.queueComponent = jasmine.createSpyObj('queue', ['refresh']);
     component.targetSeat = 2;
     component.message = 'First';
     component.send();
     expect(component.sending).toBeTrue();
     component.send();
-    expect(api.sendMessage).toHaveBeenCalledTimes(1);
-    request.next({ queueItemId: 1 });
+    expect(api.sendTextMessage).toHaveBeenCalledTimes(1);
+    request.next(response);
     request.complete();
     expect(component.sending).toBeFalse();
     expect(component.message).toBe('');
@@ -69,27 +77,27 @@ describe('ActiveGameAdministrationComponent', () => {
     expect(component.queueComponent!.refresh).toHaveBeenCalledTimes(1);
     component.message = 'Second';
     component.send();
-    expect(api.sendMessage).toHaveBeenCalledTimes(2);
-    expect(api.sendMessage).toHaveBeenCalledWith(2, 'Second');
+    expect(api.sendTextMessage).toHaveBeenCalledTimes(2);
+    expect(api.sendTextMessage).toHaveBeenCalledWith('save', 2, 'Second', null);
     expect(component.queueComponent!.refresh).toHaveBeenCalledTimes(2);
   });
 
   it('preserves edits made during an accepted request', () => {
-    const request = new Subject<unknown>();
-    api.sendMessage.and.returnValue(request);
+    const request = new Subject<GameMessage>();
+    api.sendTextMessage.and.returnValue(request);
     component.targetSeat = 2;
     component.message = 'Original';
     component.send();
     component.message = 'New draft';
-    request.next({});
+    request.next(response);
     request.complete();
     expect(component.message).toBe('New draft');
     expect(component.sending).toBeFalse();
   });
 
   it('preserves a draft edited back to its original value while sending', () => {
-    const request = new Subject<unknown>();
-    api.sendMessage.and.returnValue(request);
+    const request = new Subject<GameMessage>();
+    api.sendTextMessage.and.returnValue(request);
     component.targetSeat = 2;
     component.message = 'Original';
     component.send();
@@ -97,14 +105,14 @@ describe('ActiveGameAdministrationComponent', () => {
     component.markDraftEdited();
     component.message = 'Original';
     component.markDraftEdited();
-    request.next({});
+    request.next(response);
     request.complete();
     expect(component.message).toBe('Original');
   });
 
   it('preserves edits made during a failed request and permits retry', () => {
-    const request = new Subject<unknown>();
-    api.sendMessage.and.returnValues(request, of({}));
+    const request = new Subject<GameMessage>();
+    api.sendTextMessage.and.returnValues(request, of(response));
     component.targetSeat = 2;
     component.message = 'Original';
     component.send();
@@ -114,18 +122,50 @@ describe('ActiveGameAdministrationComponent', () => {
     expect(component.sendError).toContain('offline');
     expect(component.sending).toBeFalse();
     component.send();
-    expect(api.sendMessage).toHaveBeenCalledWith(2, 'New draft');
+    expect(api.sendTextMessage).toHaveBeenCalledWith('save', 2, 'New draft', null);
   });
 
   it('sends messages to human seats and rejects empty messages', () => {
-    api.sendMessage.and.returnValue(of({}));
+    api.sendTextMessage.and.returnValue(of(response));
     component.targetSeat = 1;
     component.message = 'Hello';
     component.send();
-    expect(api.sendMessage).toHaveBeenCalledOnceWith(1, 'Hello');
+    expect(api.sendTextMessage).toHaveBeenCalledOnceWith('save', 1, 'Hello', null);
     component.targetSeat = 2;
     component.message = '  ';
     component.send();
-    expect(api.sendMessage).toHaveBeenCalledTimes(1);
+    expect(api.sendTextMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the draft if no active game is loaded', () => {
+    component.game = null;
+    component.targetSeat = 2;
+    component.message = 'Draft';
+    component.send();
+    expect(api.sendTextMessage).not.toHaveBeenCalled();
+    expect(component.message).toBe('Draft');
+    expect(component.sendError).toContain('active game');
+  });
+
+  it('keeps the draft when the loaded game changes before a send completes', () => {
+    const request = new Subject<GameMessage>();
+    api.sendTextMessage.and.returnValue(request);
+    component.targetSeat = 2;
+    component.message = 'Draft';
+    component.send();
+    component.game = { ...component.game!, slotKey: 'another-save' };
+    request.next(response);
+    request.complete();
+    expect(component.message).toBe('Draft');
+  });
+
+  it('reports an immediately failed AI delivery without sending the message again', () => {
+    api.sendTextMessage.and.returnValue(of({ ...response, aiResponseStatus: 'FAILED' }));
+    component.targetSeat = 2;
+    component.message = 'Draft';
+    component.send();
+    expect(component.message).toBe('');
+    expect(component.sendStatus).toContain('Retry');
+    expect(api.sendTextMessage).toHaveBeenCalledTimes(1);
   });
 });

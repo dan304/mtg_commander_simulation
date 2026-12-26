@@ -49,6 +49,7 @@ public class ActionProposalService {
     private final BattlefieldFeatureService battlefield;
     private final AiLeaseService leases;
     private final HumanInteractionService humanInteractions;
+    private final DiscardDecisionService discards;
 
     public ActionProposalService(ActiveGameService activeGames,
                                  OrchestratorService orchestratorService,
@@ -57,7 +58,8 @@ public class ActionProposalService {
                                  Clock clock,
                                  ObjectMapper objectMapper, EntityManager entityManager,
                                  PublicGameEventService publicEvents, BattlefieldFeatureService battlefield,
-                                 AiLeaseService leases, HumanInteractionService humanInteractions) {
+                                 AiLeaseService leases, HumanInteractionService humanInteractions,
+                                 DiscardDecisionService discards) {
         this.activeGames = activeGames;
         this.orchestratorService = orchestratorService;
         this.decisionQueueRepository = decisionQueueRepository;
@@ -69,6 +71,7 @@ public class ActionProposalService {
         this.battlefield = battlefield;
         this.leases = leases;
         this.humanInteractions = humanInteractions;
+        this.discards = discards;
     }
 
     /**
@@ -557,10 +560,13 @@ public class ActionProposalService {
             case "BEGINNING_COMBAT" -> "Combat";
             case "MAIN_PHASE_2" -> "Main 2";
             case "END_STEP" -> "End Step";
+            case "CLEANUP" -> "Cleanup";
             default -> throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED,
                     "The game does not represent that phase; the proposal remains pending.");
         };
+        discards.requireCleanupResolved(game, phase, game.getTurnNumber(), player.getPlayerId());
         game.setCurrentPhase(phase);
+        discards.ensureCleanup(game);
         publicEvents.recordAutomatic(game, "Player " + player.getPlayerId() + " advanced to " + phase + ".");
     }
 
@@ -593,6 +599,19 @@ public class ActionProposalService {
                         "Decision not found"));
 
         boolean humanInteraction = isHumanInteraction(item);
+        if (item.getActionPayload() != null) {
+            try {
+                JsonNode payload = objectMapper.readTree(item.getActionPayload());
+                if ("LIBRARY_CHOICE".equals(payload.path("action").asText())) {
+                    leases.rejectLibraryChoice(payload.required("leaseId").longValue(), item.getPlayerSeat(),
+                            objectMapper.readerForListOf(Long.class).readValue(payload.required("keep")),
+                            objectMapper.readerForListOf(Long.class).readValue(payload.required("other")),
+                            rejectionReason.trim());
+                }
+            } catch (IOException | IllegalArgumentException exception) {
+                throw new IllegalStateException("The stored library choice is invalid.", exception);
+            }
+        }
         LOG.info("Admin rejected action proposal {}: {}", decisionId, rejectionReason);
 
         // Resolve the decision as rejected

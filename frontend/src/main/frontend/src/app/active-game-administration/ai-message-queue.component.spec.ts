@@ -2,21 +2,27 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { of, Subject, throwError } from 'rxjs';
 import { AiAdminQueue, AiQueueItem } from '../../entities/AiAdminQueue';
-import { ActiveGameAdministrationApiService } from '../../services/ActiveGameAdministrationApiService';
+import { ActiveGameAdministrationApiService, GameMessage } from '../../services/ActiveGameAdministrationApiService';
 import { AiAccessAdminApiService } from '../../services/AiAccessAdminApiService';
 import { AccessScope } from '../../enums/AccessScope';
 import { AccessRequestStatus } from '../../enums/AccessRequestStatus';
 import { AiMessageQueueComponent } from './ai-message-queue.component';
 import { ActiveGameAdministrationModule } from './active-game-administration.module';
+import { ActiveSessionService, ActiveSessionState } from '../../services/ActiveSessionService';
+import { DiscardDecisionApiService } from '../../services/DiscardDecisionApiService';
+import { AdminAuthService } from '../../services/AdminAuthService';
+import { PlayerControlService } from '../../services/PlayerControlService';
 
 describe('AiMessageQueueComponent', () => {
   let api: jasmine.SpyObj<ActiveGameAdministrationApiService>;
   let accessApi: jasmine.SpyObj<AiAccessAdminApiService>;
   let component: AiMessageQueueComponent;
   let item: AiQueueItem;
+  let sessionChanges: Subject<ActiveSessionState>;
 
   beforeEach(() => {
-    api = jasmine.createSpyObj('api', ['listQueue', 'acknowledgeQueueItem', 'replyToQueueItem', 'deleteAllQueueItems']);
+    api = jasmine.createSpyObj('api', ['listQueue', 'listTextMessages', 'sendTextMessage', 'retryTextMessage',
+      'acknowledgeQueueItem', 'replyToQueueItem', 'deleteAllQueueItems']);
     accessApi = jasmine.createSpyObj('accessApi', ['decideFromQueue']);
     item = {
       id: 8, senderSeat: 2, kind: 'DECISION', move: null,
@@ -24,9 +30,40 @@ describe('AiMessageQueueComponent', () => {
       acknowledged: false, status: 'COMPLETED', createdAt: '2026-01-01T00:00:00Z', replies: [], turnNumber: 1
     };
     api.listQueue.and.returnValue(of({ slotKey: 'save-a', currentTurn: 1, items: [item] }));
-    component = new AiMessageQueueComponent(api, accessApi);
+    api.listTextMessages.and.returnValue(of({ slotKey: 'save-a', messages: [] }));
+    sessionChanges = new Subject<ActiveSessionState>();
+    component = new AiMessageQueueComponent(api, accessApi, { changes: sessionChanges } as ActiveSessionService);
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: ActiveSessionService, useValue: { changes: sessionChanges } },
+        { provide: DiscardDecisionApiService,
+          useValue: { pending: () => of([]), handLimit: () => of({ maximum: 7 }), seats: () => of([1, 2, 3, 4]) } },
+        { provide: AdminAuthService, useValue: { isAdminAuthenticated: true, isAdminAuthenticated$: of(true) } },
+        { provide: PlayerControlService, useValue: { canUseSeat: () => true } }
+      ]
+    });
     component.aiSeats = [{ seat: 2, human: false }, { seat: 3, human: false }];
   });
+
+  it('cancels old same-slot responses and clears drafts immediately on a session change', fakeAsync(() => {
+    const oldQueue = new Subject<AiAdminQueue>();
+    api.listQueue.and.returnValue(oldQueue);
+    component.ngOnInit();
+    tick(0);
+    component.newText = 'Old draft';
+    component.textDrafts[5] = 'Old reply';
+    api.listQueue.and.returnValue(of({ slotKey: 'save-a', currentTurn: 1, items: [] }));
+    sessionChanges.next({ slotKey: 'save-a', interactionKey: '2:1', connected: true });
+    oldQueue.next({ slotKey: 'save-a', currentTurn: 1, items: [item] });
+    expect(component.queue?.items).toEqual([]);
+    expect(component.newText).toBe('');
+    expect(component.textDrafts).toEqual({});
+    sessionChanges.next({ slotKey: null, interactionKey: null, connected: false });
+    expect(component.queue).toBeNull();
+    expect(component.threads).toEqual([]);
+    expect(component.loadError).toContain('disconnected');
+    component.ngOnDestroy();
+  }));
 
   it('acknowledges outstanding messages and refreshes the queue', fakeAsync(() => {
     api.acknowledgeQueueItem.and.returnValue(of(undefined));
@@ -88,6 +125,96 @@ describe('AiMessageQueueComponent', () => {
     oldRequest.next({ slotKey: 'stale', currentTurn: 1, items: [] });
     expect(api.listQueue).toHaveBeenCalledTimes(2);
     expect(component.queue).toEqual(latestQueue);
+    component.ngOnDestroy();
+  }));
+
+  it('groups direct replies with their topic and sends replies to the selected parent', fakeAsync(() => {
+    const root: GameMessage = {
+      id: 1, gameSessionId: 1, text: 'Topic', sender: 'ADMIN', recipient: 'PLAYER_2',
+      recipientPlayerId: 2, sentAt: '', status: 'ANSWERED', parentId: null
+    };
+    const reply: GameMessage = {
+      ...root, id: 2, text: 'Answer', sender: 'PLAYER_2', recipient: 'ADMIN',
+      recipientPlayerId: null, parentId: 1
+    };
+    const other = { ...root, id: 3, text: 'Other topic', parentId: null };
+    api.listTextMessages.and.returnValue(of({ slotKey: 'save-a', messages: [root, reply, other] }));
+    api.sendTextMessage.and.returnValue(of(root));
+    component.ngOnInit();
+    tick(0);
+    expect(component.threads).toEqual([[other], [root, reply]]);
+    component.sendText(2, 'Follow-up', 2);
+    expect(api.sendTextMessage).toHaveBeenCalledOnceWith('save-a', 2, 'Follow-up', 2);
+    component.ngOnDestroy();
+  }));
+
+  it('renders each reply at the same width, narrower than the thread root', fakeAsync(() => {
+    const root: GameMessage = {
+      id: 1, gameSessionId: 1, text: 'Topic', sender: 'ADMIN', recipient: 'PLAYER_2',
+      recipientPlayerId: 2, sentAt: '', status: 'ANSWERED', parentId: null
+    };
+    const reply: GameMessage = {
+      ...root, id: 2, sender: 'PLAYER_2', recipient: 'ADMIN', recipientPlayerId: null, parentId: 1
+    };
+    const followUp: GameMessage = { ...root, id: 3, parentId: 2 };
+    api.listTextMessages.and.returnValue(of({ slotKey: 'save-a', messages: [root, reply, followUp] }));
+    TestBed.configureTestingModule({
+      imports: [ActiveGameAdministrationModule],
+      providers: [{ provide: ActiveGameAdministrationApiService, useValue: api },
+        { provide: AiAccessAdminApiService, useValue: accessApi }]
+    });
+    const fixture = TestBed.createComponent(AiMessageQueueComponent);
+    fixture.detectChanges();
+    tick(0);
+    fixture.detectChanges();
+    const start = fixture.nativeElement.querySelector('.text-thread-root') as HTMLElement;
+    const responses = fixture.nativeElement.querySelectorAll('.text-thread-reply') as NodeListOf<HTMLElement>;
+    expect(responses.length).toBe(2);
+    const startWidth = start.getBoundingClientRect().width;
+    const firstWidth = responses[0].getBoundingClientRect().width;
+    expect(startWidth).toBeGreaterThan(0);
+    expect(firstWidth).toBeLessThan(startWidth);
+    expect(responses[1].getBoundingClientRect().width).toBeCloseTo(firstWidth, 2);
+    fixture.destroy();
+  }));
+
+  it('shows a failed AI response and retries its original message', fakeAsync(() => {
+    const failed: GameMessage = {
+      id: 1, gameSessionId: 1, text: 'Topic', sender: 'ADMIN', recipient: 'PLAYER_2',
+      recipientPlayerId: 2, sentAt: '', status: 'SENT', parentId: null,
+      aiResponseStatus: 'FAILED', aiResponseError: 'Ollama unavailable'
+    };
+    api.listTextMessages.and.returnValue(of({ slotKey: 'save-a', messages: [failed] }));
+    api.retryTextMessage.and.returnValue(of({ ...failed, aiResponseStatus: 'PENDING' }));
+    TestBed.configureTestingModule({
+      imports: [ActiveGameAdministrationModule],
+      providers: [{ provide: ActiveGameAdministrationApiService, useValue: api },
+        { provide: AiAccessAdminApiService, useValue: accessApi }]
+    });
+    const fixture = TestBed.createComponent(AiMessageQueueComponent);
+    fixture.detectChanges();
+    tick(0);
+    fixture.detectChanges();
+    const message = fixture.nativeElement.querySelector('.text-thread-root') as HTMLElement;
+    expect(message.textContent).toContain('Ollama unavailable');
+    message.querySelector<HTMLButtonElement>('button')!.click();
+    expect(api.retryTextMessage).toHaveBeenCalledOnceWith('save-a', 1);
+    fixture.destroy();
+  }));
+
+  it('rejects mismatched game loads and clears drafts after changing games', fakeAsync(() => {
+    component.ngOnInit();
+    tick(0);
+    component.newText = 'Old draft';
+    component.textDrafts[1] = 'Old reply';
+    api.listTextMessages.and.returnValue(of({ slotKey: 'save-b', messages: [] }));
+    component.refresh();
+    expect(component.queue).toBeNull();
+    expect(component.loadError).toContain('active game changed');
+    api.listQueue.and.returnValue(of({ slotKey: 'save-b', currentTurn: 1, items: [] }));
+    component.refresh();
+    expect(component.newText).toBe('');
+    expect(component.textDrafts).toEqual({});
     component.ngOnDestroy();
   }));
 

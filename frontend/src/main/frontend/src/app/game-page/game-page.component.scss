@@ -155,6 +155,24 @@ body {
   min-width: 0;
 }
 
+.hand-command-row {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.hand-area {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.command-zone-area {
+  flex: 0 0 166px;
+  width: 166px;
+  min-width: 0;
+}
+
 .player-section {
   margin-bottom: 6px;
 }

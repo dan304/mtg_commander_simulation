@@ -6,7 +6,7 @@ import { cardArtPreviewPosition } from '../card-art';
 import { CardArtPreviewCacheService } from '../card-art-preview-cache.service';
 import type { PlayCardSubmission } from '../card-play-dialog/card-play-dialog.component';
 
-export type CardAreaKey = 'hand' | 'battlefield' | 'graveyard' | 'exiled' | 'lands';
+export type CardAreaKey = 'hand' | 'battlefield' | 'graveyard' | 'exiled' | 'lands' | 'commandZone';
 
 export interface CardDragStartedEvent {
   card: Card;
@@ -45,6 +45,7 @@ export class CardAreaComponent implements OnDestroy {
   @ViewChild('cardStrip') cardStripRef!: ElementRef<HTMLDivElement>;
 
   @Input() areaTitle = 'Cards';
+  @Input() compact = false;
   @Input() areaKey: CardAreaKey = 'hand';
   @Input() playerId = 0;
   @Input() playerName = '';
@@ -237,6 +238,7 @@ export class CardAreaComponent implements OnDestroy {
   }
 
   openPlayDialog(): void {
+    if (this.compact) {return;}
     this.playFromDeck = false;
     this.showPlayDialog = true;
   }

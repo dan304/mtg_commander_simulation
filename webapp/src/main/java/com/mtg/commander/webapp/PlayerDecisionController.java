@@ -36,9 +36,9 @@ public class PlayerDecisionController {
     public record Reply(int seat, String slotKey, String message, Integer optionNumber) { }
 
     @GetMapping
-    public List<OrchestratorDtos.DecisionView> pending(@RequestParam int seat) {
+    public List<OrchestratorDtos.DecisionView> pending(@RequestParam int seat, @RequestParam String slotKey) {
         requireSeat(seat);
-        return decisions.pendingForSeat(seat).stream()
+        return decisions.pendingForSeat(seat, slotKey).stream()
                 .filter(item -> DecisionQueueItem.STATUS_WAITING.equals(item.status())
                         && item.messageQueueItemId() != null && !item.actionProposal())
                 .toList();
@@ -59,7 +59,7 @@ public class PlayerDecisionController {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A message of at most 4000 characters is required.");
             }
             requireSeat(body.seat());
-            OrchestratorDtos.DecisionView decision = decisions.pendingForSeat(body.seat()).stream()
+            OrchestratorDtos.DecisionView decision = decisions.pendingForSeat(body.seat(), body.slotKey()).stream()
                     .filter(item -> item.id() == decisionId && DecisionQueueItem.STATUS_WAITING.equals(item.status())
                             && item.messageQueueItemId() != null && !item.actionProposal())
                     .findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Decision not found."));

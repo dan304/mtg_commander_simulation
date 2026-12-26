@@ -1,4 +1,4 @@
-<section class="card-area">
+<section class="card-area" [class.compact]="compact">
   <button
     type="button"
     class="area-toggle"
@@ -13,12 +13,14 @@
 
   @if (expanded) {
     <div class="area-content">
+      @if (!compact) {
       <input
         class="card-search"
         type="search"
         [attr.aria-label]="'Search ' + areaTitle + ' cards by name'"
         placeholder="Search cards by name"
         (input)="updateSearch($event)">
+      }
         <div
           #cardStrip
           class="card-strip"
@@ -29,6 +31,7 @@
           (dragenter)="enterCardDropArea($event)"
           (dragleave)="leaveCardDropArea()"
           (drop)="dropCard($event)">
+          @if (!compact) {
           <button
             type="button"
             class="play-card-box"
@@ -38,6 +41,7 @@
             <span class="play-plus-symbol" aria-hidden="true">+</span>
             <span class="play-card-label">Play...</span>
           </button>
+          }
           @for (card of filteredCards; track card) {
             <app-card-box
               [card]="card"

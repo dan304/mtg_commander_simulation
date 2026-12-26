@@ -12,12 +12,12 @@ describe('ActiveGameAdministrationApiService', () => {
     const game = http.expectOne('http://localhost:8082/api/admin/active-game');
     expect(game.request.withCredentials).toBeTrue();
     game.flush({ slotKey: 'save', turnNumber: 1, currentPhase: 'UPKEEP', currentPlayerId: 2, version: 3 });
-    service.sendMessage(3, 'Edited message').subscribe();
-    const request = http.expectOne('http://localhost:8082/api/admin/ai/messages');
+    service.sendTextMessage('save', 3, 'Edited message', null).subscribe();
+    const request = http.expectOne('http://localhost:8082/api/admin/messages');
     expect(request.request.method).toBe('POST');
-    expect(request.request.body).toEqual({ targetSeat: 3, message: 'Edited message' });
+    expect(request.request.body).toEqual({ slotKey: 'save', seat: 3, text: 'Edited message', parentId: null });
     expect(request.request.withCredentials).toBeTrue();
-    request.flush({ queueItemId: 1, kind: 'MOVE' }, { status: 202, statusText: 'Accepted' });
+    request.flush({ id: 1, aiResponseStatus: 'PENDING' }, { status: 201, statusText: 'Created' });
     http.verify();
   });
 });

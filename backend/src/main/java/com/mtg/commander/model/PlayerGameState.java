@@ -57,6 +57,17 @@ public class PlayerGameState {
     @Column(name = "poison_counters", nullable = false)
     private int poisonCounters;
 
+    @Column(name = "maximum_hand_size")
+    private Integer maximumHandSize = 7;
+
+    public Integer getMaximumHandSize() {
+        return maximumHandSize;
+    }
+
+    public void setMaximumHandSize(Integer maximumHandSize) {
+        this.maximumHandSize = maximumHandSize;
+    }
+
     @Column(name = "mulligan_count", nullable = false)
     private int mulliganCount;
 

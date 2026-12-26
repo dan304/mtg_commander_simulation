@@ -1356,4 +1356,105 @@
         <sql>ALTER TABLE decision_history ADD CONSTRAINT decision_history_result_check
              CHECK (result IN ('APPROVED', 'REJECTED', 'TIMEOUT', 'COMPLETED'))</sql>
     </changeSet>
+    <changeSet id="general-game-messages" author="copilot">
+        <createTable tableName="game_messages">
+            <column name="id" type="BIGINT" autoIncrement="true"><constraints primaryKey="true" nullable="false"/></column>
+            <column name="dtype" type="VARCHAR(31)"><constraints nullable="false"/></column>
+            <column name="game_session_id" type="BIGINT"><constraints nullable="false" references="game_sessions(id)" foreignKeyName="fk_game_message_session" deleteCascade="true"/></column>
+            <column name="message_text" type="TEXT"><constraints nullable="false"/></column>
+            <column name="sender" type="VARCHAR(20)"><constraints nullable="false"/></column>
+            <column name="recipient" type="VARCHAR(20)"><constraints nullable="false"/></column>
+            <column name="recipient_player_id" type="INTEGER"/>
+            <column name="sent_at" type="TIMESTAMP WITH TIME ZONE"><constraints nullable="false"/></column>
+            <column name="message_status" type="VARCHAR(20)"><constraints nullable="false"/></column>
+            <column name="parent_id" type="BIGINT"/>
+        </createTable>
+        <addForeignKeyConstraint constraintName="fk_game_message_parent" baseTableName="game_messages"
+                                 baseColumnNames="parent_id" referencedTableName="game_messages"
+                                 referencedColumnNames="id"/>
+        <createIndex tableName="game_messages" indexName="idx_game_messages_session_sender_time">
+            <column name="game_session_id"/><column name="sender"/><column name="sent_at"/>
+        </createIndex>
+        <createIndex tableName="game_messages" indexName="idx_game_messages_sender_time">
+            <column name="sender"/><column name="sent_at"/>
+        </createIndex>
+    </changeSet>
+    <changeSet id="game-message-copy-rate-count" author="copilot">
+        <addColumn tableName="game_messages">
+            <column name="rate_counted" type="BOOLEAN" defaultValueBoolean="true">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+    <changeSet id="game-message-ai-response" author="copilot">
+        <addColumn tableName="game_messages">
+            <column name="ai_response_status" type="VARCHAR(20)"/>
+            <column name="ai_response_error" type="VARCHAR(1000)"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="general-actions-from-pending-scries" author="copilot">
+        <renameTable oldTableName="pending_scries" newTableName="actions"/>
+        <addColumn tableName="actions">
+            <column name="action_type" type="VARCHAR(30)" defaultValue="SCRY">
+                <constraints nullable="false"/>
+            </column>
+            <column name="action_state" type="VARCHAR(20)" defaultValue="LEASED">
+                <constraints nullable="false"/>
+            </column>
+            <column name="game_message_id" type="BIGINT"/>
+        </addColumn>
+        <sql>UPDATE actions SET action_state = 'COMPLETED' WHERE completed = TRUE</sql>
+        <dropColumn tableName="actions" columnName="completed"/>
+        <dropNotNullConstraint tableName="actions" columnName="message_id" columnDataType="BIGINT"/>
+        <addForeignKeyConstraint constraintName="fk_action_game_message" baseTableName="actions"
+                                 baseColumnNames="game_message_id" referencedTableName="game_messages"
+                                 referencedColumnNames="id"/>
+        <createIndex tableName="actions" indexName="idx_actions_session_seat_type_state">
+            <column name="game_session_id"/><column name="player_seat"/>
+            <column name="action_type"/><column name="action_state"/>
+        </createIndex>
+    </changeSet>
+    <changeSet id="discard-action-details" author="copilot">
+        <addColumn tableName="actions">
+            <column name="minimum_amount" type="INT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="response_message_id" type="BIGINT"/>
+            <column name="resolution_reason" type="TEXT"/>
+        </addColumn>
+        <addForeignKeyConstraint constraintName="fk_action_response_message" baseTableName="actions"
+                                 baseColumnNames="response_message_id" referencedTableName="game_messages"
+                                 referencedColumnNames="id"/>
+    </changeSet>
+    <changeSet id="scry-action-lease-link" author="copilot">
+        <addColumn tableName="actions">
+            <column name="lease_id" type="BIGINT"/>
+            <column name="lease_use" type="INT"/>
+        </addColumn>
+        <addForeignKeyConstraint constraintName="fk_action_lease" baseTableName="actions"
+                                 baseColumnNames="lease_id" referencedTableName="access_leases"
+                                 referencedColumnNames="id"/>
+        <createIndex tableName="actions" indexName="idx_action_lease_use" unique="true">
+            <column name="lease_id"/>
+            <column name="lease_use"/>
+        </createIndex>
+    </changeSet>
+    <changeSet id="active-session-interaction-revision" author="copilot">
+        <addColumn tableName="game_sessions">
+            <column name="interaction_revision" type="BIGINT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+    <changeSet id="cleanup-hand-size-actions" author="copilot">
+        <addColumn tableName="player_game_states">
+            <column name="maximum_hand_size" type="INT" defaultValueNumeric="7"/>
+        </addColumn>
+        <addColumn tableName="actions">
+            <column name="cleanup_turn" type="INT"/>
+            <column name="cleanup_waived" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
 </databaseChangeLog>

@@ -33,6 +33,7 @@ public class ContextAssemblyService {
     private final PublicGameEventService publicEvents;
     private final ObjectMapper objectMapper;
     private final AiLeaseService leases;
+    private final DiscardDecisionService discards;
 
     public ContextAssemblyService(ActiveGameService activeGames,
                                   AiGameInformationService gameInformation,
@@ -41,7 +42,7 @@ public class ContextAssemblyService {
                                   AiConversationService aiConversationService,
                                   PublicGameEventService publicEvents,
                                   ObjectMapper objectMapper,
-                                  AiLeaseService leases) {
+                                  AiLeaseService leases, DiscardDecisionService discards) {
         this.activeGames = activeGames;
         this.gameInformation = gameInformation;
         this.decisionHistory = decisionHistory;
@@ -50,6 +51,7 @@ public class ContextAssemblyService {
         this.publicEvents = publicEvents;
         this.objectMapper = objectMapper;
         this.leases = leases;
+        this.discards = discards;
     }
 
     /**
@@ -61,15 +63,21 @@ public class ContextAssemblyService {
     @Transactional(readOnly = true)
     public String assembleContext(DecisionView currentDecision) {
         return assemble(currentDecision.gameSessionId(), currentDecision.playerSeat(),
-                currentDecision.decisionReason(), currentDecision);
+                currentDecision.decisionReason(), currentDecision, null);
     }
 
     @Transactional(readOnly = true)
     public String assembleMessage(Long gameSessionId, int playerSeat, String message) {
-        return assemble(gameSessionId, playerSeat, message, null);
+        return assemble(gameSessionId, playerSeat, message, null, null);
     }
 
-    private String assemble(Long gameSessionId, int playerSeat, String message, DecisionView currentDecision) {
+    @Transactional(readOnly = true)
+    public String assembleMessage(Long gameSessionId, int playerSeat, String message, Long excludedMessageId) {
+        return assemble(gameSessionId, playerSeat, message, null, excludedMessageId);
+    }
+
+    private String assemble(Long gameSessionId, int playerSeat, String message, DecisionView currentDecision,
+                            Long excludedMessageId) {
         if (playerSeat < 1 || playerSeat > PlayerSeatService.SEAT_COUNT) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid player seat.");
         }
@@ -105,7 +113,9 @@ public class ContextAssemblyService {
         List<ManaPayment.ManaSource> myManaBase = usesMtgMana ? getMyManaBase(game, playerSeat) : List.of();
         String longTermSummary = aiConversationService.getSummary(game.getId(), playerSeat);
         String privateNote = aiMemoryService.getNote(game.getId(), playerSeat).content();
-        List<ConversationItem> recentConversation = aiConversationService.recentConversation(game.getId(), playerSeat);
+        List<ConversationItem> recentConversation = excludedMessageId == null
+                ? aiConversationService.recentConversation(game.getId(), playerSeat)
+                : aiConversationService.recentConversation(game.getId(), playerSeat, excludedMessageId);
         
         // Build the complete context object
         AiContext context = new AiContext(
@@ -129,6 +139,10 @@ public class ContextAssemblyService {
         return formatPrompt(context, playerSeat, message)
                 + "\n=== YOUR ACTIVE LIBRARY PREVIEWS ===\n"
                 + asJson(leases.libraryPreviews(game.getId(), playerSeat)) + "\n"
+                + "=== YOUR PENDING SCRY ACTIONS ===\n"
+                + asJson(leases.pendingScryActions(game.getId(), playerSeat)) + "\n"
+                + "=== YOUR PENDING DISCARD ACTIONS ===\n"
+                + asJson(discards.pending(game.getSlotKey(), playerSeat)) + "\n"
                 + "=== YOUR ACTIVE SEARCH PREVIEWS ===\n"
                 + asJson(leases.searchPreviews(game.getId(), playerSeat)) + "\n"
                 + AiActionCallService.instructions(game, playerSeat);

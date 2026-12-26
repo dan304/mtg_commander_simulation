@@ -9,7 +9,7 @@ import com.mtg.commander.model.GameCardInstance;
 import com.mtg.commander.model.GameSession;
 import com.mtg.commander.model.PlayerGameState;
 import com.mtg.commander.repository.DecisionQueueRepository;
-import com.mtg.commander.repository.PendingScryRepository;
+import com.mtg.commander.repository.GameActionRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import org.springframework.http.HttpStatus;
@@ -42,7 +42,7 @@ public class HumanInteractionService {
             "SET_COMMANDER_DAMAGE", "SCRY", "SURVEIL", "SHUFFLE", "EDIT_HAND");
     private final ActiveGameService activeGames;
     private final PlayerSeatService seats;
-    private final PendingScryRepository scries;
+    private final GameActionRepository scries;
     private final DecisionQueueRepository decisions;
     private final OrchestratorService orchestrator;
     private final HumanScryService humanScry;
@@ -50,7 +50,7 @@ public class HumanInteractionService {
     private final EntityManager entityManager;
 
     public HumanInteractionService(ActiveGameService activeGames, PlayerSeatService seats,
-            PendingScryRepository scries, DecisionQueueRepository decisions, OrchestratorService orchestrator,
+            GameActionRepository scries, DecisionQueueRepository decisions, OrchestratorService orchestrator,
             HumanScryService humanScry, ObjectMapper mapper, EntityManager entityManager) {
         this.activeGames = activeGames;
         this.seats = seats;
@@ -145,7 +145,7 @@ public class HumanInteractionService {
         }
         String action = request.action();
         if (Set.of("DRAW", "SCRY", "SURVEIL", "SHUFFLE", "EDIT_HAND").contains(action)) {
-            if (scries.existsByGameSessionIdAndPlayerSeatAndCompletedFalse(game.getId(), request.seat())) {
+            if (scries.hasPendingScry(game.getId(), request.seat())) {
                 throw conflict("The library has a pending scry.");
             }
             if (request.libraryIds() == null || !ids(player.getDeck()).equals(request.libraryIds())) {

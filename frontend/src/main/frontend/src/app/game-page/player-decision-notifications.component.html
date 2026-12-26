@@ -10,8 +10,50 @@
       Message from Admin <span>{{playerName(item.seat)}}</span>
     </button>
   }
+  @if (conversationSeats.length) {
+    <button type="button" class="decision-toast" (click)="conversationOpen = !conversationOpen">
+      Text conversations @if (unansweredConversations()) { ({{unansweredConversations()}} unanswered) }
+    </button>
+  }
+  @if (conversationError && !conversationOpen) { <p role="alert">{{conversationError}}</p> }
   @if (error && !active && !activeMessage) { <p role="alert">{{error}}</p> }
 </div>
+@if (conversationOpen) {
+  <div class="decision-backdrop">
+    <section class="decision-dialog" role="dialog" aria-modal="true" aria-labelledby="conversation-title">
+      <h2 id="conversation-title">Text conversations</h2>
+      <label>Player
+        <select [ngModel]="selectedConversationSeat" (ngModelChange)="selectConversationSeat($event)"
+                [disabled]="conversationBusy">
+          <option [ngValue]="null">Select a player</option>
+          @for (seat of conversationSeats; track seat) {
+            <option [ngValue]="seat">{{playerName(seat)}}</option>
+          }
+        </select>
+      </label>
+      @if (selectedConversationSeat !== null) {
+        @for (item of conversationMessages(selectedConversationSeat); track item.id) {
+          <article>
+            <small>{{item.sender}} &middot; {{item.sentAt | date:'short'}}</small>
+            <p>{{item.text}}</p>
+            @if (item.sender === 'ADMIN') {
+              <button type="button" [disabled]="conversationBusy" (click)="conversationParentId = item.id">Reply</button>
+            }
+          </article>
+        }
+        <label>{{conversationParentId === null ? 'New message' : 'Reply'}}
+          <textarea [(ngModel)]="conversationText" maxlength="4000" [disabled]="conversationBusy"></textarea>
+        </label>
+        @if (conversationParentId !== null) {
+          <button type="button" [disabled]="conversationBusy" (click)="conversationParentId = null">Start new topic</button>
+        }
+        <button type="button" [disabled]="conversationBusy || !conversationText.trim()" (click)="sendConversation()">Send</button>
+      }
+      @if (conversationError) { <p role="alert">{{conversationError}}</p> }
+      <button type="button" [disabled]="conversationBusy" (click)="conversationOpen = false">Close</button>
+    </section>
+  </div>
+}
 @if (activeMessage; as item) {
   <div class="decision-backdrop">
     <section class="decision-dialog" role="dialog" aria-modal="true" aria-labelledby="player-message-title">
