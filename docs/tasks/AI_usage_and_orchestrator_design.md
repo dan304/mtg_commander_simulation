@@ -4,6 +4,102 @@ Expansion on the orchestrator, full on capabilities for an AI agent to play full
 
 ## Implementation progress
 
+### Commander-return actions
+
+AI `CAST_SPELL` proposals now accept `cardInstanceId` and `sourceZone: "COMMAND_ZONE"`.
+The commander must be flagged, owned by the player and actually in that Command Zone;
+approval revalidates the exact instance and its tax-adjusted affordability before movement.
+Existing hand-cast request constructors and hand-index hints remain compatible. AI context
+uses zone-aware playable candidates with instance/source identity, including eligible commanders.
+Human unsaved-board companion estimates are exposed at `POST /api/game/playable-card-hints`.
+Casting now executes a concrete payment shared by approved hand and commander casts: selected
+immediate mana sources tap and required life payments are deducted. Hybrid/Phyrexian choices,
+generic tax, multi-mana sources and pain-source life costs use the same estimate/payment engine;
+it prefers ordinary mana to Phyrexian life and free colour production to pain where available.
+Failed payment and repeated approvals cannot spend mana or move the card. Floating mana is now
+persisted independently per `PlayerGameState` and retained in ordinary saves, named/Latest
+copies and snapshots. Authenticated human admins can add W/U/B/R/G/C mana for any active
+human or AI seat at `POST /api/admin/floating-mana`, with `slotKey`, `gameVersion`,
+`interactionKey`, `seat` and `mana` (a colour/amount map). `GET /api/admin/floating-mana`
+returns the current pools. Client board-save pool values never grant mana.
+Each addition sends a shared information-only message (`responseRequired=false`) describing
+the added amounts and total available mana. It does not create an action/decision, require
+acknowledgment, invoke Ollama or count as an unanswered player message. The admin panel and
+game board display the pool and consume live session updates.
+Each player's persisted `floatingManaExpires` defaults to true, including existing saves.
+The admin checkbox uses `POST /api/admin/floating-mana/expiration` with the same session,
+version and seat fields plus the boolean `floatingManaExpires`. Disabling expiration does
+not itself clear or add mana. Board-save DTO values cannot change this admin setting.
+Successful End Turn advancement clears every player's enabled pool after cleanup has
+resolved, while disabled pools retain their mana. Pending discard decisions, phase changes,
+ordinary saves and same-turn copies do not clear pools; save copies retain independent settings.
+This stored pool remains informational: spending pooled mana, retaining automatic-payment
+overproduction and finer step/phase expiration remain explicitly deferred.
+Human commander drag/drop saves current board edits and invokes the same backend casting path.
+The frontend consumes Command Zone hints and displays base and effective commander costs separately.
+
+Commander identity uses the existing persisted `GameCardInstance.commander` flag. A supported
+administrator removal or a saved manual movement into graveyard/exile creates a
+`COMMANDER_RETURN` action and shared administrator prompt addressed to the **owner**, not
+necessarily the current controller. The card stays in that destination until an explicit answer.
+
+AI owners receive the prompt asynchronously after commit, using the usual conversation,
+summary and private/public context assembly. Respond with exactly one structured action:
+
+```json
+{"message":"Return my commander","actions":[{"type":"COMMANDER_RETURN","data":{"actionId":123,"version":0,"returnToCommandZone":true}}]}
+```
+
+`false` is No; omitted or text-valued answers are rejected. Humans and AI use the same resolver:
+Yes moves the same instance into its owner's Command Zone and adds two to its persisted tax;
+No leaves it in place without changing tax. Replays, wrong owners, stale versions, changed
+destinations, old active-slot identities and tax overflow cannot execute the choice.
+This simulator's requested tax rule charges on affirmative return, **not on casting**.
+
+HTTP endpoints:
+
+- Administrator removal: `POST /api/admin/commander-removals` with `slotKey`, `gameVersion`,
+  optional `interactionKey`, `commanderId`, and `cause` (`REMOVE`, `DESTROY`, `SACRIFICE`, `EXILE`).
+- Human owner: `GET /api/player/commander-returns?slotKey=...&seat=...` and
+  `POST /api/player/commander-returns/{id}/choose?slotKey=...&seat=...`.
+- AI owner: equivalent `/api/ai/v1/me/commander-returns` endpoints authenticated by `X-Api-Key`.
+- Administrator inspection/choice: equivalent `/api/admin/commander-returns` endpoints.
+- Choice bodies contain `version`, boolean `returnToCommandZone`, and optional `interactionKey`.
+- Human casting: `POST /api/player/commander-casts` with `slotKey`, `gameVersion`,
+  `interactionKey`, `seat` and `cardInstanceId`.
+- Human removal: `POST /api/player/commander-removals`, with the administrator removal
+  fields plus `actingSeat`; this must match the current controller, not necessarily the owner.
+- Read-only live board: `GET /api/game/active-state?interactionKey=...`, using the normal
+  protected-seat projection without activating any save slot.
+
+Administrator mutations require an authenticated human administrator and CSRF protection;
+player mutations require the appropriate protected human seat or administrator, while preserving
+unprotected shared-device play. Protected player casts await admin approval; controlled human
+admin casts can execute immediately only with the trusted session skip-approval setting.
+Pending actions and their threads are copied into ordinary, named, Latest and snapshot saves
+without answering them. Copies remap instance/message IDs and resolve independently. A choice
+whose commander disappeared from a replacement save is cancelled with an explicit historical
+reason, not applied to another card. Existing commander identity, ownership and tax are
+authoritative backend state, not values that an old client can overwrite while saving.
+Untargeted exact-instance pending Command Zone cast proposals also survive ordinary/named save
+copying with remapped IDs; missing instances are marked for resubmission, never silently replaced.
+
+The agreed commander-focused removal scope is implemented: destroy respects intrinsic and
+supported unconditional granted indestructible; sacrifice, manual removal and exile use their
+distinct movement rules. Attached Auras go to their owners' graveyards, while Equipment and
+Fortification stay on the battlefield and detach. Invalid attachments are rejected before
+mutation. Detected removal replacements, applicable regeneration and conditional/restricted indestructible
+are explicitly unsupported rather than silently resolved; arbitrary triggered abilities,
+regeneration shields and the full replacement/state-based-action engine remain outside this scope.
+Peace-time removal restrictions remain enforced.
+
+Human owners receive an explicit Yes/No dialog. "Answer later" does not answer and leaves a
+reopenable notification. Same-session SSE snapshots now include `gameVersion`; after-commit
+commander/public action events trigger safe read-only board and pending-choice refreshes, with
+five-second choice polling as a fallback. Session changes cancel old requests and clear obsolete
+dialogs. Another client's updates never silently discard unsaved local board/phase/rule edits;
+the UI instead preserves them and requests an explicit reload before further stale operations.
+
 Only verified, narrowly scoped items are checked. The orchestrator is **not yet ready for use**.
 
 - [x] Define game-scoped decision queue and history entities and a schema migration.
@@ -77,8 +173,13 @@ Immediately executed actions update the displayed player state when it can be re
 the local board changed concurrently, the page asks for an explicit reload instead of overwriting edits.
 Actions approved later change the saved game; reload the game to display those changes. Approved scry
 opens the existing scry notification and arrangement workflow. Stale game versions or changed card
-lists are rejected and must be requested again after loading the current game. Saving the affected
-game or copying it to another slot is blocked while human interaction proposals remain pending.
+lists are rejected and must be requested again after loading the current game. Pending
+HUMAN_INTERACTION proposals do not prevent saving. Ordinary saves retain the decision; named saves,
+Latest, and snapshots copy its complete request and remap library/hand selections and partitions
+to the destination's card IDs, slot, and version. Saving never executes the request.
+Unchanged saves and activation/deactivation refresh the expected version of still-valid requests;
+actual gameplay changes do not revive stale requests. Copies with stale context or missing cards
+remain pending, retain their request details, and explicitly require resubmission before approval.
 
 The administration message composer can also target a human seat. New direct messages and delivered
 decisions appear on the game page for the PIN-authenticated player or an administrator controlling
@@ -112,12 +213,13 @@ separately because it is not possible to determine whether choices are outstandi
 Named saves, Latest, and snapshots also preserve ordinary pending legacy admin-request and choice
 decisions without executable payloads. Waiting human deliveries are copied; in-flight AI deliveries
 become pending for an explicit retry. Unsupported decision payloads or inconsistent deliveries block
-copying rather than being silently lost. This does not yet copy pending human-interaction proposals,
-AI scry leases and their executable approval proposals, or other unsupported interactions.
+copying rather than being silently lost. Pending human-interaction proposals are supported as
+described above. AI scry leases and their executable approval proposals, and other unsupported
+interactions, still cannot be copied.
 For AI decisions, a response generated against an older active-game version is discarded and the
 decision becomes pending for retry, including when a user switches away from a game and back.
 
-Discard decisions have backend-only shared-message/action support. An administrator calls
+Discard decisions use shared persisted messages/actions and human/administrator UI. An administrator calls
 `POST /api/admin/discards` with `slotKey`, `gameVersion`, `seat`, `minimum`, `maximum`, and `reason`.
 The target human can list `GET /api/player/discards?slotKey=S&seat=N` and submit
 `POST /api/player/discards/{id}/select?slotKey=S&seat=N`; the target AI can use the corresponding
@@ -127,8 +229,32 @@ any seat through `GET /api/admin/discards?slotKey=S&seat=N` and approves or deni
 `POST /api/admin/discards/{id}/approve` or `/deny` with `slotKey`, `seat`, and a body containing
 `version` and `reason` (required for denial). Approval checks the saved hand and selection again
 before moving cards; denial moves none. Pending discards and their linked messages are copied with
-remapped card IDs. There is no discard UI, automatic cleanup or maximum-hand-size calculation,
-resend flow, or automated AI-orchestrator integration yet.
+remapped card IDs. Human selection is currently inline; the planned searchable hand dialog remains open.
+The administrator UI supports approval, denial, retry, and per-player hand-limit controls, discovering
+the actual participants through `GET /api/admin/discards/seats?slotKey=S`.
+Hand limits are read/changed at `/api/admin/discards/hand-limit?slotKey=S&seat=N`;
+changes use POST with nullable `maximum`. The default is seven,
+zero is valid, and null means unlimited. Automatic card-effect limit derivation is not implemented.
+Cleanup on load, save, copied-game activation, and approved phase changes creates a discard
+for exactly the excess over that player's current persisted limit. Advancement waits for approval
+or explicit denial. Denial discards nothing and waives only that player's current cleanup turn.
+Changed hands/limits supersede stale requirements without granting a waiver; approval revalidates
+the hand, selection, and current limit. `/api/admin/discards/{id}/resend` resets selection with a
+reason and reuses a prior player-reply thread when available. Pending selections, limits,
+cleanup metadata, and explicit waivers survive named saves, Latest, and snapshots.
+
+AI prompts dispatch asynchronously after commit through the existing Ollama delivery workflow.
+Pending discard actions and eligible hand details join existing conversation and summary context.
+The orchestrator returns `DISCARD_CHOICE` with `actionId`, `version`, and exact `cardIds`;
+the same backend selection/approval service handles human and AI choices. AI selection does not
+discard cards before administrator approval.
+
+`GET /api/game/session-events` streams committed active-session identity changes over SSE.
+Persisted revisions distinguish switching sessions and replacing an already active save slot.
+Connection/reconnection snapshots and heartbeats cover missed events. Player interaction panels
+and administrator queue/summary requests reset immediately on identity changes or disconnect;
+stale reads/mutations are cancelled and stale identity-bearing saves are rejected. Unsaved board
+state is retained for inspection, but interaction requires reloading the correct game.
 
 Single-request approvals from the queue grant one use for ten minutes of active-game time. When the
 active game changes or is cleared, pending access requests and active leases stop expiring until that

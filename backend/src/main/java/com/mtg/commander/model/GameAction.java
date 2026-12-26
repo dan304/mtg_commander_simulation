@@ -22,7 +22,7 @@ public class GameAction {
     public enum Type {
         SCRY, SURVEIL, EXPLORE, DRAW, CREATE_TOKEN, SACRIFICE, SEARCH_IN_DECK, DISCARD,
         GAIN_LIFE, PAY_LIFE, RETURN_FROM_GRAVEYARD, BOUNCE, EXILE, DESTROY, COUNTERS,
-        HAND_VIEW, LIBRARY_VIEW
+        HAND_VIEW, LIBRARY_VIEW, COMMANDER_RETURN
     }
 
     public enum State {
@@ -88,6 +88,18 @@ public class GameAction {
 
     @Column(name = "cleanup_waived", nullable = false)
     private boolean cleanupWaived;
+
+    @Column(name = "commander_id")
+    private Long commanderId;
+
+    @Column(name = "source_zone", length = 20)
+    private String sourceZone;
+
+    @Column(name = "destination_zone", length = 20)
+    private String destinationZone;
+
+    @Column(name = "return_to_command_zone")
+    private Boolean returnToCommandZone;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;

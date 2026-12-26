@@ -91,7 +91,7 @@ export class PlayerDecisionNotificationsComponent implements OnInit, OnChanges, 
 
   unansweredConversations(): number {
     return Object.values(this.conversations).flat().filter(message =>
-      message.sender === 'ADMIN' && message.status === 'SENT').length;
+      message.sender === 'ADMIN' && message.status === 'SENT' && message.responseRequired !== false).length;
   }
 
   sendConversation(): void {

@@ -4,6 +4,7 @@ import com.mtg.commander.model.ManaPayment.ManaSource;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 /**
  * DTOs for the orchestrator decision queue and action proposal APIs.
@@ -135,8 +136,13 @@ public final class OrchestratorDtos {
     public record ProposeCastSpellRequest(
             String cardName,
             Long targetPermanentId, // Optional target
-            String reasoning
+            String reasoning,
+            Long cardInstanceId,
+            String sourceZone
     ) {
+        public ProposeCastSpellRequest(String cardName, Long targetPermanentId, String reasoning) {
+            this(cardName, targetPermanentId, reasoning, null, null);
+        }
     }
 
     /**
@@ -238,6 +244,19 @@ public final class OrchestratorDtos {
     ) {
     }
 
+    public record PlayableCardCandidate(
+            Long cardInstanceId,
+            String sourceZone,
+            String name,
+            String text,
+            List<String> type,
+            String power,
+            String toughness,
+            String manaCost,
+            Map<String, Integer> colouredMana
+    ) {
+    }
+
     /**
      * Complete AI context package.
      */
@@ -250,7 +269,7 @@ public final class OrchestratorDtos {
             List<AiGameDtos.PrivateCard> myForetold,
             List<DecisionHistoryView> myRecentDecisions,
             List<PrivateObservation> myObservations,
-            List<AiGameDtos.PlayableCard> playableCards,
+            List<?> playableCards,
             List<ManaSource> myManaBase,
             String longTermSummary,
             String privateNote,

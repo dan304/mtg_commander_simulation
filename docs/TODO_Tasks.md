@@ -32,8 +32,12 @@ for compatibility. Administrator-authorized scries can prompt AI players through
 lease-based AI scry persists its preview and proposed ordering in actions while retaining
 separate administrator approval. Action
 copying now preserves pending human scries and their partial arrangements in named saves,
-Latest, and snapshots. Ordinary pending legacy admin requests and choices can also be copied;
-unsupported decision payloads are rejected rather than silently dropped. The new discard
+Latest, and snapshots. Ordinary pending legacy admin requests and choices can also be copied.
+Pending HUMAN_INTERACTION proposals no longer prevent saving: their complete request payloads,
+card selections, and partitions survive ordinary saves, named saves, Latest, and snapshots.
+Copies remap card IDs and their destination slot/version without executing the request.
+Stale or unremappable requests remain pending for explicit resubmission; other unsupported
+decision payloads are rejected rather than silently dropped. The new discard
 backend uses shared messages and actions, but general decision routing remains a legacy workflow.
 
 - [ ] Introduce a general-purpose persisted message model instead of relying on only queue items, decisions, replies, access records, and scry records.
@@ -257,19 +261,37 @@ content; box and area colors have no specified meaning.
     Latest, and snapshots; copied scry choices can be completed independently.
   - [x] Copy ordinary pending admin-request and choice decisions without executable payloads;
     preserve waiting human deliveries, and make in-flight AI deliveries pending for explicit retry.
+  - [x] Remove the pending-human-interaction save guard from ordinary saves, save preparation,
+    and snapshots; saving must not implicitly approve or execute an outstanding human request.
+  - [x] Copy complete HUMAN_INTERACTION payloads for draw, scry, surveil, shuffle, hand edits,
+    and life/poison/commander-damage changes; remap all library, hand, and partition IDs.
+  - [x] Bind copied requests to their destination slot/version and preserve independently
+    approvable originals; keep valid requests current across unchanged saves and session
+    activation/deactivation, including repeated saves of Latest.
+  - [x] Retain stale or unremappable human requests as pending instead of refusing the save;
+    require explicit resubmission where references cannot be resolved, and keep shared
+    version/card-snapshot validation for actual game changes.
   - [x] Copy pending discard actions and remap their hand-card IDs and shared prompt/reply IDs.
+  - [x] Preserve per-player maximum-hand-size settings, pending cleanup selections, and explicit
+    cleanup-denial waivers in named saves, Latest, and snapshots.
   - [x] Copy administrator-authorized AI scry actions without leases and remap inspected cards and messages.
   - [ ] Copy lease-based AI scry actions with their lease and executable approval proposals; unsafe copies remain blocked.
   - [ ] Copy pending administrator and player decisions, AI scries, leases, and access requests
     with their payloads and references.
   - [x] Reject copy/overwrite when pending legacy decisions or actions cannot be safely copied.
   - [x] Reject stale save preparation without reactivating the previously loaded game.
-- Block overwrite/copy where pending state cannot be remapped correctly.
+- Block overwrite/copy where other pending state cannot be remapped correctly; preserve human
+  interaction requests as non-executable pending history when resubmission is necessary.
 - Remap game-card instance IDs and dependent message/decision/lease references when copying to another slot or snapshot.
 - Fail explicitly instead of silently losing or mislinking pending work.
 - Dismiss stale notifications and dialogs when switching away from the originating game.
   - [x] Clear decision and message notifications on an active-slot mismatch during polling.
-  - [ ] Push active-session changes to open clients and cover missed events and reused slot IDs.
+  - [x] Push committed active-session changes over SSE with persisted interaction identities;
+    invalidate old player dialogs and administrator drafts, reads, and mutations immediately.
+  - [x] Send current identity snapshots on connection/reconnection and heartbeats; distinguish
+    same-slot replacement from ordinary updates, and reject stale identity-bearing saves.
+  - [x] Keep unsaved board state visible after a remote change, but block stale interactions
+    until the correct game is reloaded; an intentional load can confirm its returned identity.
 - Restore only the correct game and seat after refresh or reconnection.
 - Preserve lease expiry pause/resume behavior.
 
@@ -277,36 +299,266 @@ content; box and area colors have no specified meaning.
 
 - Save, overwrite, snapshot, copy, switch, refresh, and load round trips preserve or deliberately cancel every outstanding interaction.
 - No old dialog can apply choices to a new game.
-- Pending state is never copied with stale card-instance IDs.
+- Executable pending state never uses stale card-instance IDs; historical unremappable human
+  selections remain pending and are explicitly blocked from approval until resubmitted.
 
 ### 8. Add discard and maximum-hand-size decisions
 
 - [ ] Let an admin or effect request an exact or range-based discard count.
   - [x] Provide an administrator backend endpoint for exact or ranged requests against a saved game.
   - [ ] Connect effects and automatic cleanup to this workflow.
+    - [x] Route automatic cleanup through the shared persisted discard action.
+    - [ ] Connect card/effect-triggered discard requests.
 - [ ] Let a human choose eligible cards from a searchable hand dialog.
   - [x] Provide a seat-authorized, CSRF-protected backend endpoint for selecting card-instance IDs.
+  - [x] Provide inline eligible-hand selection, preserve unsent choices during ordinary polling,
+    and clear stale choices when the action version or active-session identity changes.
+  - [ ] Replace or supplement inline selection with the planned searchable hand dialog.
 - [ ] Let an AI submit exact card-instance IDs.
   - [x] Provide an AI-key-authenticated selection endpoint scoped to the key's seat.
-  - [ ] Integrate AI orchestrator prompts and automated responses.
-- [ ] Automatically check the active player's hand at cleanup.
-- [ ] Generate a discard decision only when the hand exceeds the configured maximum.
-- [ ] Request only the excess number, not the entire hand.
+  - [x] Deliver cleanup/request prompts asynchronously after commit, include pending action and
+    hand details in existing conversation/summary context, and route DISCARD_CHOICE responses
+    through the same selection and administrator-approval service used by humans.
+- [x] Automatically check the active player's hand at cleanup on load, save, copied-game
+  activation, and approved phase changes.
+- [x] Generate a discard decision only when the hand exceeds the configured maximum.
+- [x] Request only the excess number, not the entire hand.
 - [ ] Support configurable or effect-adjusted limits, including no maximum.
-- [ ] Add Send/Resend and Deny controls for generated cleanup decisions.
+  - [x] Persist per-player limits with a default of seven, allow zero and unlimited, and expose
+    administrator controls; preserve overrides when copying games.
+  - [ ] Derive temporary/effect-adjusted limits from card effects automatically.
+- [x] Add Send/Resend and Deny controls for generated cleanup decisions.
+  - [x] Require approval or explicit denial before advancing the phase, player, or turn;
+    denial waives only that player's current cleanup turn and discards no cards.
+  - [x] Resend with a reason and reset selection; continue the existing thread when a prior
+    player reply exists, otherwise send a new root prompt.
 - [x] Record backend denial reasons and outcomes.
-- [ ] Recheck hand size and card eligibility immediately before application.
+- [x] Recheck hand size and card eligibility immediately before application.
   - [x] Revalidate the original hand and selected card IDs before administrator approval.
-  - [ ] Recalculate the applicable maximum hand size for cleanup-generated decisions.
+  - [x] Recalculate the current persisted maximum for cleanup-generated decisions; supersede
+    changed hand/limit requirements without incorrectly granting a denial waiver.
 - [ ] Reapply the choice after stale hands or reloads only after explicit validation.
   - [x] Reject changed hands and prevent repeated execution; copied pending selections retain remapped IDs.
 
 **Acceptance criteria**
 
-- Hands below, at, and above seven behave correctly.
-- Modified and disabled limits are respected.
+- [x] Hands below, at, and above seven behave correctly.
+- [x] Persisted modified and disabled limits are respected.
 - [x] No cards are discarded on denial.
 - [x] Repeated approval cannot discard the same cards twice.
+
+### Command Zone drag-and-drop integration
+
+- [x] Place a titled Command Zone beside each player's Hand in the same row; reserve one
+  card's width (166px including strip padding/borders) and reduce Hand width without widening
+  the player zone. Shrink the Command Zone on very narrow layouts rather than overflow the row.
+- [x] Hide search and manual card-add controls in this compact area.
+- [x] Allow the owning commander's drag/drop to the battlefield through shared zone movement;
+  update command-zone membership and summoning sickness.
+- [x] Reject other cards/players' commanders entering that Command Zone.
+- [x] Preserve actual commander location and shared card identity through saves, snapshots,
+  and hydration instead of recreating a duplicate Command Zone card.
+- [x] Verify wide/narrow row dimensions, one-card fit, drag/drop, and save preservation.
+
+### Commander casting, return decisions, and instance-specific tax
+
+Implement commander casting and the optional return to the Command Zone as shared game actions
+for human and AI players. Only the input channel differs: a human answers a dialog, while an
+AI answers an automatically delivered decision message through the orchestrator.
+
+**Latest requested behavior takes precedence:** increment commander tax by two when a commander actually
+returns to the Command Zone after an affirmative choice, not when it is cast. Replace the
+existing cast-triggered tax increment rather than charging at both points. This is the requested
+simulator behavior; do not silently replace it with a different rules interpretation.
+
+**Commander identity and AI casting**
+
+- [x] Reuse the game-card instance's existing persisted boolean `commander` and `isCommander()`;
+  preserve that flag in every zone, DTO, frontend representation, save, and AI context. Do not
+  infer commander identity solely from its current zone or create a second conflicting flag.
+  - [x] Preserve authoritative existing commander identity, tax and original ownership when
+    saving client DTOs or copying a save, including a commander controlled by another player.
+- [x] Let AI players propose casting their commander directly from their Command Zone, using
+  its exact game-card instance ID and source zone rather than an ambiguous card name or a
+  hand-only lookup. Include the commander, its location, tax, and effective casting cost in
+  orchestrator context.
+  - [x] Accept exact `cardInstanceId` and `sourceZone: COMMAND_ZONE` in structured `CAST_SPELL`
+    calls, while retaining legacy hand-cast requests.
+- [x] Extend `PlayableCardEstimateService.getPlayableCardsOnHand` to evaluate the player's
+  commander in addition to the existing hand-card candidates, but only when the flagged
+  commander instance is actually in that player's Command Zone. A commander reference alone
+  must not add a card from the battlefield, graveyard, exile, library, or any other zone.
+  Preserve existing hand-card evaluation and do not return duplicate candidates.
+  - [x] Use the same mana-payment estimate, available sources, commander colour identity,
+    life-payment options, and optional land-drop forecast as for hand cards. Include the
+    commander's effective cost with its accumulated tax, without mutating its cost or location.
+  - [x] Include the eligible commander in AI playable-card results and orchestrator context,
+    identified by its instance and Command Zone source, so it is not overlooked.
+  - [x] Expose the same estimate to human players, including estimates from their current
+    unsaved board, and visibly indicate whether the Command Zone commander is playable.
+    Preserve the existing hand-card-index API contract; add an explicit commander-playability
+    result or zone-aware companion result rather than inventing a hand index for the commander.
+    - [x] Implement backend Command Zone estimates using the current unsaved board without
+      changing the hand-index API contract; expose them at `POST /api/game/playable-card-hints`.
+    - [x] Consume the companion result in the frontend and visibly mark playable commanders.
+  - [x] Treat this as a playability hint, not permission to bypass the shared casting validation,
+    source-zone checks, or approval workflow.
+- [x] Route human drag/drop casting and AI casting through shared source validation, mana-cost
+  calculation, existing approval rules, and execution. Validate the active session, source
+  membership, eligible player, and applicable casting restrictions before moving the card.
+  - [x] Implement reusable backend commander-cast validation and revalidate exact instance,
+    Command Zone membership and effective mana payment when approving an AI cast.
+  - [x] Connect human drag/drop commander casting to that shared validation/execution rather
+    than treating an unsaved local zone move as an authorized cast.
+  - [x] Apply a concrete mana payment during approved hand and commander cast execution:
+    tap selected sources and deduct required life payments. Estimates do not mutate sources;
+    insufficient payment and replayed approvals cannot spend mana or move the card.
+  - [x] Save the current human board before commander casting/removal; honor protected-player
+    admin approval and trusted admin skip-approval settings. Shared-device casts execute directly.
+  - [x] Preserve and remap pending exact-instance, untargeted Command Zone cast proposals when
+    saving/copying. Missing copied instances require resubmission instead of executing another card.
+  - [x] Persist an independent `floatingMana` colour/amount map on each `PlayerGameState`,
+    including ordinary saves, named/Latest copies and snapshots. Preserve the authoritative
+    pool when clients save their boards; submitted pool values cannot grant mana.
+  - [x] Let authenticated human admins add W/U/B/R/G/C mana to any active human or AI
+    seat through the Game Administration panel. Validate whole nonnegative amounts,
+    nonempty additions, overflow, session identity and game version before mutation.
+    C means actual colourless mana, not generic, hybrid, X or Phyrexian cost symbols.
+  - [x] Atomically send an information-only shared message describing the added mana and
+    total pool. No player acknowledgment, decision/action or automatic AI reply is required;
+    copies preserve this no-response flag.
+  - [x] Display the pool on the game board and admin panel; publish versioned live updates
+    and clear obsolete pool/message displays when switching sessions.
+  - [ ] Spend floating mana in shared human/AI casting and retain immediate tap-source
+    overproduction for another spell.
+    These follow-ups are explicitly deferred: the current pool is informational only.
+  - [x] Persist `floatingManaExpires` per player/save, enabled by default for existing and
+    new players. Give admins a per-player checkbox; authenticate and version/session-scope
+    updates, retain the setting in saves/copies, and ignore forged board-save values.
+  - [x] On successful End Turn advancement, after cleanup is resolved, empty all players'
+    pools whose expiration flag is enabled; retain disabled pools unchanged. Do not expire
+    on phase changes, pending/failed cleanup, ordinary saves or same-turn copies.
+    Publish the resulting pool/setting changes through the existing live updates.
+  - [ ] Add finer step/phase mana expiration if subsequently desired; current expiration
+    intentionally occurs only at End Turn.
+  - [ ] Implement arbitrary spell/timing/stack resolution.
+
+**Removal triggers and persisted owner choice**
+
+- [x] Add one shared commander-return hook for destruction, removal, sacrifice, exile, and
+  manual drag/drop into the graveyard; also use it for supported manual moves into exile.
+  Trigger it when an authorized operation actually moves a commander to the relevant
+  destination, not merely when removal is proposed or when an operation is rejected/prevented.
+- [x] Preserve the original destination while the choice is pending. Identify the commander's
+  owner separately from its current controller and route the choice to the owner, including
+  when another player controlled the removed creature.
+- [x] Persist the return choice on the shared action/message model, with the commander instance
+  ID, owner seat, originating operation/cause, previous and destination zones, current tax,
+  Yes/No response, state/version, and linked prompt/result messages. Do not introduce a separate
+  human-only action category.
+- [x] For a human owner, show a dialog asking whether this commander should move to the Command
+  Zone, with explicit **Yes** and **No** buttons. Identify the commander and explain that Yes
+  increases its future mana cost by two; do not interpret closing the dialog as an answer.
+  - [x] Provide protected human-owner pending/Yes/No endpoints and administrator controls.
+  - [x] Wire these endpoints into the human Yes/No dialog. "Answer later" hides the dialog
+    without responding; its notification reopens it. Board interaction is blocked during mutation.
+  - [x] Route commander battlefield-to-graveyard/exile drag/drop through the secured removal
+    endpoint, validating its controller and routing the return question to its original owner.
+    Reject direct local returns to Command Zone without the persisted owner choice.
+- [x] For an AI owner, automatically create and deliver a decision message with the same
+  question and consequences. Include the pending action ID/version and accept a structured
+  Yes/No response through the orchestrator, retaining the existing conversation/summary context.
+- [x] Both input channels must use the same backend resolver. On Yes, move the same commander
+  instance from its recorded destination to its owner's Command Zone. On No, leave it in that
+  destination. Record the outcome without duplicating the card or losing its commander flag.
+- [x] Revalidate ownership, instance, destination, active-session identity, and action version
+  before applying a response. Prevent duplicate prompts for the same removal and duplicate
+  execution on repeated responses, retries, refreshes, or repeated zone-update events.
+- [x] Refresh affected player/admin displays after resolution and clear obsolete prompts when
+  the originating interaction is replaced or the active session changes.
+  - [x] Cancel obsolete backend choices after another zone movement and keep active-slot/key
+    checks; copied choices whose commander disappeared cannot execute.
+  - [x] Publish after-commit same-session game-version notifications for commander changes and
+    public actions. Refresh through a projected, read-only active-state endpoint, never a slot load.
+  - [x] Refresh pending owner choices immediately on session events, with five-second polling
+    fallback; cancel/guard old requests and clear dialogs when the active session changes.
+  - [x] Retain unsaved board/phase/rule changes when another client changes saved state, block
+    stale operations and show an explicit reload warning rather than silently overwriting edits.
+
+**ManaCost.commanderTax**
+
+- [x] Add the requested `int commanderTax` to `ManaCost`, initialized to zero and never negative.
+  Reconcile it with existing instance-level `commanderManaTax` metadata using one authoritative
+  persisted value and an explicit migration/DTO mapping where needed; do not maintain divergent
+  counters or modify the immutable catalog card's shared base mana cost.
+- [x] Increment tax by exactly two only when an affirmative return is successfully applied.
+  Persist movement, tax, and action completion atomically. No, unanswered choices, rejected
+  operations, stale responses, and casting itself must not increment it.
+  - [x] Remove the frontend's legacy Command Zone-to-battlefield tax increment.
+- [ ] Treat tax as additional uncoloured/generic mana for commander instances only, preserving
+  the original coloured requirements. Update every relevant cost calculation and consumer:
+  effective mana-cost totals, affordability and playable-card checks, payment calculation,
+  human casting, AI proposals/validation, and UI/orchestrator cost displays.
+  - [x] Apply tax in backend cost totals, affordability, cost comparisons, mana-payment plans,
+    estimates and commander-cast validation without altering coloured requirements.
+  - [x] Finish human commander casting integration and show base versus tax-adjusted effective
+    costs in commander tooltips while retaining printed card costs unchanged.
+- [x] Apply the instance's accumulated tax wherever its mana cost is calculated; do not silently
+  restrict this requested behavior to a Command Zone lookup. Non-commanders must remain
+  unaffected, even if malformed or old data contains a nonzero tax field.
+- [x] Keep base cost separate from effective cost so repeated calculations cannot add tax twice.
+  Explicitly retain existing handling of X, hybrid, and other supported mana symbols.
+
+**Persistence and permitted placeholder scope**
+
+- [x] Preserve commander identity, tax, pending Yes/No choices, and linked messages through
+  ordinary saves, named saves, Latest, snapshots, refresh, and load. Remap copied commander
+  IDs and interaction references; original and copied choices must resolve independently.
+- [x] Saving must remain possible while a commander-return choice is pending, without resolving
+  it or incrementing tax. Loading another session must not show or execute the old choice.
+- [x] Where removal, destruction, sacrifice, or exile effect resolution is not yet implemented,
+  near-empty placeholder methods with explicit TODO comments are acceptable. Document their
+  limitations and the shared hook to call after an actual authorized zone move; do not pretend
+  an unsupported destructive effect succeeded.
+  - [x] Replace commander-removal placeholders with the latest agreed bounded rules:
+    destruction respects intrinsic and supported unconditional granted indestructible;
+    sacrifice, manual removal and exile bypass that destruction-only protection.
+  - [x] Move attached Auras to their owners' graveyards, including when the commander is exiled.
+    Detach Equipment/Fortification without removing them; reject invalid attachment categories,
+    locations, cycles and duplicates before moving anything.
+  - [x] Explicitly reject unsupported regeneration, conditional/restricted indestructible and detected
+    removal replacement effects. Do not pretend to resolve arbitrary triggered abilities,
+    regeneration shields or the full replacement/state-based-action engine.
+- [x] Fully implement the owner-choice workflow, actual movement to the Command Zone, and tax
+  update now, independently of unfinished effect resolution. Supported/manual zone moves must
+  exercise the complete flow; placeholders must not leave the return movement itself as a stub.
+
+**Acceptance criteria**
+
+- [x] Human and AI commander casts reach equivalent results through shared backend execution.
+  - [x] Verify a real persisted AI cast/approval: four sources cannot cover `{2}{U}` plus tax 2,
+    five can; the exact commander moves from Command Zone to battlefield without adding tax.
+  - [x] Verify human drag/drop uses the shared backend; shared-device execution and protected
+    player approval apply the same mana payment without cast-triggered tax.
+- [x] Human and AI playability estimates include an affordable commander in the Command Zone
+  alongside playable hand cards, and omit the additional commander candidate when it is
+  elsewhere. Ordinary hand-card hints keep their existing behavior and index meanings.
+- [ ] Playability tests cover insufficient mana, exactly sufficient mana, coloured requirements,
+  zero and accumulated commander tax, optional land-drop forecasts, and an unflagged card in
+  the Command Zone. Repeated estimates neither duplicate candidates nor change tax or zones.
+- [x] Every implemented removal/graveyard/exile trigger produces one owner choice for a commander
+  and none for ordinary creatures; both Yes and No behave identically for human and AI input.
+- [x] A commander can have tax 0, then 2, then 4 after successive affirmative returns. Casting,
+  declining a return, and replaying an already resolved response do not add another two.
+- [ ] For a base cost such as `{2}{U}`, tax 2 yields `{4}{U}` and tax 4 yields `{6}{U}` in every
+  cost consumer, while the original base cost and non-commander costs remain unchanged.
+- [x] Pending choices survive save/copy/load with valid remapped IDs; stale or duplicate answers
+  cannot move a different card, affect another session, duplicate the commander, or charge twice.
+- [x] Tests cover ownership versus control, both destination zones, multiple return cycles,
+  human/AI parity, cost recalculation, pending-save round trips, and documented placeholder limits.
+  - [x] Pass the isolated 173-test backend interaction regression suite, then the final
+    27-test commander suite including the additional restricted-grant case; pass 38 focused
+    frontend tests, Checkstyle, TypeScript lint and the production frontend build.
 
 ### 9. Implement spell and ability target selection
 

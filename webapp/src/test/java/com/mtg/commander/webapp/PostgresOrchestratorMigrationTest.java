@@ -103,17 +103,33 @@ class PostgresOrchestratorMigrationTest {
                 liquibase.update("");
                 liquibase.update("");
                 connection.setAutoCommit(true);
-                try (ResultSet rows = statement.executeQuery("SELECT p.maximum_hand_size,g.interaction_revision"
+                try (ResultSet rows = statement.executeQuery("SELECT p.maximum_hand_size,g.interaction_revision,"
+                        + "p.floating_mana_expires"
                         + " FROM player_game_states p JOIN game_sessions g ON g.id=p.game_session_id"
                         + " WHERE g.slot_key='upgrade-test'")) {
                     assertThat(rows.next()).isTrue();
                     assertThat(rows.getInt(1)).isEqualTo(7);
                     assertThat(rows.getLong(2)).isZero();
+                    assertThat(rows.getBoolean(3)).isTrue();
                 }
+                statement.execute("UPDATE player_game_states SET floating_mana_expires=FALSE");
                 statement.execute("UPDATE player_game_states SET maximum_hand_size=NULL");
-                try (ResultSet rows = statement.executeQuery("SELECT maximum_hand_size FROM player_game_states")) {
+                statement.execute("INSERT INTO player_floating_mana(player_state_id,colour,amount)"
+                        + " SELECT id,'W',2 FROM player_game_states");
+                try (ResultSet rows = statement.executeQuery("SELECT colour,amount FROM player_floating_mana")) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getString(1)).isEqualTo("W");
+                    assertThat(rows.getInt(2)).isEqualTo(2);
+                }
+                assertThatThrownBy(() -> statement.execute("UPDATE player_floating_mana SET colour='X'"))
+                        .isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> statement.execute("UPDATE player_floating_mana SET amount=-1"))
+                        .isInstanceOf(SQLException.class);
+                try (ResultSet rows = statement.executeQuery("SELECT maximum_hand_size,floating_mana_expires"
+                        + " FROM player_game_states")) {
                     assertThat(rows.next()).isTrue();
                     assertThat(rows.getObject(1)).isNull();
+                    assertThat(rows.getBoolean(2)).isFalse();
                 }
                 try (ResultSet rows = statement.executeQuery("SELECT cleanup_turn,cleanup_waived FROM actions")) {
                     while (rows.next()) {
@@ -187,17 +203,44 @@ class PostgresOrchestratorMigrationTest {
                         + "'SENT',id,FALSE FROM game_messages WHERE message_text='Question'");
                 statement.execute("UPDATE game_messages SET ai_response_status='FAILED',"
                         + "ai_response_error='Retry' WHERE message_text='Question'");
+                try (ResultSet rows = statement.executeQuery("SELECT response_required FROM game_messages"
+                        + " WHERE message_text='Question'")) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getBoolean(1)).isTrue();
+                }
+                statement.execute("UPDATE game_messages SET response_required=FALSE WHERE message_text='Reply'");
+                statement.execute("INSERT INTO actions (game_session_id,player_seat,amount,minimum_amount,"
+                        + "action_type,action_state,preview_ids,stack_ids,top_ids,bottom_ids,cleanup_waived,"
+                        + "created_at,version,game_message_id,commander_id,source_zone,destination_zone,return_to_command_zone) "
+                        + "SELECT game_session_id,1,2,0,'COMMANDER_RETURN','PROPOSED','','','','',FALSE,"
+                        + "CURRENT_TIMESTAMP,0,id,123,'BATTLEFIELD','EXILE',NULL FROM game_messages WHERE message_text='Question'");
+                try (ResultSet rows = statement.executeQuery("SELECT commander_id,source_zone,destination_zone,"
+                        + "return_to_command_zone FROM actions WHERE action_type='COMMANDER_RETURN'")) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getLong(1)).isEqualTo(123);
+                    assertThat(rows.getString(2)).isEqualTo("BATTLEFIELD");
+                    assertThat(rows.getString(3)).isEqualTo("EXILE");
+                    assertThat(rows.getObject(4)).isNull();
+                }
+                statement.execute("DELETE FROM actions WHERE action_type='COMMANDER_RETURN'");
                 try (ResultSet rows = statement.executeQuery("SELECT ai_response_status,ai_response_error "
                         + "FROM game_messages WHERE message_text='Question'")) {
                     assertThat(rows.next()).isTrue();
                     assertThat(rows.getString(1)).isEqualTo("FAILED");
                     assertThat(rows.getString(2)).isEqualTo("Retry");
                 }
-                try (ResultSet rows = statement.executeQuery("SELECT rate_counted,parent_id IS NOT NULL "
+                try (ResultSet rows = statement.executeQuery("SELECT rate_counted,parent_id IS NOT NULL,response_required "
                         + "FROM game_messages WHERE message_text='Reply'")) {
                     assertThat(rows.next()).isTrue();
                     assertThat(rows.getBoolean(1)).isFalse();
                     assertThat(rows.getBoolean(2)).isTrue();
+                    assertThat(rows.getBoolean(3)).isFalse();
+                }
+                statement.execute("DELETE FROM player_game_states WHERE game_session_id="
+                        + "(SELECT id FROM game_sessions WHERE slot_key='upgrade-test')");
+                try (ResultSet rows = statement.executeQuery("SELECT COUNT(*) FROM player_floating_mana")) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getInt(1)).isZero();
                 }
                 statement.execute("DELETE FROM game_messages WHERE game_session_id="
                         + "(SELECT id FROM game_sessions WHERE slot_key='upgrade-test')");

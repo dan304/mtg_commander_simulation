@@ -4,6 +4,7 @@ import com.mtg.commander.dto.OrchestratorDtos.*;
 import com.mtg.commander.model.DecisionQueueItem;
 import com.mtg.commander.model.GameSession;
 import com.mtg.commander.model.GameCardInstance;
+import com.mtg.commander.model.ManaPayment;
 import com.mtg.commander.model.PlayerGameState;
 import com.mtg.commander.model.AiAdminQueueItem;
 import com.mtg.commander.dto.AiAdminQueueDtos;
@@ -25,6 +26,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.io.IOException;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -79,46 +81,48 @@ public class ActionProposalService {
      */
     @Transactional
     public ActionProposalResponse proposeCastSpell(int playerSeat, ProposeCastSpellRequest request) {
-        if (request == null || request.cardName() == null || request.cardName().isBlank()
-                || request.cardName().length() > 255
+        if (request == null || (request.cardName() != null && request.cardName().length() > 255)
                 || (request.reasoning() != null && request.reasoning().length() > 4000)) {
-            throw badRequest("A card name of at most 255 characters is required.");
+            throw badRequest("Invalid cast proposal.");
         }
         GameSession game = activeGames.getActiveGame();
         PlayerGameState owner = requirePlayer(game, playerSeat);
-        boolean inHand = owner.getHand().stream().anyMatch(card ->
-                card.getName() != null && card.getName().equalsIgnoreCase(request.cardName().trim()));
-        if (!inHand) {
-            throw badRequest("The proposed card is not in the proposing player's hand.");
-        }
+        String source = request.sourceZone() == null ? "HAND" : request.sourceZone().trim().toUpperCase(Locale.ROOT);
+        GameCardInstance proposed = findCastCard(owner, request.cardName(), request.cardInstanceId(), source,
+                HttpStatus.BAD_REQUEST, false);
         if (request.targetPermanentId() != null) {
             boolean battlefieldTarget = game.getPlayers().stream()
                     .flatMap(player -> player.getBattlefield().stream())
-                    .anyMatch(card -> Long.valueOf(card.getId()).equals(request.targetPermanentId()));
+                    .anyMatch(card -> request.targetPermanentId().equals(card.getId()));
             if (!battlefieldTarget) {
                 throw badRequest("The proposed target is not on any battlefield.");
             }
         }
         
-        LOG.info("Player {} proposes casting {}", playerSeat, request.cardName());
+        LOG.info("Player {} proposes casting {}", playerSeat, proposed.getName());
 
         // Create a decision for admin review
         CreateDecisionRequest decisionRequest = new CreateDecisionRequest(
                 playerSeat,
                 DecisionQueueItem.TYPE_PLAYER_ACTION,
                 String.format("Cast %s%s", 
-                        request.cardName(),
+                        proposed.getName(),
                         request.targetPermanentId() != null ? 
                                 " targeting permanent " + request.targetPermanentId() : "")
         );
 
         CreateDecisionResponse response = orchestratorService.createDecision(decisionRequest);
-        setActionPayload(response.decisionId(), Map.of(
-                "action", "CAST_SPELL",
-                "cardName", request.cardName().trim(),
-                "targetPermanentId", request.targetPermanentId() == null
-                        ? "" : request.targetPermanentId().toString(),
-                "reasoning", request.reasoning() == null ? "" : request.reasoning().trim()));
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("action", "CAST_SPELL");
+        payload.put("cardName", proposed.getName());
+        payload.put("sourceZone", source);
+        if (request.cardInstanceId() != null) {
+            payload.put("cardInstanceId", request.cardInstanceId());
+        }
+        payload.put("targetPermanentId", request.targetPermanentId() == null
+                ? "" : request.targetPermanentId().toString());
+        payload.put("reasoning", request.reasoning() == null ? "" : request.reasoning().trim());
+        setActionPayload(response.decisionId(), payload);
 
         return new ActionProposalResponse(
                 response.decisionId(),
@@ -381,6 +385,9 @@ public class ActionProposalService {
         DecisionQueueItem item = decisionQueueRepository.findByIdAndGameSessionId(decisionId, game.getId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, 
                         "Decision not found"));
+        if (!DecisionQueueItem.STATUS_PENDING.equals(item.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Decision is already resolved.");
+        }
 
         if (item.getActionPayload() == null) {
             throw badRequest("This decision is not an executable action proposal.");
@@ -394,9 +401,17 @@ public class ActionProposalService {
         if (payload == null || !payload.isObject() || !payload.path("action").isTextual()) {
             throw new IllegalStateException("The stored action proposal is invalid.");
         }
+        if (!"HUMAN_INTERACTION".equals(payload.path("action").asText())
+                && payload.path("requiresResubmission").asBoolean()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This saved action requires resubmission.");
+        }
         if ("HUMAN_INTERACTION".equals(payload.path("action").asText())) {
             if (!DecisionQueueItem.STATUS_PENDING.equals(item.getStatus())) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Decision is already resolved.");
+            }
+            if (payload.path("requiresResubmission").asBoolean()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "This saved interaction is stale or references missing cards. Resubmit it before approval.");
             }
             try {
                 HumanInteractionService.Request request = objectMapper.treeToValue(payload.required("request"),
@@ -470,12 +485,15 @@ public class ActionProposalService {
 
     private void executeCast(GameSession game, PlayerGameState player, JsonNode payload) {
         String name = requiredText(payload, "cardName");
-        List<GameCardInstance> matching = player.getHand().stream()
-                .filter(card -> name.equalsIgnoreCase(card.getName())).toList();
-        if (matching.size() != 1) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "The proposed card is missing or ambiguous in the player's hand.");
+        String source = payload.has("sourceZone") ? requiredText(payload, "sourceZone") : "HAND";
+        Long instanceId = null;
+        if (payload.has("cardInstanceId")) {
+            if (!payload.get("cardInstanceId").canConvertToLong()) {
+                throw new IllegalStateException("The stored card instance ID is invalid.");
+            }
+            instanceId = payload.get("cardInstanceId").longValue();
         }
+        GameCardInstance card = findCastCard(player, name, instanceId, source, HttpStatus.CONFLICT, true);
         String target = requiredTextAllowEmpty(payload, "targetPermanentId");
         if (!target.isEmpty()) {
             long id;
@@ -485,16 +503,25 @@ public class ActionProposalService {
                 throw new IllegalStateException("The stored target ID is invalid.", exception);
             }
             if (game.getPlayers().stream().flatMap(state -> state.getBattlefield().stream())
-                    .noneMatch(card -> Long.valueOf(id).equals(card.getId()))) {
+                    .noneMatch(candidate -> Long.valueOf(id).equals(candidate.getId()))) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "The proposed target is no longer on the battlefield.");
             }
         }
-        GameCardInstance card = matching.get(0);
         String type = card.getTypeLine() == null ? "" : card.getTypeLine().toLowerCase(Locale.ROOT);
         if (type.isBlank() || type.contains("land")) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The proposed card is not a supported spell.");
         }
-        player.getHand().remove(card);
+        ManaPayment.Payment payment = ManaPayment.findPayment(card.getManaCost(), player.getLands(),
+                player.getBattlefield(), player.getLifePoints(), true,
+                ManaPayment.commanderColours(player.getCommander()), ManaPayment.isCreature(card));
+        if (payment == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The spell's mana cost can no longer be paid.");
+        }
+        for (GameCardInstance sourceCard : payment.sources()) {
+            sourceCard.setTapped(true);
+        }
+        player.setLifePoints(player.getLifePoints() - payment.lifeCost());
+        ("COMMAND_ZONE".equals(source) ? player.getCommandZone() : player.getHand()).remove(card);
         card.setFaceDown(false);
         if (type.contains("instant") || type.contains("sorcery")) {
             player.getGraveyard().add(card);
@@ -503,7 +530,46 @@ public class ActionProposalService {
             card.setSummoningSick(true);
         }
         publicEvents.recordAutomatic(game, "Player " + player.getPlayerId() + " played " + card.getName()
-                + "; mana payment and effects require manual resolution.");
+                + "; mana was paid automatically. Spell effects require manual resolution.");
+    }
+
+    public static GameCardInstance validateCommanderCast(PlayerGameState player, long cardInstanceId) {
+        return findCastCard(player, null, cardInstanceId, "COMMAND_ZONE", HttpStatus.CONFLICT, true);
+    }
+
+    private static GameCardInstance findCastCard(PlayerGameState player, String name, Long instanceId, String source,
+                                                  HttpStatus status, boolean requireUnique) {
+        if (!"HAND".equals(source) && !"COMMAND_ZONE".equals(source)) {
+            throw new ResponseStatusException(status, "Unsupported spell source zone.");
+        }
+        if ("COMMAND_ZONE".equals(source) && instanceId == null) {
+            throw new ResponseStatusException(status, "A command-zone cast requires a card instance ID.");
+        }
+        if (instanceId == null && (name == null || name.isBlank())) {
+            throw new ResponseStatusException(status, "A card name or instance ID is required.");
+        }
+        List<GameCardInstance> zone = "COMMAND_ZONE".equals(source) ? player.getCommandZone() : player.getHand();
+        List<GameCardInstance> matching = zone.stream()
+                .filter(card -> instanceId != null ? instanceId.equals(card.getId())
+                        : card.getName() != null && card.getName().equalsIgnoreCase(name.trim()))
+                .toList();
+        if (matching.isEmpty() || (requireUnique && matching.size() != 1)
+                || (instanceId != null && matching.size() != 1)) {
+            throw new ResponseStatusException(status, "The proposed card is missing or ambiguous in its source zone.");
+        }
+        GameCardInstance card = matching.get(0);
+        if (card.getName() == null || card.getName().isBlank()) {
+            throw new ResponseStatusException(status, "The proposed card has no name.");
+        }
+        if ("COMMAND_ZONE".equals(source) && (!card.isCommander() || card.isFaceDown()
+                || (card.getOwner() != null && card.getOwner().getPlayerId() != player.getPlayerId())
+                || card.getTypeLine() == null || card.getTypeLine().isBlank() || ManaPayment.isLand(card)
+                || !ManaPayment.canPay(card.getManaCost(), player.getLands(), player.getBattlefield(),
+                player.getLifePoints(), true, ManaPayment.commanderColours(player.getCommander()),
+                ManaPayment.isCreature(card)))) {
+            throw new ResponseStatusException(status, "The command-zone commander cannot be cast.");
+        }
+        return card;
     }
 
     private void executeAttack(GameSession game, PlayerGameState player, JsonNode payload) {

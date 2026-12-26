@@ -35,10 +35,12 @@ public class AiActionCallService {
     private final ScryActionService scries;
     private final DiscardDecisionService discards;
     private final ActiveGameService activeGames;
+    private final CommanderReturnService commanders;
 
     public AiActionCallService(ObjectMapper mapper, ActionProposalService proposals, AccessRecordService accessRecords,
                                AiLeaseService leases, AiMulliganService mulligans, ScryActionService scries,
-                               DiscardDecisionService discards, ActiveGameService activeGames) {
+                               DiscardDecisionService discards, ActiveGameService activeGames,
+                               CommanderReturnService commanders) {
         this.mapper = mapper;
         this.proposals = proposals;
         this.accessRecords = accessRecords;
@@ -47,6 +49,7 @@ public class AiActionCallService {
         this.scries = scries;
         this.discards = discards;
         this.activeGames = activeGames;
+        this.commanders = commanders;
     }
 
     public record ProcessedResponse(String text, boolean structured) {}
@@ -61,6 +64,9 @@ public class AiActionCallService {
                 + "{\"type\":\"ACTION_TYPE\",\"data\":{...}}]}. Use an empty actions array to pass. "
                 + "Actions are reviewed separately; do not assume proposals execute. Up to 10 proposals per response.\n"
                 + "CAST_SPELL data: {\"cardName\":\"name\",\"targetPermanentId\":null,\"reasoning\":\"why\"}\n"
+                + "For a commander cast, also include \"cardInstanceId\":123 and \"sourceZone\":\"COMMAND_ZONE\". "
+                + "Use the exact playable candidate instance; the commander must actually be in your Command Zone. "
+                + "Commander tax is included in its cost and does not increase when casting.\n"
                 + "ATTACK data: {\"attackerCardIds\":[123],\"targetPlayerSeat\":2,\"reasoning\":\"why\"}\n"
                 + "PHASE_ADVANCE data: {\"targetPhase\":\"MAIN_PHASE_1\",\"reasoning\":\"why\"}\n"
                 + "CREATE_TOKENS data: {\"token\":{\"playerSeatId\":" + seat
@@ -85,6 +91,10 @@ public class AiActionCallService {
                 + "DISCARD_CHOICE data: {\"actionId\":123,\"version\":0,\"cardIds\":[123]}; use only an action "
                 + "in YOUR PENDING DISCARD ACTIONS. Choose between minimum and maximum different hand cards. "
                 + "This submits a choice; no cards move until administrator approval. Send this action alone.\n"
+                + "COMMANDER_RETURN data: {\"actionId\":123,\"version\":0,\"returnToCommandZone\":true}; "
+                + "use only YOUR PENDING COMMANDER RETURN ACTIONS. Answer true for Yes, false for No. "
+                + "Yes returns the commander and increases its tax by 2; No leaves it in its current zone. "
+                + "Send this action alone.\n"
                 + "SEARCH_REQUEST data: {\"targetSeat\":" + seat + ",\"amount\":1,"
                 + "\"sourceCardName\":\"source\",\"reason\":\"why\",\"search\":{"
                 + "\"mode\":\"FILTERED\",\"textFilter\":\"draw\",\"types\":[\"Creature\"],"
@@ -158,7 +168,8 @@ public class AiActionCallService {
             String type = text(action, "type", 40);
             JsonNode data = action.path("data");
             if (actions.size() != 1 && ("USE_DRAW_LEASE".equals(type) || "MULLIGAN_REQUEST".equals(type)
-                    || "PREVIEW_LIBRARY".equals(type) || "SCRY_CHOICE".equals(type) || "DISCARD_CHOICE".equals(type))) {
+                    || "PREVIEW_LIBRARY".equals(type) || "SCRY_CHOICE".equals(type) || "DISCARD_CHOICE".equals(type)
+                    || "COMMANDER_RETURN".equals(type))) {
                 throw invalid(type + " must be sent alone because it changes the game or reveals a new hand.");
             }
             outcomes.add(execute(seat, type, data, choiceOptions));
@@ -199,7 +210,13 @@ public class AiActionCallService {
                         + "; they are saved to your memory for 4 turns and appear in your next prompt.";
             }
             case "CAST_SPELL" -> {
-                requireFields(data, Set.of("cardName", "targetPermanentId", "reasoning"));
+                requireFields(data, Set.of("cardName", "targetPermanentId", "reasoning", "cardInstanceId", "sourceZone"));
+                if (data.hasNonNull("cardInstanceId")) {
+                    longInteger(data, "cardInstanceId");
+                }
+                if (data.hasNonNull("sourceZone")) {
+                    text(data, "sourceZone", 30);
+                }
                 yield "Cast proposal " + proposals.proposeCastSpell(seat, convert(data, ProposeCastSpellRequest.class))
                         .decisionId() + " awaits administrator review.";
             }
@@ -303,6 +320,16 @@ public class AiActionCallService {
                 discards.select(activeGames.getActiveGame().getSlotKey(), seat, longInteger(data, "actionId"),
                         new DiscardDecisionService.Selection(nonnegativeInteger(data, "version"), cardIds(data, "cardIds")));
                 yield "Discard choice awaits administrator approval; no cards have moved.";
+            }
+            case "COMMANDER_RETURN" -> {
+                requireFields(data, Set.of("actionId", "version", "returnToCommandZone"));
+                if (!data.path("returnToCommandZone").isBoolean()) {
+                    throw invalid("Commander return requires an explicit boolean Yes/No response.");
+                }
+                commanders.choose(activeGames.getActiveGame().getSlotKey(), seat, longInteger(data, "actionId"),
+                        new CommanderReturnService.Choice(nonnegativeInteger(data, "version"),
+                                data.path("returnToCommandZone").booleanValue(), null));
+                yield "Commander return choice completed.";
             }
             case "SEARCH_CHOICE" -> {
                 requireFields(data, Set.of("leaseId", "cardIds"));

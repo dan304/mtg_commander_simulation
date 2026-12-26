@@ -36,7 +36,8 @@
           <article>
             <small>{{item.sender}} &middot; {{item.sentAt | date:'short'}}</small>
             <p>{{item.text}}</p>
-            @if (item.sender === 'ADMIN') {
+            @if (item.responseRequired === false) { <p>Information only; no response required.</p> }
+            @if (item.sender === 'ADMIN' && item.responseRequired !== false) {
               <button type="button" [disabled]="conversationBusy" (click)="conversationParentId = item.id">Reply</button>
             }
           </article>

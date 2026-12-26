@@ -1,5 +1,6 @@
 package com.mtg.commander.webapp;
 
+import com.mtg.commander.service.CommanderReturnService;
 import com.mtg.commander.dto.OrchestratorDtos.CreateDecisionRequest;
 import com.mtg.commander.dto.OrchestratorDtos.CreateDecisionResponse;
 import com.mtg.commander.dto.OrchestratorDtos.CreateChoiceDecisionRequest;
@@ -518,7 +519,8 @@ class OrchestratorH2IntegrationTest {
             ContextAssemblyService realContext = new ContextAssemblyService(
                     activeGames, gameInformation, history, memory, conversation, publicEvents, objectMapper,
                     org.mockito.Mockito.mock(com.mtg.commander.service.AiLeaseService.class),
-                    org.mockito.Mockito.mock(com.mtg.commander.service.DiscardDecisionService.class));
+                    org.mockito.Mockito.mock(com.mtg.commander.service.DiscardDecisionService.class),
+                    org.mockito.Mockito.mock(CommanderReturnService.class));
             when(context.assembleContext(any())).thenAnswer(invocation ->
                     realContext.assembleContext(invocation.getArgument(0)));
             when(ollama.generate(eq("context-model"), any())).thenAnswer(invocation -> {

@@ -72,7 +72,7 @@ public class GameMessageAiDeliveryService {
             GameSession game = activeGame(slotKey);
             GameMessage message = repository.findForUpdate(id, game.getId())
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Message not found."));
-            if (message.getSender() != GameMessage.Participant.ADMIN
+            if (!message.isResponseRequired() || message.getSender() != GameMessage.Participant.ADMIN
                     || message.getStatus() != GameMessage.Status.SENT
                     || (retry ? message.getAiResponseStatus() != GameMessage.AiResponseStatus.FAILED
                         : message.getAiResponseStatus() != null)) {

@@ -53,4 +53,17 @@ describe('ActiveSessionService', () => {
     expect(console.error).toHaveBeenCalled();
     subscription.unsubscribe();
   });
+
+  it('delivers game versions and invalidates malformed versions', () => {
+    spyOn(console, 'error');
+    const received: ActiveSessionState[] = [];
+    const subscription = service.changes.subscribe(state => received.push(state));
+    emit(source, '{"interactionKey":"2:3","slotKey":"save","gameVersion":5}');
+    emit(source, '{"interactionKey":"2:3","slotKey":"save","gameVersion":-1}');
+    expect(received).toEqual([
+      { interactionKey: '2:3', slotKey: 'save', connected: true, gameVersion: 5 },
+      { interactionKey: null, slotKey: null, connected: false }
+    ]);
+    subscription.unsubscribe();
+  });
 });

@@ -36,7 +36,21 @@
     </p>
   }
 
-  <main class="main-content">
+  @if (commanderError) {
+    <p class="game-state-message error" role="alert">{{commanderError}}</p>
+  }
+  @if (commanderBusy) {
+    <p class="game-state-message" role="status">Applying commander action...</p>
+  }
+  @if (interactionsAvailable) {
+    @for (choice of commanderReturns; track choice.id) {
+      <button type="button" (click)="openCommanderChoice(choice)" [disabled]="commanderBusy">
+        Player {{choice.seat}}: return {{choice.name}} to the Command Zone?
+      </button>
+    }
+  }
+
+  <main class="main-content" [attr.inert]="commanderBusy || isLoadingGame || commanderChoice ? '' : null">
     <!-- Player Grid -->
     <div class="player-grid" [class.expanded]="expandedPlayerId !== null"
          [class.brawl-grid]="gameRules.gameMode === 'BRAWL'">
@@ -110,6 +124,7 @@
           </span>
         </div>
         <div class="player-info">
+          <p>Floating mana (informational): {{floatingManaText(player)}}</p>
           <div class="hand-command-row">
           <app-card-area
             class="hand-area"
@@ -141,6 +156,9 @@
             [bulkArtSide]="gameMenu.cardArtSide()"
             [playerName]="player.name" [playerId]="player.playerId"
             [cards]="player.commandZone"
+            [isHumanPlayer]="player.humanPlayer"
+            [isCurrentPlayer]="player.playerId === currentPlayer"
+            [payLifePlayableCards]="commanderPlayable ? player.commandZone : []"
             [selectedCard]="selectedCard"
             [battlefieldCards]="battlefieldCards"
             (cardSelected)="selectCard($event, player.name)"
@@ -149,6 +167,9 @@
             (cardDropped)="dropCardOnArea($event)"
             (cardStateChanged)="onPlayerStateChanged()">
           </app-card-area>
+          @if (player.playerId === currentPlayer && player.humanPlayer && player.commandZone.length && commanderPlayable !== null) {
+            <span class="commander-playability" role="status">{{commanderPlayable ? 'Commander playable' : 'Commander needs mana'}}</span>
+          }
           </div>
           <app-card-area
             areaTitle="Battlefield"
@@ -428,6 +449,23 @@
         <p>{{cardMoveConfirmationText}}</p>
         @if (cardMoveError) {
           <p class="interaction-error" role="alert">{{cardMoveError}}</p>
+        }
+
+        @if (commanderChoice && interactionsAvailable) {
+          <div class="dialog-backdrop">
+            <div class="hand-ownership-dialog" role="dialog" aria-modal="true" aria-labelledby="commander-return-title">
+              <h2 id="commander-return-title">Return commander?</h2>
+              <p>Player {{commanderChoice.seat}}: move {{commanderChoice.name}} from
+                {{commanderChoice.destinationZone}} to your Command Zone?</p>
+              <p>Yes adds 2 generic mana to this commander's tax. No leaves it where it is.</p>
+              @if (commanderError) { <p class="game-state-message error" role="alert">{{commanderError}}</p> }
+              <div class="dialog-actions">
+                <button type="button" (click)="answerCommanderChoice(true)" [disabled]="commanderBusy || serverStateChanged">Yes</button>
+                <button type="button" (click)="answerCommanderChoice(false)" [disabled]="commanderBusy || serverStateChanged">No</button>
+                <button type="button" (click)="closeCommanderChoice()" [disabled]="commanderBusy">Answer later</button>
+              </div>
+            </div>
+          </div>
         }
         <footer class="game-dialog-actions">
           <button type="button" class="dialog-action" (click)="confirmCardMove()">OK</button>

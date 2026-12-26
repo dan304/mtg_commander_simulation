@@ -16,6 +16,12 @@ import java.util.Objects;
 public class GameMessageCopyService {
     private final GameMessageRepository messages;
 
+    void completeCopiedPrompt(GameSession target, long id) {
+        messages.findForUpdate(id, target.getId()).orElseThrow(
+                () -> new IllegalStateException("A copied commander prompt is missing."))
+                .setStatus(GameMessage.Status.ANSWERED);
+    }
+
     public GameMessageCopyService(GameMessageRepository messages) {
         this.messages = messages;
     }
@@ -57,6 +63,7 @@ public class GameMessageCopyService {
                 copy.setAiResponseStatus(original.getAiResponseStatus());
                 copy.setAiResponseError(original.getAiResponseError());
             }
+            copy.setResponseRequired(original.isResponseRequired());
             copiedIds.put(original.getId(), messages.save(copy).getId());
         }
         return copiedIds;

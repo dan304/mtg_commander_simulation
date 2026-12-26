@@ -1,14 +1,13 @@
 package com.mtg.commander.service;
 
 import com.mtg.commander.dto.GameStateDto;
+import com.mtg.commander.dto.GameRulesDto;
 import com.mtg.commander.model.AiAdminQueueItem;
-import com.mtg.commander.model.DecisionQueueItem;
 import com.mtg.commander.model.GameAction;
 import com.mtg.commander.model.GameCardInstance;
 import com.mtg.commander.model.GameSession;
 import com.mtg.commander.model.PlayerGameState;
 import com.mtg.commander.repository.AiAdminQueueItemRepository;
-import com.mtg.commander.repository.DecisionQueueRepository;
 import com.mtg.commander.repository.GameActionRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -27,24 +26,36 @@ public class GameActionCopyService {
     private final GameActionRepository actions;
     private final AiAdminQueueItemRepository queue;
     private final GameMessageCopyService messages;
-    private final DecisionQueueRepository decisions;
     private final DecisionCopyService decisionCopies;
 
+    void validatePendingScryLibraries(GameSession session, Map<Integer, GameStateDto.PlayerStateDto> statesBySeat,
+            GameRulesDto rules) {
+        for (PlayerGameState player : session.getPlayers()) {
+            if (actions.hasPendingScry(session.getId(), player.getPlayerId())) {
+                GameStateDto.PlayerStateDto submitted = statesBySeat.get(player.getPlayerId());
+                List<Long> existing = player.getDeck().stream().map(GameCardInstance::getId).toList();
+                List<Long> replacement = submitted == null || submitted.deck() == null ? List.of()
+                        : submitted.deck().stream()
+                                .filter((GameStateDto.CardInstanceDto card) ->
+                                        !rules.manaRule().equals("HEARTSTONE") || !GameStateService.isLandCard(card))
+                                .map(GameStateDto.CardInstanceDto::gameInstanceId).toList();
+                if (submitted == null || !submitted.humanPlayer() || !existing.equals(replacement)) {
+                    throw conflict("The library cannot change while this player has a pending scry.");
+                }
+            }
+        }
+    }
+
     public GameActionCopyService(GameActionRepository actions, AiAdminQueueItemRepository queue,
-            GameMessageCopyService messages, DecisionQueueRepository decisions, DecisionCopyService decisionCopies) {
+            GameMessageCopyService messages, DecisionCopyService decisionCopies) {
         this.actions = actions;
         this.queue = queue;
         this.messages = messages;
-        this.decisions = decisions;
         this.decisionCopies = decisionCopies;
     }
 
-    public void requireNoPendingHumanInteractions(GameSession session) {
-        if (decisions.existsByGameSessionIdAndStatusInAndActionPayloadContaining(session.getId(),
-                List.of(DecisionQueueItem.STATUS_PENDING, DecisionQueueItem.STATUS_WAITING),
-                "\"action\":\"HUMAN_INTERACTION\"")) {
-            throw conflict("Resolve pending human interactions before saving the game.");
-        }
+    public void rebaseHumanInteractions(GameSession session, GameStateDto previousState, GameStateDto savedState) {
+        decisionCopies.rebaseHumanInteractions(session, previousState, savedState);
     }
 
     public void validatePendingDecisionCopies(GameSession session) {
@@ -62,6 +73,10 @@ public class GameActionCopyService {
         for (GameAction action : actions.findByGameSessionIdOrderByIdAsc(source.getId())) {
             if (action.getState() == GameAction.State.COMPLETED
                     || action.getState() == GameAction.State.DISMISSED) {
+                continue;
+            }
+            if (action.getType() == GameAction.Type.COMMANDER_RETURN && action.getGameMessageId() != null
+                    && action.getCommanderId() != null) {
                 continue;
             }
             boolean scry = action.getType() == GameAction.Type.SCRY && action.getLeaseId() == null
@@ -103,9 +118,10 @@ public class GameActionCopyService {
     }
 
     @Transactional
-    public void copy(GameSession source, GameSession target) {
+    public void copy(GameSession source, GameSession target, Map<Long, Long> cardIds) {
+        GameStateCardCopy.preserveCommanders(source, target, cardIds);
         Map<Long, Long> messageIds = messages.copy(source, target);
-        decisionCopies.copy(source, target);
+        decisionCopies.copy(source, target, cardIds);
         if (source == null || source.isDefaultTemplate() || sameSession(source, target)) {
             return;
         }
@@ -121,21 +137,27 @@ public class GameActionCopyService {
             boolean scry = original.getType() == GameAction.Type.SCRY && original.getLeaseId() == null
                     && (original.getLegacyQueueMessageId() != null || original.getGameMessageId() != null);
             boolean discard = original.getType() == GameAction.Type.DISCARD && original.getGameMessageId() != null;
-            if (!scry && !discard) {
+            boolean commander = original.getType() == GameAction.Type.COMMANDER_RETURN
+                    && original.getGameMessageId() != null && original.getCommanderId() != null;
+            if (!scry && !discard && !commander) {
                 throw conflict("This pending action cannot yet be copied safely.");
             }
             PlayerGameState from = player(source, original.getPlayerSeat());
             PlayerGameState to = player(target, original.getPlayerSeat());
             List<GameCardInstance> oldCards = scry ? from.getDeck() : from.getHand();
             List<GameCardInstance> newCards = scry ? to.getDeck() : to.getHand();
-            if (oldCards.size() != newCards.size()) {
+            if (!commander && oldCards.size() != newCards.size()) {
                 throw conflict("The pending action's cards changed.");
             }
             Map<Long, Long> cards = new HashMap<>();
-            for (int index = 0; index < oldCards.size(); index++) {
-                GameCardInstance oldCard = oldCards.get(index);
-                GameCardInstance newCard = newCards.get(index);
-                cards.put(oldCard.getId(), newCard.getId());
+            if (commander) {
+                cards.putAll(cardIds);
+            } else {
+                for (int index = 0; index < oldCards.size(); index++) {
+                    GameCardInstance oldCard = oldCards.get(index);
+                    GameCardInstance newCard = newCards.get(index);
+                    cards.put(oldCard.getId(), newCard.getId());
+                }
             }
             GameAction copy = new GameAction();
             copy.setGameSessionId(target.getId());
@@ -148,6 +170,16 @@ public class GameActionCopyService {
             copy.setStackIds(original.isCleanupWaived() ? "" : remap(original.getStackIds(), cards));
             copy.setCleanupTurn(original.getCleanupTurn());
             copy.setCleanupWaived(original.isCleanupWaived());
+            if (commander) {
+                Long copiedId = cardIds.get(original.getCommanderId());
+                copy.setCommanderId(copiedId == null ? original.getCommanderId() : copiedId);
+                copy.setSourceZone(original.getSourceZone());
+                copy.setDestinationZone(original.getDestinationZone());
+                copy.setReturnToCommandZone(original.getReturnToCommandZone());
+                if (copiedId == null) {
+                    copy.setState(GameAction.State.DISMISSED);
+                }
+            }
             copy.setTopIds(remap(original.getTopIds(), cards));
             copy.setBottomIds(remap(original.getBottomIds(), cards));
             if (scry && original.getLegacyQueueMessageId() != null) {
@@ -173,6 +205,9 @@ public class GameActionCopyService {
                     throw conflict("The pending action's message cannot be copied.");
                 }
                 copy.setGameMessageId(messageId);
+                if (commander && copy.getState() == GameAction.State.DISMISSED) {
+                    messages.completeCopiedPrompt(target, messageId);
+                }
             }
             if (original.getResponseMessageId() != null) {
                 Long responseId = messageIds.get(original.getResponseMessageId());
@@ -182,6 +217,9 @@ public class GameActionCopyService {
                 copy.setResponseMessageId(responseId);
             }
             copy.setResolutionReason(original.getResolutionReason());
+            if (commander && copy.getState() == GameAction.State.DISMISSED) {
+                copy.setResolutionReason("The commander is absent from this save; the copied choice was cancelled.");
+            }
             copy.setCreatedAt(original.getCreatedAt());
             actions.save(copy);
         }

@@ -17,7 +17,6 @@ import com.mtg.commander.model.PlayerGameState;
 import com.mtg.commander.repository.CardRepository;
 import com.mtg.commander.repository.GameCardInstanceRepository;
 import com.mtg.commander.repository.GameSessionRepository;
-import com.mtg.commander.repository.GameActionRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 
@@ -49,9 +48,9 @@ public class GameStateService {
     private final ActiveGameService activeGameService;
     private final AiVisibilityService aiVisibilityService;
     private final AiMemoryService aiMemoryService;
-    private final GameActionRepository pendingScries;
     private final GameActionCopyService actionCopies;
     private final DiscardDecisionService discards;
+    private final CommanderReturnService commanders;
 
     public GameStateService(
             GameSessionRepository gameSessionRepository,
@@ -63,8 +62,7 @@ public class GameStateService {
             ActiveGameService activeGameService,
             AiVisibilityService aiVisibilityService,
             AiMemoryService aiMemoryService,
-            GameActionRepository pendingScries,
-            GameActionCopyService actionCopies, DiscardDecisionService discards) {
+            GameActionCopyService actionCopies, DiscardDecisionService discards, CommanderReturnService commanders) {
         this.gameSessionRepository = gameSessionRepository;
         this.gameCardInstanceRepository = gameCardInstanceRepository;
         this.cardRepository = cardRepository;
@@ -74,9 +72,9 @@ public class GameStateService {
         this.activeGameService = activeGameService;
         this.aiVisibilityService = aiVisibilityService;
         this.aiMemoryService = aiMemoryService;
-        this.pendingScries = pendingScries;
         this.actionCopies = actionCopies;
         this.discards = discards;
+        this.commanders = commanders;
     }
 
     @Transactional
@@ -104,6 +102,7 @@ public class GameStateService {
         }
         activeGameService.activate(session);
         discards.ensureCleanup(session);
+        commanders.deliverPending(session);
         return toDto(session);
     }
 
@@ -170,10 +169,18 @@ public class GameStateService {
 
     @Transactional
     public GameStateDto save(String requestedSlot, GameStateDto state) {
-        return saveState(requestedSlot, state, true);
+        return saveState(requestedSlot, state, true, new IdentityHashMap<>());
     }
 
-    private GameStateDto saveState(String requestedSlot, GameStateDto state, boolean enforceCleanup) {
+    @Transactional(readOnly = true)
+    public GameStateDto activeState(String interactionKey) {
+        GameSession game = activeGameService.getActiveGame();
+        activeGameService.validateInteractionKey(game, interactionKey);
+        return toDto(game);
+    }
+
+    private GameStateDto saveState(String requestedSlot, GameStateDto state, boolean enforceCleanup,
+            IdentityHashMap<CardInstanceDto, GameCardInstance> dtoInstances) {
         String slot = validateSlot(requestedSlot);
         if (state == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Game state is required.");
@@ -192,7 +199,6 @@ public class GameStateService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "This save slot changed since it was loaded. Reload it before saving.");
         }
-        actionCopies.requireNoPendingHumanInteractions(session);
         if (session.isActiveGame() && session.getTurnNumber() < 2 && state.turnNumber() >= 2
                 && session.getPlayers().stream().anyMatch(player ->
                     (player.getMulliganCount() > 2 && !player.isMulliganKept())
@@ -202,6 +208,8 @@ public class GameStateService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "A player must finish selecting mulligan bottom cards before turn 2.");
         }
+        GameStateDto previousState = toDto(session);
+        Map<Long, String> commanderZones = commanders.locations(session);
         entityManager.lock(session, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
 
         GameRulesDto rules;
@@ -235,12 +243,11 @@ public class GameStateService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "The save slot does not contain the expected four players.");
         }
-        validatePendingScryLibraries(session, statesBySeat, rules);
+        actionCopies.validatePendingScryLibraries(session, statesBySeat, rules);
         validatePeaceTime(rules, state, playerStates, playersBySeat);
 
         Map<Long, GameCardInstance> existingInstances = collectInstances(session.getPlayers());
         Set<Long> originalIds = new HashSet<>(existingInstances.keySet());
-        IdentityHashMap<CardInstanceDto, GameCardInstance> dtoInstances = new IdentityHashMap<>();
         Set<Long> usedExistingIds = new HashSet<>();
 
         int previousTurn = session.getTurnNumber();
@@ -330,11 +337,6 @@ public class GameStateService {
                 GameCardInstance commander = resolveInstance(commanderDto, player,
                         existingInstances, usedExistingIds, dtoInstances, false);
                 commander.setCommander(true);
-                if (List.of(player.getDeck(), player.getHand(), player.getBattlefield(), player.getGraveyard(),
-                        player.getExiled(), player.getLands(), player.getCommandZone()).stream()
-                        .noneMatch(zone -> containsInstance(zone, commander))) {
-                    player.getCommandZone().add(commander);
-                }
                 player.setCommander(commander);
             }
             if (state.currentPlayerId() != null && seat == state.currentPlayerId()) {
@@ -342,11 +344,12 @@ public class GameStateService {
             }
         }
 
+        restoreCommanderZones(session);
         if (session.getCurrentPlayer() == null) {
             session.setCurrentPlayer(playersBySeat.get(1));
         }
 
-        gameSessionRepository.save(session);
+        // Keep new card identities intact for remapping; the session is already managed.
         entityManager.flush();
 
         Map<Long, GameCardInstance> currentInstances = collectInstances(session.getPlayers());
@@ -415,11 +418,32 @@ public class GameStateService {
             gameCardInstanceRepository.deleteAllById(removedIds);
         }
         entityManager.flush();
+        finishSave(session, commanderZones, enforceCleanup);
+        FloatingManaService.expireAfterTurn(session, previousTurn);
+        GameStateDto savedState = toDto(session);
+        actionCopies.rebaseHumanInteractions(session, previousState, savedState);
+        return savedState;
+    }
+
+    private void finishSave(GameSession session, Map<Long, String> commanderZones, boolean enforceCleanup) {
         aiVisibilityService.expireSourcesLeavingPlay(session);
         if (enforceCleanup) {
+            commanders.observeSavedMoves(session, commanderZones, "Saved zone movement");
             discards.ensureCleanup(session);
         }
-        return toDto(session);
+        entityManager.flush();
+    }
+
+    private static void restoreCommanderZones(GameSession session) {
+        for (PlayerGameState player : session.getPlayers()) {
+            GameCardInstance commander = player.getCommander();
+            if (commander != null && session.getPlayers().stream()
+                    .flatMap((PlayerGameState owner) -> List.of(owner.getDeck(), owner.getHand(), owner.getBattlefield(),
+                            owner.getGraveyard(), owner.getExiled(), owner.getLands(), owner.getCommandZone()).stream())
+                    .noneMatch((List<GameCardInstance> zone) -> containsInstance(zone, commander))) {
+                player.getCommandZone().add(commander);
+            }
+        }
     }
 
     /**
@@ -437,25 +461,6 @@ public class GameStateService {
         }
         return PlayableCardEstimateService.getPlayableCardsOnHand(
                 player, withLandDropPossibleCheck, wantsToPayLife);
-    }
-
-    private void validatePendingScryLibraries(GameSession session, Map<Integer, PlayerStateDto> statesBySeat,
-            GameRulesDto rules) {
-        for (PlayerGameState player : session.getPlayers()) {
-            if (pendingScries.hasPendingScry(session.getId(),
-                    player.getPlayerId())) {
-                PlayerStateDto submitted = statesBySeat.get(player.getPlayerId());
-                List<Long> existing = player.getDeck().stream().map(GameCardInstance::getId).toList();
-                List<Long> replacement = submitted == null || submitted.deck() == null ? List.of()
-                        : submitted.deck().stream()
-                                .filter(card -> !rules.manaRule().equals("HEARTSTONE") || !isLandCard(card))
-                                .map(CardInstanceDto::gameInstanceId).toList();
-                if (submitted == null || !submitted.humanPlayer() || !existing.equals(replacement)) {
-                    throw new ResponseStatusException(HttpStatus.CONFLICT,
-                            "The library cannot change while this player has a pending scry.");
-                }
-            }
-        }
     }
 
     private void validatePeaceTime(GameRulesDto rules, GameStateDto state, List<PlayerStateDto> playerStates,
@@ -502,9 +507,10 @@ public class GameStateService {
         actionCopies.validateSource(source, state);
         actionCopies.clearTarget(source, latest);
         latest.setSessionTitle(PlayerService.LATEST_TITLE);
-        overwriteSlot(latest, state);
+        Map<Long, Long> cardIds = overwriteSlot(latest, state);
         copyMulliganProgress(source, latest);
-        actionCopies.copy(source, latest);
+        actionCopies.copy(source, latest, cardIds);
+        commanders.observeCopiedMoves(source, latest, cardIds);
         discards.ensureCleanup(latest);
         if (source == null || !source.getId().equals(latest.getId())) {
             activeGameService.interactionsReplaced(latest);
@@ -537,10 +543,11 @@ public class GameStateService {
                 .toList();
         GameStateDto configured = new GameStateDto(state.slotKey(), state.turnNumber(), state.currentPhase(),
                 state.currentPlayerId(), state.version(), configuredPlayers, rules);
-        overwriteSlot(target, configured);
+        Map<Long, Long> cardIds = overwriteSlot(target, configured);
         copyMulliganProgress(source, target);
-        actionCopies.copy(source, target);
+        actionCopies.copy(source, target, cardIds);
         activeGameService.activate(target);
+        commanders.observeCopiedMoves(source, target, cardIds);
         discards.ensureCleanup(target);
         return toDto(target);
     }
@@ -564,7 +571,6 @@ public class GameStateService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "The active game changed since it was loaded. Reload it before saving.");
         }
-        actionCopies.requireNoPendingHumanInteractions(source);
         return source;
     }
 
@@ -580,10 +586,15 @@ public class GameStateService {
             player.setMulliganCount(previous == null ? 0 : previous.getMulliganCount());
             player.setMulliganKept(previous != null && previous.isMulliganKept());
             player.setMulliganStatus("NONE");
+            player.setFloatingMana(previous == null ? Map.of() : previous.getFloatingMana());
+            player.setFloatingManaExpires(previous == null || previous.isFloatingManaExpires());
+        }
+        if (source != null) {
+            FloatingManaService.expireAfterTurn(target, source.getTurnNumber());
         }
     }
 
-    private GameStateDto overwriteSlot(GameSession target, GameStateDto state) {
+    private Map<Long, Long> overwriteSlot(GameSession target, GameStateDto state) {
         if (state == null || state.players() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Game state is required.");
         }
@@ -604,9 +615,11 @@ public class GameStateService {
                     GameStateCardCopy.adopt(player.lands(), targetIds, converted),
                     GameStateCardCopy.adopt(player.commandZone(), targetIds, converted)));
         }
-        return saveState(target.getSlotKey(), new GameStateDto(target.getSlotKey(),
+        IdentityHashMap<CardInstanceDto, GameCardInstance> instances = new IdentityHashMap<>();
+        saveState(target.getSlotKey(), new GameStateDto(target.getSlotKey(),
                 state.turnNumber(), state.currentPhase(), state.currentPlayerId(), target.getVersion(), players,
-                state.rules()), false);
+                state.rules()), false, instances);
+        return GameStateCardCopy.copiedIds(converted, instances);
     }
 
     private void addZone(
@@ -660,8 +673,10 @@ public class GameStateService {
             instance = new GameCardInstance();
             instance.setOwner(owner);
         }
+        GameStateCardCopy.InstanceState instanceState = GameStateCardCopy.capture(instance);
         instance.setOwner(owner);
         applyCardState(cardDto, instance);
+        GameStateCardCopy.restore(instance, instanceState);
         dtoInstances.put(cardDto, instance);
         return instance;
     }
@@ -705,8 +720,13 @@ public class GameStateService {
         instance.setToken(dto.isToken());
         instance.setLegendary(dto.legendary());
         instance.setTemporaryToken(dto.temporaryToken());
-        instance.setCommander(dto.isCommander());
-        instance.setCommanderManaTax(dto.commanderManaTax());
+        if (instance.getId() == null) {
+            if (dto.commanderManaTax() < 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Commander tax cannot be negative.");
+            }
+            instance.setCommander(dto.isCommander());
+            instance.setCommanderManaTax(dto.commanderManaTax());
+        }
         instance.setPlaneswalkerLoyalty(dto.planeswalkerLoyalty());
         instance.setPowerIncreaseFromText(dto.powerIncreaseFromText());
         instance.setToughnessIncreaseFromText(dto.toughnessIncreaseFromText());
@@ -800,28 +820,7 @@ public class GameStateService {
     }
 
     static Map<Long, GameCardInstance> collectInstances(Collection<PlayerGameState> players) {
-        Map<Long, GameCardInstance> instances = new HashMap<>();
-        for (PlayerGameState player : players) {
-            addInstances(instances, player.getDeck());
-            addInstances(instances, player.getHand());
-            addInstances(instances, player.getGraveyard());
-            addInstances(instances, player.getBattlefield());
-            addInstances(instances, player.getExiled());
-            addInstances(instances, player.getLands());
-            addInstances(instances, player.getCommandZone());
-            if (player.getCommander() != null && player.getCommander().getId() != null) {
-                instances.put(player.getCommander().getId(), player.getCommander());
-            }
-        }
-        return instances;
-    }
-
-    private static void addInstances(Map<Long, GameCardInstance> instances, Collection<GameCardInstance> cards) {
-        for (GameCardInstance card : cards) {
-            if (card.getId() != null) {
-                instances.put(card.getId(), card);
-            }
-        }
+        return GameStateCardCopy.collectInstances(players);
     }
 
     private static GameStateDto toDto(GameSession session) {
@@ -848,7 +847,7 @@ public class GameStateService {
                     toCardList(player.getBattlefield()),
                     toCardList(player.getExiled()),
                     toCardList(player.getLands()),
-                    toCardList(player.getCommandZone())));
+                    toCardList(player.getCommandZone()), player.getFloatingMana(), player.isFloatingManaExpires()));
         }
         Integer currentPlayerId = session.getCurrentPlayer() == null
                 ? null
@@ -862,7 +861,7 @@ public class GameStateService {
         return cards.stream().map(card -> toCardDto(card, true)).toList();
     }
 
-    private static boolean isLandCard(CardInstanceDto card) {
+    static boolean isLandCard(CardInstanceDto card) {
         if (card == null) {
             return false;
         }

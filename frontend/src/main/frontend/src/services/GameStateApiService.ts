@@ -63,6 +63,8 @@ interface PlayerDto {
   poisonCounters: number;
   humanPlayer: boolean;
   commanderDamageByPlayerId: Record<number, number>;
+  floatingMana?: Record<string, number>;
+  floatingManaExpires?: boolean;
   commander: CardDto | null;
   deck: CardDto[];
   hand: CardDto[];
@@ -111,6 +113,15 @@ export interface LoadedGameState {
   rules: GameRulesDto;
 }
 
+export interface CommanderReturn {
+  id: number; slotKey: string; seat: number; commanderId: number; name: string;
+  destinationZone: string; commanderTax: number; version: number; state: string;
+}
+
+export interface PlayableCardHints {
+  handIndexes: number[]; commanderPlayable: boolean; commanderInstanceId: number | null; commanderSourceZone: string | null;
+}
+
 @Injectable({ providedIn: 'root' })
 export class GameStateApiService {
   private readonly apiUrl = `${API_BASE_URL}/game`;
@@ -124,7 +135,7 @@ export class GameStateApiService {
 
   save(slot: string, state: LoadedGameState): Observable<GameStateDto> {
     return this.http.put<GameStateDto>(`${this.apiUrl}/${encodeURIComponent(slot)}`,
-      this.toStateDto(slot, state), { withCredentials: true });
+      this.toStateDto(slot, state), this.commanderMutationOptions());
   }
 
   saveLatest(state: LoadedGameState): Observable<GameStateDto> {
@@ -134,7 +145,46 @@ export class GameStateApiService {
 
   getPlayableCardIndices(state: LoadedGameState): Observable<number[]> {
     return this.http.post<number[]>(`${this.apiUrl}/playable-card-indices`,
-      this.toPlayablePreviewDto(state), { withCredentials: true });
+      this.toPlayablePreviewDto(state), this.commanderMutationOptions());
+  }
+
+  getPlayableCardHints(state: LoadedGameState): Observable<PlayableCardHints> {
+    return this.http.post<PlayableCardHints>(`${this.apiUrl}/playable-card-hints`,
+      this.toPlayablePreviewDto(state), this.commanderMutationOptions());
+  }
+
+  activeState(interactionKey: string): Observable<GameStateDto> {
+    return this.http.get<GameStateDto>(`${this.apiUrl}/active-state`,
+      { withCredentials: true, params: { interactionKey } });
+  }
+
+  pendingCommanderReturns(slotKey: string, seat: number): Observable<CommanderReturn[]> {
+    return this.http.get<CommanderReturn[]>(`${API_BASE_URL}/player/commander-returns`,
+      { withCredentials: true, params: { slotKey, seat } });
+  }
+
+  chooseCommanderReturn(action: CommanderReturn, returnToCommandZone: boolean, interactionKey: string | null): Observable<unknown> {
+    return this.http.post(`${API_BASE_URL}/player/commander-returns/${action.id}/choose`,
+      { version: action.version, returnToCommandZone, interactionKey },
+      { ...this.commanderMutationOptions(), params: { slotKey: action.slotKey, seat: action.seat } });
+  }
+
+  castCommander(state: LoadedGameState, seat: number, cardInstanceId: number): Observable<{ status: string }> {
+    return this.http.post<{ status: string }>(`${API_BASE_URL}/player/commander-casts`,
+      { slotKey: state.slotKey, gameVersion: state.version, interactionKey: state.interactionKey, seat, cardInstanceId },
+      this.commanderMutationOptions());
+  }
+
+  removeCommander(state: LoadedGameState, actingSeat: number, commanderId: number,
+    cause: 'REMOVE' | 'DESTROY' | 'SACRIFICE' | 'EXILE'): Observable<CommanderReturn> {
+    return this.http.post<CommanderReturn>(`${API_BASE_URL}/player/commander-removals`,
+      { slotKey: state.slotKey, gameVersion: state.version, interactionKey: state.interactionKey, actingSeat, commanderId, cause },
+      this.commanderMutationOptions());
+  }
+
+  private commanderMutationOptions(): { withCredentials: boolean; headers: Record<string, string> } {
+    const match = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/);
+    return { withCredentials: true, headers: { 'X-XSRF-TOKEN': match ? decodeURIComponent(match[1]) : '' } };
   }
 
   createSave(title: string, state: LoadedGameState): Observable<GameStateDto> {
@@ -176,6 +226,8 @@ export class GameStateApiService {
         poisonCounters: player.poisonCounters,
         humanPlayer: player.humanPlayer,
         commanderDamageByPlayerId: player.commanderDamageByPlayerId,
+        floatingMana: { ...player.floatingMana },
+        floatingManaExpires: player.floatingManaExpires,
         commander: player.commander ? this.toCardDto(player.commander) : null,
         deck: player.deck.map(card => this.toCardDto(card)),
         hand: player.hand.map(card => this.toCardDto(card)),
@@ -211,7 +263,7 @@ export class GameStateApiService {
         battlefield: player.battlefield.map(card => this.toCardDto(card)),
         exiled: [],
         lands: player.lands.map(card => this.toCardDto(card)),
-        commandZone: []
+        commandZone: player.commandZone.map(card => this.toCardDto(card))
       }] : []
     };
   }
@@ -282,6 +334,8 @@ export class GameStateApiService {
       player.poisonCounters = playerDto.poisonCounters;
       player.humanPlayer = playerDto.humanPlayer;
       player.commanderDamageByPlayerId = { ...(playerDto.commanderDamageByPlayerId ?? {}) };
+      player.floatingMana = { ...(playerDto.floatingMana ?? {}) };
+      player.floatingManaExpires = playerDto.floatingManaExpires ?? true;
       player.deck = (playerDto.deck ?? []).map(hydrateCard);
       player.hand = (playerDto.hand ?? []).map(hydrateCard);
       player.graveyard = (playerDto.graveyard ?? []).map(hydrateCard);

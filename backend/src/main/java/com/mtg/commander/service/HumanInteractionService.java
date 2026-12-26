@@ -48,10 +48,12 @@ public class HumanInteractionService {
     private final HumanScryService humanScry;
     private final ObjectMapper mapper;
     private final EntityManager entityManager;
+    private final CommanderReturnService commanders;
 
     public HumanInteractionService(ActiveGameService activeGames, PlayerSeatService seats,
             GameActionRepository scries, DecisionQueueRepository decisions, OrchestratorService orchestrator,
-            HumanScryService humanScry, ObjectMapper mapper, EntityManager entityManager) {
+            HumanScryService humanScry, ObjectMapper mapper, EntityManager entityManager,
+            CommanderReturnService commanders) {
         this.activeGames = activeGames;
         this.seats = seats;
         this.scries = scries;
@@ -60,6 +62,7 @@ public class HumanInteractionService {
         this.humanScry = humanScry;
         this.mapper = mapper;
         this.entityManager = entityManager;
+        this.commanders = commanders;
     }
 
     @Transactional
@@ -204,6 +207,7 @@ public class HumanInteractionService {
     }
 
     private void execute(GameSession game, PlayerGameState player, Request request) {
+        Map<Long, String> commanderZones = commanders.locations(game);
         switch (request.action()) {
             case "SET_LIFE" -> player.setLifePoints(request.amount());
             case "SET_POISON" -> player.setPoisonCounters(request.amount());
@@ -254,6 +258,7 @@ public class HumanInteractionService {
         Instant now = Instant.now();
         game.setUpdatedAt(now.equals(game.getUpdatedAt()) ? now.plusNanos(1) : now);
         entityManager.flush();
+        commanders.observeSavedMoves(game, commanderZones, request.action());
     }
 
     private static Map<Long, GameCardInstance> byId(List<GameCardInstance> cards) {

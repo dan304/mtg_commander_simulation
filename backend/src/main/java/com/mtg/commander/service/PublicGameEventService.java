@@ -21,11 +21,14 @@ public class PublicGameEventService {
     private final PublicGameEventRepository events;
     private final ActiveGameService activeGames;
     private final Clock clock;
+    private final ActiveSessionEvents sessionEvents;
 
-    public PublicGameEventService(PublicGameEventRepository events, ActiveGameService activeGames, Clock clock) {
+    public PublicGameEventService(PublicGameEventRepository events, ActiveGameService activeGames, Clock clock,
+            ActiveSessionEvents sessionEvents) {
         this.events = events;
         this.activeGames = activeGames;
         this.clock = clock;
+        this.sessionEvents = sessionEvents;
     }
 
     @Transactional(readOnly = true)
@@ -72,5 +75,6 @@ public class PublicGameEventService {
         event.setDescription(description);
         event.setCreatedAt(clock.instant());
         events.save(event);
+        sessionEvents.changed();
     }
 }

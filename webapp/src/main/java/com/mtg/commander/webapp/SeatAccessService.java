@@ -141,7 +141,7 @@ public class SeatAccessService {
                         player.playerId(), player.name(), player.lifePoints(), player.poisonCounters(),
                         player.humanPlayer(), player.commanderDamageByPlayerId(), player.commander(),
                         List.of(), List.of(), player.graveyard(), player.battlefield(), player.exiled(),
-                        player.lands(), player.commandZone()));
+                        player.lands(), player.commandZone(), player.floatingMana(), player.floatingManaExpires()));
             } else {
                 projected.add(player);
             }

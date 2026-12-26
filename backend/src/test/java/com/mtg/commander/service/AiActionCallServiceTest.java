@@ -2,6 +2,7 @@ package com.mtg.commander.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mtg.commander.dto.OrchestratorDtos.ActionProposalResponse;
+import com.mtg.commander.dto.OrchestratorDtos.ProposeCastSpellRequest;
 import com.mtg.commander.model.AccessRequest;
 import com.mtg.commander.model.GameSession;
 import org.junit.jupiter.api.Test;
@@ -27,8 +28,51 @@ class AiActionCallServiceTest {
     private final AiMulliganService mulligans = mock(AiMulliganService.class);
     private final DiscardDecisionService discards = mock(DiscardDecisionService.class);
     private final ActiveGameService activeGames = mock(ActiveGameService.class);
+    private final CommanderReturnService commanders = mock(CommanderReturnService.class);
     private final AiActionCallService service = new AiActionCallService(new ObjectMapper(), proposals, access,
-            leases, mulligans, mock(ScryActionService.class), discards, activeGames);
+            leases, mulligans, mock(ScryActionService.class), discards, activeGames, commanders);
+
+    @Test
+    void commanderCastsCarryTheExactInstanceAndSourceWhileLegacyHandCastsStillWork() {
+        when(proposals.proposeCastSpell(eq(2), any()))
+                .thenReturn(new ActionProposalResponse(7L, "PENDING", "", null));
+        service.process(2, """
+                {"message":"Cast commander","actions":[{"type":"CAST_SPELL",
+                "data":{"cardName":"Commander","cardInstanceId":123,"sourceZone":"COMMAND_ZONE","reasoning":"Develop board"}}]}
+                """);
+        verify(proposals).proposeCastSpell(2,
+                new ProposeCastSpellRequest("Commander", null, "Develop board", 123L, "COMMAND_ZONE"));
+        service.process(2, """
+                {"message":"Cast from hand","actions":[{"type":"CAST_SPELL",
+                "data":{"cardName":"Spell","reasoning":"Develop board"}}]}
+                """);
+        verify(proposals).proposeCastSpell(2, new ProposeCastSpellRequest("Spell", null, "Develop board"));
+        assertThatThrownBy(() -> service.process(2, """
+                {"message":"Cast commander","actions":[{"type":"CAST_SPELL",
+                "data":{"cardInstanceId":"123","sourceZone":"COMMAND_ZONE","reasoning":"Develop board"}}]}
+                """)).isInstanceOf(ResponseStatusException.class).hasMessageContaining("positive integer");
+    }
+
+    @Test
+    void commanderAnswersUseTheSharedResolverAndRequireAnExplicitSingleAnswer() {
+        GameSession game = new GameSession();
+        game.setSlotKey("save");
+        when(activeGames.getActiveGame()).thenReturn(game);
+        service.process(2, """
+                {"message":"Return it","actions":[{"type":"COMMANDER_RETURN",
+                "data":{"actionId":7,"version":0,"returnToCommandZone":true}}]}
+                """);
+        verify(commanders).choose("save", 2, 7, new CommanderReturnService.Choice(0, true, null));
+        assertThatThrownBy(() -> service.process(2, """
+                {"message":"Return it","actions":[{"type":"COMMANDER_RETURN",
+                "data":{"actionId":7,"version":0,"returnToCommandZone":"yes"}}]}
+                """)).isInstanceOf(ResponseStatusException.class).hasMessageContaining("explicit boolean");
+        assertThatThrownBy(() -> service.process(2, """
+                {"message":"Return both","actions":[{"type":"COMMANDER_RETURN",
+                "data":{"actionId":7,"version":0,"returnToCommandZone":true}},
+                {"type":"COMMANDER_RETURN","data":{"actionId":8,"version":0,"returnToCommandZone":false}}]}
+                """)).isInstanceOf(ResponseStatusException.class).hasMessageContaining("must be sent alone");
+    }
 
     @Test
     void routesDiscardChoicesThroughTheSharedSeatAndVersionValidation() {

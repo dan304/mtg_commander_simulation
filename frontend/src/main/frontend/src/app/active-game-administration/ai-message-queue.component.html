@@ -33,6 +33,7 @@
            [class.text-thread-root]="isRoot" [class.text-thread-reply]="!isRoot">
         <small>{{text.sender}} &rarr; {{text.recipient}} &middot; {{text.sentAt | date:'short'}} &middot; {{text.status}}</small>
         <p>{{text.text}}</p>
+        <p *ngIf="text.responseRequired === false">Information only; no response required.</p>
         <p *ngIf="text.aiResponseStatus === 'PENDING'" role="status">Waiting for AI response...</p>
         <div *ngIf="text.aiResponseStatus === 'FAILED'" role="alert">
           <p>AI response failed: {{text.aiResponseError}}</p>

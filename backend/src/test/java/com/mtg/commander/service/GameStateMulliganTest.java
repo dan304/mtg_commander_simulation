@@ -29,7 +29,7 @@ class GameStateMulliganTest {
         GameStateService service = new GameStateService(mock(GameSessionRepository.class), mock(GameCardInstanceRepository.class),
                 mock(CardRepository.class), players, mock(EntityManager.class), mock(FreshGameInitializer.class),
                 mock(ActiveGameService.class), mock(AiVisibilityService.class), mock(AiMemoryService.class),
-                mock(GameActionRepository.class), mock(GameActionCopyService.class), mock(DiscardDecisionService.class));
+                mock(GameActionCopyService.class), mock(DiscardDecisionService.class), mock(CommanderReturnService.class));
 
         assertThatThrownBy(() -> service.save("game", new GameStateDto("game", 2, "UPKEEP", 2, 0, null)))
                 .isInstanceOf(ResponseStatusException.class)

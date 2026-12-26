@@ -14,6 +14,8 @@ export class Player {
   public commander: Card | null = null; // each player always has a commander, a legendary creature or planeswalker that starts in the command zone, can be played as if in hand
   public commandZone: Card[] = [];
   public poisonCounters = 0;
+  public floatingMana: Record<string, number> = {};
+  public floatingManaExpires = true;
   public commanderDamageByPlayerId: Record<number, number> = {};
   public humanPlayer: boolean = true; // if false, this player is an AI player, and will have its own logic to play cards and make decisions
 

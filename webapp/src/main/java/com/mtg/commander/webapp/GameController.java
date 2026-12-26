@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -53,8 +54,18 @@ public class GameController {
         return seatAccess.projectGameState(gameStateService.load(slot));
     }
 
+    @GetMapping("/active-state")
+    public GameStateDto activeState(@RequestParam String interactionKey) {
+        return seatAccess.projectGameState(gameStateService.activeState(interactionKey));
+    }
+
     @PostMapping("/playable-card-indices")
     public List<Integer> getPlayableCardIndices(@RequestBody GameStateDto state) {
+        return getPlayableCardHints(state).handIndexes();
+    }
+
+    @PostMapping("/playable-card-hints")
+    public PlayableCardEstimateService.PlayableHints getPlayableCardHints(@RequestBody GameStateDto state) {
         if (state == null || state.currentPlayerId() == null || state.players() == null) {
             throw new ResponseStatusException(
                     org.springframework.http.HttpStatus.BAD_REQUEST,
@@ -69,9 +80,9 @@ public class GameController {
                         "The current player is missing from the game state."));
         seatAccess.authorizeSeat(currentPlayerId, "view playable card hints");
         if (!currentPlayer.humanPlayer()) {
-            return List.of();
+            return new PlayableCardEstimateService.PlayableHints(List.of(), false, null, null);
         }
-        return PlayableCardEstimateService.getPlayableHandIndexes(state, currentPlayerId, false, true);
+        return PlayableCardEstimateService.getPlayableHints(state, currentPlayerId, false, true);
     }
 
     @PostMapping("/saves")

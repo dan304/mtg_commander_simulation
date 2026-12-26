@@ -1,5 +1,10 @@
 package com.mtg.commander.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.mtg.commander.dto.GameStateDto;
 import com.mtg.commander.model.AiAdminQueueItem;
 import com.mtg.commander.model.DecisionQueueItem;
 import com.mtg.commander.model.GameSession;
@@ -10,7 +15,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Stream;
 
 @Service
 public class DecisionCopyService {
@@ -18,10 +25,13 @@ public class DecisionCopyService {
             DecisionQueueItem.STATUS_WAITING);
     private final DecisionQueueRepository decisions;
     private final AiAdminQueueItemRepository queue;
+    private final ObjectMapper mapper;
 
-    public DecisionCopyService(DecisionQueueRepository decisions, AiAdminQueueItemRepository queue) {
+    public DecisionCopyService(DecisionQueueRepository decisions, AiAdminQueueItemRepository queue,
+            ObjectMapper mapper) {
         this.decisions = decisions;
         this.queue = queue;
+        this.mapper = mapper;
     }
 
     public void validate(GameSession session) {
@@ -51,7 +61,7 @@ public class DecisionCopyService {
         queue.flush();
     }
 
-    public void copy(GameSession source, GameSession target) {
+    public void copy(GameSession source, GameSession target, Map<Long, Long> cardIds) {
         if (source == null || source.isDefaultTemplate() || sameSession(source, target)) {
             return;
         }
@@ -65,6 +75,41 @@ public class DecisionCopyService {
             copy.setCreatedAt(original.getCreatedAt());
             copy.setExpiresAt(original.getExpiresAt());
             copy.setChoiceOptions(original.getChoiceOptions());
+            ObjectNode payload = humanPayload(original);
+            if (payload != null) {
+                HumanInteractionService.Request request = request(payload, original);
+                boolean complete = Stream.of(request.libraryIds(), request.handIds(), request.keepOnTop(),
+                        request.toGraveyard(), request.newHandIds(), request.newLibraryIds())
+                        .filter(Objects::nonNull).flatMap(List::stream).allMatch(cardIds::containsKey);
+                if (!complete || !Objects.equals(request.gameVersion(), source.getVersion())
+                        || source.getTurnNumber() != target.getTurnNumber()
+                        || !Objects.equals(source.getCurrentPhase(), target.getCurrentPhase())
+                        || (source.getCurrentPlayer() != null && (target.getCurrentPlayer() == null
+                            || source.getCurrentPlayer().getPlayerId() != target.getCurrentPlayer().getPlayerId()))) {
+                    payload.put("requiresResubmission", true);
+                }
+                // Unresolvable IDs remain historical data, guarded against execution by requiresResubmission.
+                payload.set("request", mapper.valueToTree(new HumanInteractionService.Request(
+                        target.getSlotKey(), target.getVersion(), request.seat(), request.action(),
+                        request.amount(), request.commanderSourceSeat(),
+                        complete ? remap(request.libraryIds(), cardIds) : request.libraryIds(),
+                        complete ? remap(request.handIds(), cardIds) : request.handIds(),
+                        complete ? remap(request.keepOnTop(), cardIds) : request.keepOnTop(),
+                        complete ? remap(request.toGraveyard(), cardIds) : request.toGraveyard(),
+                        complete ? remap(request.newHandIds(), cardIds) : request.newHandIds(),
+                        complete ? remap(request.newLibraryIds(), cardIds) : request.newLibraryIds())));
+                copy.setActionPayload(payload.toString());
+            }
+            ObjectNode cast = commanderCastPayload(original);
+            if (cast != null) {
+                Long mapped = cardIds.get(cast.path("cardInstanceId").longValue());
+                if (mapped == null) {
+                    cast.put("requiresResubmission", true);
+                } else {
+                    cast.put("cardInstanceId", mapped);
+                }
+                copy.setActionPayload(cast.toString());
+            }
             if (oldMessage != null && "DECISION".equals(oldMessage.getKind())) {
                 AiAdminQueueItem newMessage = new AiAdminQueueItem();
                 newMessage.setGameSessionId(target.getId());
@@ -87,8 +132,10 @@ public class DecisionCopyService {
     }
 
     private AiAdminQueueItem delivery(DecisionQueueItem decision) {
-        if (decision.getActionPayload() != null || decision.isStructuredResponse()
-                || !(DecisionQueueItem.TYPE_ADMIN_REQUEST.equals(decision.getDecisionType())
+        boolean human = humanPayload(decision) != null;
+        boolean commanderCast = commanderCastPayload(decision) != null;
+        if ((!human && !commanderCast && decision.getActionPayload() != null) || decision.isStructuredResponse()
+                || !(human || commanderCast || DecisionQueueItem.TYPE_ADMIN_REQUEST.equals(decision.getDecisionType())
                     || DecisionQueueItem.TYPE_CHOICE.equals(decision.getDecisionType()))) {
             throw conflict();
         }
@@ -109,6 +156,85 @@ public class DecisionCopyService {
             throw conflict();
         }
         return message;
+    }
+
+    public void rebaseHumanInteractions(GameSession session, GameStateDto previousState, GameStateDto savedState) {
+        if (previousState.turnNumber() == savedState.turnNumber()
+                && Objects.equals(previousState.currentPhase(), savedState.currentPhase())
+                && (previousState.currentPlayerId() == null
+                    || Objects.equals(previousState.currentPlayerId(), savedState.currentPlayerId()))
+                && Objects.equals(previousState.players(), savedState.players())
+                && Objects.equals(previousState.rules(), savedState.rules())) {
+            rebaseHumanInteractions(session, previousState.version());
+        }
+    }
+
+    public void rebaseHumanInteractions(GameSession session, long previousVersion) {
+        for (DecisionQueueItem decision : decisions.findByGameSessionIdAndStatusInAndActionPayloadContainingOrderByIdAsc(
+                session.getId(), ACTIVE, "\"HUMAN_INTERACTION\"")) {
+            ObjectNode payload = humanPayload(decision);
+            if (payload == null || payload.path("requiresResubmission").asBoolean()) {
+                continue;
+            }
+            HumanInteractionService.Request request = request(payload, decision);
+            if (Objects.equals(request.slotKey(), session.getSlotKey())
+                    && Objects.equals(request.gameVersion(), previousVersion)) {
+                ObjectNode storedRequest = (ObjectNode) payload.required("request");
+                storedRequest.put("gameVersion", session.getVersion());
+                decision.setActionPayload(payload.toString());
+            }
+        }
+    }
+
+    private ObjectNode humanPayload(DecisionQueueItem decision) {
+        ObjectNode payload = actionPayload(decision, "HUMAN_INTERACTION");
+        if (payload != null) {
+            request(payload, decision);
+        }
+        return payload;
+    }
+
+    private ObjectNode commanderCastPayload(DecisionQueueItem decision) {
+        ObjectNode payload = actionPayload(decision, "CAST_SPELL");
+        return payload != null && "COMMAND_ZONE".equals(payload.path("sourceZone").asText())
+                && payload.path("cardInstanceId").canConvertToLong() && payload.path("cardInstanceId").asLong() > 0
+                && payload.path("targetPermanentId").asText().isEmpty() ? payload : null;
+    }
+
+    private ObjectNode actionPayload(DecisionQueueItem decision, String action) {
+        if (decision.getActionPayload() == null) {
+            return null;
+        }
+        try {
+            JsonNode payload = mapper.readTree(decision.getActionPayload());
+            if (payload instanceof ObjectNode object && action.equals(object.path("action").asText())) {
+                return object;
+            }
+            return null;
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("Could not read the stored action proposal.", exception);
+        }
+    }
+
+    private HumanInteractionService.Request request(ObjectNode payload, DecisionQueueItem decision) {
+        if (!payload.path("request").isObject()) {
+            throw new IllegalStateException("The stored human interaction request is missing.");
+        }
+        try {
+            HumanInteractionService.Request request = mapper.treeToValue(payload.required("request"),
+                    HumanInteractionService.Request.class);
+            if (request.slotKey() == null || request.gameVersion() == null || request.action() == null
+                    || request.seat() == null || request.seat() != decision.getPlayerSeat()) {
+                throw new IllegalStateException("The stored human interaction request is invalid.");
+            }
+            return request;
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("Could not read the stored human interaction request.", exception);
+        }
+    }
+
+    private static List<Long> remap(List<Long> ids, Map<Long, Long> cardIds) {
+        return ids == null ? null : ids.stream().map(cardIds::get).toList();
     }
 
     private static boolean sameSession(GameSession source, GameSession target) {

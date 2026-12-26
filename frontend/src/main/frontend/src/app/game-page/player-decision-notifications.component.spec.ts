@@ -43,6 +43,21 @@ describe('PlayerDecisionNotificationsComponent', () => {
 
   afterEach(() => fixture.destroy());
 
+  it('shows information-only text without counting it as unanswered or offering a reply', () => {
+    const component = fixture.componentInstance;
+    component.conversationOpen = true;
+    component.selectedConversationSeat = 1;
+    component.conversations = { 1: [{
+      id: 9, gameSessionId: 3, sender: 'ADMIN', recipient: 'PLAYER_1', recipientPlayerId: 1,
+      text: 'Available floating mana: U=2. No response is required.', sentAt: '', status: 'SENT',
+      parentId: null, responseRequired: false
+    }] };
+    expect(component.unansweredConversations()).toBe(0);
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.textContent).toContain('No response is required');
+    expect(root.querySelector('article button')).toBeNull();
+  });
   it('shows only controlled-seat decisions and preserves a draft when showing the field', fakeAsync(() => {
     fixture.detectChanges();
     tick(0);

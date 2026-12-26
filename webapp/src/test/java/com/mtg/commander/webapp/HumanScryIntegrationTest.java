@@ -1,5 +1,8 @@
 package com.mtg.commander.webapp;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mtg.commander.model.GameCardInstance;
 import com.mtg.commander.model.GameAction;
 import com.mtg.commander.model.DecisionQueueItem;
@@ -89,6 +92,7 @@ class HumanScryIntegrationTest {
     @Autowired AiAdminQueueItemRepository messages;
     @Autowired PlayerInteractionController playerInteractions;
     @Autowired HumanDecisionController humanDecisions;
+    @Autowired ObjectMapper mapper;
 
     @Test
     void aiScryUsesTheSamePersistedLayoutAndCompletionAsHumanScry() {
@@ -404,15 +408,21 @@ class HumanScryIntegrationTest {
     }
 
     @Test
-    void pendingInteractionBlocksSavingUnapprovedChanges() {
-        GameSession game = interactionGame("human-pending-save");
+    void savingPreservesAnUnapprovedInteractionAndAllowsLaterApproval() {
+        GameSession game = gameWithScryLibrary("human-pending-save");
         seats.setAdminControlled(1, true);
-        List<Long> library = game.getPlayers().get(0).getDeck().stream().map(GameCardInstance::getId).toList();
-        interactions.submit(interaction("human-pending-save", game.getVersion(), "DRAW", 1, library, List.of()),
+        GameStateDto loaded = states.load(game.getSlotKey());
+        List<Long> library = loaded.players().get(0).deck().stream()
+                .map(GameStateDto.CardInstanceDto::gameInstanceId).toList();
+        HumanInteractionService.Result pending = interactions.submit(
+                interaction(game.getSlotKey(), loaded.version(), "DRAW", 1, library, List.of()),
                 Actor.ADMIN, false);
-        assertThatThrownBy(() -> states.save("human-pending-save",
-                new GameStateDto("human-pending-save", 1, "UPKEEP", 1, game.getVersion(), null)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("pending human interactions");
+        GameStateDto saved = states.save(game.getSlotKey(), loaded);
+        assertThat(saved.players().get(0).hand()).isEmpty();
+        assertThat(decisionQueue.findById(pending.decisionId()).orElseThrow().getStatus())
+                .isEqualTo(DecisionQueueItem.STATUS_PENDING);
+        proposals.approveActionProposal(pending.decisionId());
+        assertThat(game.getPlayerById(1).getHand()).extracting(GameCardInstance::getName).containsExactly("First");
     }
 
     @Test
@@ -436,14 +446,159 @@ class HumanScryIntegrationTest {
     }
 
     @Test
-    void snapshotRejectsPendingLegacyDecisionInsteadOfLosingIt() {
-        GameSession game = interactionGame("decision-snapshot");
+    void snapshotPreservesPendingHumanInteractionAndOriginalApprovalIndependently() {
+        GameSession game = gameWithScryLibrary("decision-snapshot");
         seats.setAdminControlled(1, true);
         List<Long> library = game.getPlayers().get(0).getDeck().stream().map(GameCardInstance::getId).toList();
-        interactions.submit(interaction(game.getSlotKey(), game.getVersion(), "DRAW", 1, library, List.of()),
+        HumanInteractionService.Result original = interactions.submit(
+                interaction(game.getSlotKey(), game.getVersion(), "DRAW", 1, library, List.of()),
                 Actor.ADMIN, false);
-        assertThatThrownBy(() -> snapshots.createSnapshot(game.getSlotKey(), "decision-snapshot-copy"))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("pending human interactions");
+        GameStateDto snapshot = snapshots.createSnapshot(game.getSlotKey(), "decision-snapshot-copy");
+        GameSession target = games.findBySlotKey(snapshot.slotKey()).orElseThrow();
+        DecisionQueueItem copied = decisionQueue.findByGameSessionIdAndStatusInOrderByIdAsc(
+                target.getId(), List.of(DecisionQueueItem.STATUS_PENDING)).get(0);
+        assertThat(copied.getId()).isNotEqualTo(original.decisionId());
+        assertThat(target.getPlayerById(1).getHand()).isEmpty();
+        proposals.approveActionProposal(copied.getId());
+        assertThat(target.getPlayerById(1).getHand()).extracting(GameCardInstance::getName).containsExactly("First");
+        assertThat(game.getPlayerById(1).getHand()).isEmpty();
+        states.load(game.getSlotKey());
+        proposals.approveActionProposal(original.decisionId());
+        assertThat(game.getPlayerById(1).getHand()).extracting(GameCardInstance::getName).containsExactly("First");
+    }
+
+    @Test
+    void namedSaveRemapsPendingSurveilPartitionsWithoutExecutingTheOriginal() throws JsonProcessingException {
+        GameSession source = gameWithScryLibrary("human-surveil-copy");
+        seats.setAdminControlled(1, true);
+        GameStateDto loaded = states.load(source.getSlotKey());
+        List<Long> library = loaded.players().get(0).deck().stream()
+                .map(GameStateDto.CardInstanceDto::gameInstanceId).toList();
+        HumanInteractionService.Result original = interactions.submit(new HumanInteractionService.Request(
+                source.getSlotKey(), loaded.version(), 1, "SURVEIL", 2, null, library, null,
+                List.of(library.get(1)), List.of(library.get(0)), null, null), Actor.ADMIN, false);
+        GameStateDto saved = states.createSave("Pending surveil", loaded);
+        GameSession target = games.findBySlotKey(saved.slotKey()).orElseThrow();
+        DecisionQueueItem copied = decisionQueue.findByGameSessionIdAndStatusInOrderByIdAsc(
+                target.getId(), List.of(DecisionQueueItem.STATUS_PENDING)).get(0);
+        assertThat(target.getPlayerById(1).getGraveyard()).isEmpty();
+        JsonNode storedRequest = mapper.readTree(copied.getActionPayload()).path("request");
+        assertThat(storedRequest.path("libraryIds").toString()).isEqualTo(mapper.writeValueAsString(
+                target.getPlayerById(1).getDeck().stream().map(GameCardInstance::getId).toList()));
+        proposals.approveActionProposal(copied.getId());
+        assertThat(target.getPlayerById(1).getDeck()).extracting(GameCardInstance::getName)
+                .containsExactly("Second", "Third");
+        assertThat(target.getPlayerById(1).getGraveyard()).extracting(GameCardInstance::getName).containsExactly("First");
+        assertThat(source.getPlayerById(1).getDeck()).extracting(GameCardInstance::getName)
+                .containsExactly("First", "Second", "Third");
+        assertThat(decisionQueue.findById(original.decisionId()).orElseThrow().getStatus())
+                .isEqualTo(DecisionQueueItem.STATUS_PENDING);
+    }
+
+    @Test
+    void latestAndRepeatedSameSlotSavePreservePendingHandEdit() throws JsonProcessingException {
+        GameSession source = gameWithScryLibrary("human-edit-latest");
+        seats.setAdminControlled(1, true);
+        GameStateDto loaded = states.load(source.getSlotKey());
+        List<Long> library = loaded.players().get(0).deck().stream()
+                .map(GameStateDto.CardInstanceDto::gameInstanceId).toList();
+        interactions.submit(new HumanInteractionService.Request(source.getSlotKey(), loaded.version(), 1,
+                "EDIT_HAND", null, null, library, List.of(), null, null,
+                List.of(library.get(1)), List.of(library.get(2), library.get(0))), Actor.ADMIN, false);
+        GameStateDto saved = states.saveLatest(loaded);
+        states.load(saved.slotKey());
+        GameSession target = games.findBySlotKey(saved.slotKey()).orElseThrow();
+        DecisionQueueItem copied = decisionQueue.findByGameSessionIdAndStatusInOrderByIdAsc(
+                target.getId(), List.of(DecisionQueueItem.STATUS_PENDING)).get(0);
+        states.saveLatest(states.loadForSave(saved.slotKey()));
+        assertThat(target.getPlayerById(1).getHand()).isEmpty();
+        JsonNode storedRequest = mapper.readTree(copied.getActionPayload()).path("request");
+        assertThat(storedRequest.path("libraryIds").toString()).isEqualTo(mapper.writeValueAsString(
+                target.getPlayerById(1).getDeck().stream().map(GameCardInstance::getId).toList()));
+        proposals.approveActionProposal(copied.getId());
+        assertThat(target.getPlayerById(1).getHand()).extracting(GameCardInstance::getName).containsExactly("Second");
+        assertThat(target.getPlayerById(1).getDeck()).extracting(GameCardInstance::getName)
+                .containsExactly("Third", "First");
+    }
+
+    @Test
+    void savingAChangedPhaseRetainsButDoesNotReviveAStaleInteraction() {
+        GameSession source = gameWithScryLibrary("human-save-changed-phase");
+        seats.setAdminControlled(1, true);
+        GameStateDto loaded = states.load(source.getSlotKey());
+        List<Long> library = loaded.players().get(0).deck().stream()
+                .map(GameStateDto.CardInstanceDto::gameInstanceId).toList();
+        HumanInteractionService.Result original = interactions.submit(
+                interaction(source.getSlotKey(), loaded.version(), "DRAW", 1, library, List.of()),
+                Actor.ADMIN, false);
+        states.save(source.getSlotKey(), new GameStateDto(loaded.slotKey(), loaded.turnNumber(), "DRAW",
+                loaded.currentPlayerId(), loaded.version(), loaded.players(), loaded.rules(), loaded.interactionKey()));
+        assertThatThrownBy(() -> proposals.approveActionProposal(original.decisionId()))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("version changed");
+        assertThat(decisionQueue.findById(original.decisionId()).orElseThrow().getStatus())
+                .isEqualTo(DecisionQueueItem.STATUS_PENDING);
+        GameStateDto copy = states.createSave("Stale interaction", states.loadForSave(source.getSlotKey()));
+        DecisionQueueItem copied = decisionQueue.findByGameSessionIdAndStatusInOrderByIdAsc(
+                games.findBySlotKey(copy.slotKey()).orElseThrow().getId(),
+                List.of(DecisionQueueItem.STATUS_PENDING)).get(0);
+        assertThatThrownBy(() -> proposals.approveActionProposal(copied.getId()))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Resubmit");
+    }
+
+    @Test
+    void copyingWithRemovedCardsPreservesTheRequestAsPendingForResubmission() {
+        GameSession source = gameWithScryLibrary("human-copy-removed-card");
+        seats.setAdminControlled(1, true);
+        GameStateDto loaded = states.load(source.getSlotKey());
+        List<Long> library = loaded.players().get(0).deck().stream()
+                .map(GameStateDto.CardInstanceDto::gameInstanceId).toList();
+        interactions.submit(interaction(source.getSlotKey(), loaded.version(), "DRAW", 1, library, List.of()),
+                Actor.ADMIN, false);
+        List<GameStateDto.PlayerStateDto> players = new ArrayList<>(loaded.players());
+        GameStateDto.PlayerStateDto player = players.get(0);
+        players.set(0, new GameStateDto.PlayerStateDto(player.playerId(), player.name(), player.lifePoints(),
+                player.poisonCounters(), player.humanPlayer(), player.commanderDamageByPlayerId(),
+                player.commander(), player.deck().subList(1, 3), player.hand(), player.graveyard(),
+                player.battlefield(), player.exiled(), player.lands(), player.commandZone()));
+        GameStateDto saved = states.createSave("Removed card", new GameStateDto(loaded.slotKey(),
+                loaded.turnNumber(), loaded.currentPhase(), loaded.currentPlayerId(), loaded.version(),
+                players, loaded.rules(), loaded.interactionKey()));
+        GameSession target = games.findBySlotKey(saved.slotKey()).orElseThrow();
+        DecisionQueueItem copied = decisionQueue.findByGameSessionIdAndStatusInOrderByIdAsc(
+                target.getId(), List.of(DecisionQueueItem.STATUS_PENDING)).get(0);
+        assertThat(copied.getActionPayload()).contains("\"requiresResubmission\":true");
+        assertThatThrownBy(() -> proposals.approveActionProposal(copied.getId()))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Resubmit");
+        assertThat(target.getPlayerById(1).getHand()).isEmpty();
+        assertThat(target.getPlayerById(1).getDeck()).extracting(GameCardInstance::getName)
+                .containsExactly("Second", "Third");
+    }
+
+    @Test
+    void copiedInteractionRetainsOriginalCardOrderRatherThanAcceptingReorderedCards() {
+        GameSession source = gameWithScryLibrary("human-copy-reordered");
+        seats.setAdminControlled(1, true);
+        GameStateDto loaded = states.load(source.getSlotKey());
+        List<Long> library = loaded.players().get(0).deck().stream()
+                .map(GameStateDto.CardInstanceDto::gameInstanceId).toList();
+        interactions.submit(interaction(source.getSlotKey(), loaded.version(), "DRAW", 1, library, List.of()),
+                Actor.ADMIN, false);
+        List<GameStateDto.PlayerStateDto> players = new ArrayList<>(loaded.players());
+        GameStateDto.PlayerStateDto player = players.get(0);
+        players.set(0, new GameStateDto.PlayerStateDto(player.playerId(), player.name(), player.lifePoints(),
+                player.poisonCounters(), player.humanPlayer(), player.commanderDamageByPlayerId(),
+                player.commander(), List.of(player.deck().get(1), player.deck().get(0), player.deck().get(2)),
+                player.hand(), player.graveyard(), player.battlefield(), player.exiled(), player.lands(),
+                player.commandZone()));
+        GameStateDto saved = states.createSave("Reordered library", new GameStateDto(loaded.slotKey(),
+                loaded.turnNumber(), loaded.currentPhase(), loaded.currentPlayerId(), loaded.version(),
+                players, loaded.rules(), loaded.interactionKey()));
+        GameSession target = games.findBySlotKey(saved.slotKey()).orElseThrow();
+        DecisionQueueItem copied = decisionQueue.findByGameSessionIdAndStatusInOrderByIdAsc(
+                target.getId(), List.of(DecisionQueueItem.STATUS_PENDING)).get(0);
+        assertThatThrownBy(() -> proposals.approveActionProposal(copied.getId()))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("library snapshot changed");
+        assertThat(target.getPlayerById(1).getHand()).isEmpty();
     }
 
     @Test
@@ -651,6 +806,7 @@ class HumanScryIntegrationTest {
     void cleanupCreatesOnlyExcessDiscardsAndBlocksAdvancementUntilApproved() {
         GameSession game = gameWithDiscardHand("cleanup-default-limit");
         PlayerGameState player = game.getPlayerById(1);
+        player.addFloatingMana("W", 2);
         for (int index = 0; index < 6; index++) {
             GameCardInstance card = new GameCardInstance();
             card.setOwner(player);
@@ -668,6 +824,7 @@ class HumanScryIntegrationTest {
         assertThat(pending.cleanupTurn()).isEqualTo(loaded.turnNumber());
         assertThatThrownBy(() -> states.save(game.getSlotKey(), advance(loaded)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Finish cleanup");
+        assertThat(player.getFloatingMana()).containsEntry("W", 2);
         List<Long> chosen = pending.hand().stream().limit(2).map(DiscardDecisionService.Card::id).toList();
         DiscardDecisionService.View selected = discards.select(game.getSlotKey(), 1, pending.id(),
                 new DiscardDecisionService.Selection(pending.version(), chosen));
@@ -677,9 +834,11 @@ class HumanScryIntegrationTest {
         discards.resolve(game.getSlotKey(), 1, selected.id(),
                 new DiscardDecisionService.Resolution(selected.version(), ""), true);
         assertThat(player.getHand()).hasSize(7);
+        assertThat(player.getFloatingMana()).containsEntry("W", 2);
         assertThat(player.getGraveyard()).extracting(GameCardInstance::getId).containsExactlyElementsOf(chosen);
         GameStateDto current = states.load(game.getSlotKey());
         assertThat(states.save(game.getSlotKey(), advance(current)).turnNumber()).isEqualTo(current.turnNumber() + 1);
+        assertThat(player.getFloatingMana()).isEmpty();
     }
 
     @Test

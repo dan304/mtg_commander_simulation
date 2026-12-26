@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Locale;
 
 @Entity
 @Table(name = "player_game_states", uniqueConstraints = {
@@ -135,6 +136,76 @@ public class PlayerGameState {
     @MapKeyColumn(name = "opponent_player_id")
     @Column(name = "damage", nullable = false)
     private Map<Integer, Integer> commanderDamageByPlayerId = new HashMap<>();
+
+    @ElementCollection
+    @CollectionTable(name = "player_floating_mana", joinColumns = @JoinColumn(name = "player_state_id"))
+    @MapKeyColumn(name = "colour", length = 1)
+    @Column(name = "amount", nullable = false)
+    private Map<String, Integer> floatingMana = new HashMap<>();
+
+    @Column(name = "floating_mana_expires", nullable = false)
+    private boolean floatingManaExpires = true;
+
+    public boolean isFloatingManaExpires() {
+        return floatingManaExpires;
+    }
+
+    public void setFloatingManaExpires(boolean floatingManaExpires) {
+        this.floatingManaExpires = floatingManaExpires;
+    }
+
+    public void expireFloatingMana() {
+        if (floatingManaExpires) {
+            setFloatingMana(new HashMap<>());
+        }
+    }
+
+    public Map<String, Integer> getFloatingMana() {
+        return floatingMana;
+    }
+
+    public void addFloatingMana(String colour, int amount) {
+        String key = floatingManaColour(colour);
+        if (amount < 0) {
+            throw new IllegalArgumentException("Floating mana must not be negative.");
+        }
+        floatingMana.merge(key, amount, Math::addExact);
+    }
+
+    public void addFloatingMana(Map.Entry<String, Integer> manaToAdd) {
+        if (manaToAdd == null || manaToAdd.getValue() == null) {
+            throw new IllegalArgumentException("A mana colour and amount are required.");
+        }
+        addFloatingMana(manaToAdd.getKey(), manaToAdd.getValue());
+    }
+
+    public void setFloatingMana(Map<String, Integer> mana) {
+        Map<String, Integer> normalized = normalizeFloatingMana(mana);
+        floatingMana.clear();
+        floatingMana.putAll(normalized);
+    }
+
+    public static Map<String, Integer> normalizeFloatingMana(Map<String, Integer> mana) {
+        if (mana == null) {
+            throw new IllegalArgumentException("A mana map is required.");
+        }
+        Map<String, Integer> normalized = new HashMap<>();
+        for (Map.Entry<String, Integer> entry : mana.entrySet()) {
+            if (entry.getValue() == null || entry.getValue() < 0) {
+                throw new IllegalArgumentException("Floating mana amounts must be nonnegative integers.");
+            }
+            normalized.merge(floatingManaColour(entry.getKey()), entry.getValue(), Math::addExact);
+        }
+        return normalized;
+    }
+
+    private static String floatingManaColour(String colour) {
+        String key = colour == null ? "" : colour.trim().toUpperCase(Locale.ROOT);
+        if (!key.matches("[WUBRGC]")) {
+            throw new IllegalArgumentException("Mana colours must be W, U, B, R, G or C (colourless).");
+        }
+        return key;
+    }
 
     public Long getId() {
         return id;

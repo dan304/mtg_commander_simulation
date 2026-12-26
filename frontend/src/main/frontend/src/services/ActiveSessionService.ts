@@ -6,6 +6,7 @@ export interface ActiveSessionState {
   interactionKey: string | null;
   slotKey: string | null;
   connected: boolean;
+  gameVersion?: number | null;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -24,12 +25,15 @@ export class ActiveSessionService {
       }
       if (!state || typeof state !== 'object' || !('interactionKey' in state) || !('slotKey' in state)
         || (state.interactionKey !== null && typeof state.interactionKey !== 'string')
-        || (state.slotKey !== null && typeof state.slotKey !== 'string')) {
+        || (state.slotKey !== null && typeof state.slotKey !== 'string')
+        || ('gameVersion' in state && state.gameVersion !== null
+          && (typeof state.gameVersion !== 'number' || !Number.isSafeInteger(state.gameVersion) || state.gameVersion < 0))) {
         console.error('Invalid active-session event shape.');
         disconnected();
         return;
       }
-      subscriber.next({ interactionKey: state.interactionKey, slotKey: state.slotKey, connected: true });
+      subscriber.next({ interactionKey: state.interactionKey, slotKey: state.slotKey, connected: true,
+        ...('gameVersion' in state ? { gameVersion: state.gameVersion as number | null } : {}) });
     });
     source.onerror = () => {
       console.warn('Active-session connection lost; waiting for automatic reconnection.');

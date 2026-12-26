@@ -21,6 +21,7 @@ public class ManaCost {
     private boolean phyrexian;
     private boolean canPayWithLife;
     private boolean valid = true;
+    private int commanderTax;
 
     public static ManaCost parse(String text) {
         ManaCost cost = new ManaCost();
@@ -60,6 +61,9 @@ public class ManaCost {
     }
 
     public void addColourToMap(String colour, int amount) {
+        if (amount < 0) {
+            throw new IllegalArgumentException("Negative mana cost");
+        }
         colouredMana.merge(colour, amount, Integer::sum);
     }
 
@@ -72,7 +76,21 @@ public class ManaCost {
     }
 
     public void setColouredMana(Map<String, Integer> coloredMana) {
+        if (coloredMana.values().stream().anyMatch(value -> value == null || value < 0)) {
+            throw new IllegalArgumentException("Negative mana cost");
+        }
         this.colouredMana = coloredMana;
+    }
+
+    public int getCommanderTax() {
+        return commanderTax;
+    }
+
+    public void setCommanderTax(int commanderTax) {
+        if (commanderTax < 0) {
+            throw new IllegalArgumentException("Negative commander tax");
+        }
+        this.commanderTax = commanderTax;
     }
 
     public Set<String> getAlternativeCosts() {
@@ -102,13 +120,17 @@ public class ManaCost {
     public ManaCost calculateLifeAndRemainingManaCost() {
         ManaCost result = new ManaCost();
         result.valid = valid;
+        result.commanderTax = commanderTax;
         colouredMana.forEach((key, value) -> result.addColourToMap(key.endsWith("/P") ? "lp" : key,
                 key.endsWith("/P") ? value * 2 : value));
         return result;
     }
 
     public boolean coversManaCost(ManaCost otherManaCost) {
-        return otherManaCost.colouredMana.entrySet().stream()
+        return (long) colouredMana.getOrDefault("cl", 0) + commanderTax
+                >= (long) otherManaCost.colouredMana.getOrDefault("cl", 0) + otherManaCost.commanderTax
+                && otherManaCost.colouredMana.entrySet().stream()
+                .filter(entry -> !entry.getKey().equals("cl"))
                 .allMatch(entry -> colouredMana.getOrDefault(entry.getKey(), 0) >= entry.getValue());
     }
 

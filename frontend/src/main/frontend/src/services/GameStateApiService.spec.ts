@@ -9,6 +9,43 @@ import { Player } from '../entities/Player';
 import { Phase } from '../entities/Phase';
 
 describe('GameStateApiService', () => {
+  it('includes command-zone hints and scopes commander mutations with identity, version and CSRF', () => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), GameStateApiService]
+    });
+    const service = TestBed.inject(GameStateApiService);
+    const http = TestBed.inject(HttpTestingController);
+    const player = new Player('Human', 1);
+    const commander = new Card('Commander', '', '{2}{U}', ['Creature']);
+    commander.isCommander = true;
+    commander.gameInstanceId = 10;
+    commander.commanderManaTax = 2;
+    player.commander = commander;
+    player.commandZone = [commander];
+    const state = { slotKey: 'game', interactionKey: '1:2', version: 3, turnNumber: 2,
+      currentPhase: Phase.MAIN, currentPlayer: 1, players: [player], rules: DEFAULT_GAME_RULES };
+    document.cookie = 'XSRF-TOKEN=commander-test-token; path=/';
+    service.getPlayableCardHints(state).subscribe();
+    const hints = http.expectOne('http://localhost:8082/api/game/playable-card-hints');
+    expect(hints.request.body.players[0].commandZone[0]).toEqual(jasmine.objectContaining({
+      gameInstanceId: 10, isCommander: true, commanderManaTax: 2
+    }));
+    hints.flush({ handIndexes: [], commanderPlayable: true, commanderInstanceId: 10, commanderSourceZone: 'COMMAND_ZONE' });
+    service.castCommander(state, 1, 10).subscribe();
+    const cast = http.expectOne('http://localhost:8082/api/player/commander-casts');
+    expect(cast.request.body).toEqual({ slotKey: 'game', gameVersion: 3, interactionKey: '1:2', seat: 1, cardInstanceId: 10 });
+    expect(cast.request.headers.get('X-XSRF-TOKEN')).toBe('commander-test-token');
+    expect(cast.request.withCredentials).toBeTrue();
+    cast.flush({ status: 'COMPLETED' });
+    service.activeState('1:2').subscribe();
+    const snapshot = http.expectOne(request => request.url.endsWith('/game/active-state'));
+    expect(snapshot.request.method).toBe('GET');
+    expect(snapshot.request.params.get('interactionKey')).toBe('1:2');
+    snapshot.flush({});
+    document.cookie = 'XSRF-TOKEN=; Max-Age=0; path=/';
+    http.verify();
+  });
+
   it('identifies the source slot when saving a copy or Latest', () => {
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting(), GameStateApiService]
@@ -68,6 +105,8 @@ describe('GameStateApiService', () => {
     const service = TestBed.inject(GameStateApiService);
     const http = TestBed.inject(HttpTestingController);
     const player = new Player('Player', 1);
+    player.floatingMana = { U: 2, C: 1 };
+    player.floatingManaExpires = false;
     player.battlefield = Array.from({ length: 5 }, (_, index) => {
       const card = new Card('Spirit', 'Flying', '', ['Creature', 'Spirit'], 1, 1);
       card.isToken = true;
@@ -84,6 +123,8 @@ describe('GameStateApiService', () => {
     }).subscribe();
     const request = http.expectOne('http://localhost:8082/api/game/game');
     const saved: GameStateDto = request.request.body;
+    expect(saved.players[0].floatingMana).toEqual({ U: 2, C: 1 });
+    expect(saved.players[0].floatingManaExpires).toBeFalse();
     const instances = saved.players[0].battlefield;
     expect(instances.length).toBe(5);
     expect(instances.filter(card => card.tapped && card.counters[0]?.amount === 2).length).toBe(3);
@@ -91,7 +132,12 @@ describe('GameStateApiService', () => {
     expect(instances[0].imagePath).toBe('Spirit-example.jpg');
     instances.forEach((card, index) => card.gameInstanceId = index + 1);
     request.flush(saved);
-    const loaded = service.hydrate(saved).players[0].battlefield;
+    const hydrated = service.hydrate(saved).players[0];
+    expect(hydrated.floatingMana).toEqual({ U: 2, C: 1 });
+    expect(hydrated.floatingManaExpires).toBeFalse();
+    hydrated.floatingMana['U'] = 5;
+    expect(saved.players[0].floatingMana?.['U']).toBe(2);
+    const loaded = hydrated.battlefield;
     expect(loaded[0].imagePath).toBe('Spirit-example.jpg');
     expect(loaded[1].imagePath).toBeNull();
     expect(new Set(loaded).size).toBe(5);

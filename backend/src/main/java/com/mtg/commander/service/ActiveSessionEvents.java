@@ -16,7 +16,11 @@ import java.util.function.Consumer;
 
 @Service
 public class ActiveSessionEvents {
-    public record State(String interactionKey, String slotKey) {}
+    public record State(String interactionKey, String slotKey, Long gameVersion) {
+        public State(String interactionKey, String slotKey) {
+            this(interactionKey, slotKey, null);
+        }
+    }
     private record Changed() {}
     private final GameSessionRepository games;
     private final ApplicationEventPublisher publisher;
@@ -52,7 +56,7 @@ public class ActiveSessionEvents {
     private State current() {
         return reads.execute(status -> games.findByActiveGameTrue()
                 .filter(game -> !game.isDefaultTemplate())
-                .map(game -> new State(key(game), game.getSlotKey())).orElse(new State(null, null)));
+                .map(game -> new State(key(game), game.getSlotKey(), game.getVersion())).orElse(new State(null, null)));
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)

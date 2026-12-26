@@ -1,4 +1,4 @@
-import { EMPTY, of, Subject, throwError } from 'rxjs';
+import { EMPTY, map, of, Subject, throwError } from 'rxjs';
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
@@ -33,17 +33,25 @@ describe('GamePageComponent game loading', () => {
 
   beforeEach(() => {
     api = jasmine.createSpyObj('GameStateApiService', [
-      'load', 'hydrate', 'save', 'saveLatest', 'getPlannedPlay', 'getPlayableCardIndices'
+      'load', 'hydrate', 'save', 'saveLatest', 'getPlannedPlay', 'getPlayableCardIndices',
+      'getPlayableCardHints', 'pendingCommanderReturns', 'activeState', 'castCommander', 'removeCommander', 'chooseCommanderReturn'
     ]);
     api.getPlannedPlay.and.returnValue(of(null));
     api.getPlayableCardIndices.and.returnValue(of([]));
+    api.getPlayableCardHints.and.callFake(state => api.getPlayableCardIndices(state).pipe(map(handIndexes => ({
+      handIndexes, commanderPlayable: false, commanderInstanceId: null, commanderSourceZone: null
+    }))));
+    api.pendingCommanderReturns.and.returnValue(of([]));
     shared = jasmine.createSpyObj('SharedService', ['getSaveSlots']);
     shared.getSaveSlots.and.returnValue(of(slots));
     adminApi = jasmine.createSpyObj('ActiveGameAdministrationApiService', ['deleteAllQueueItems']);
     adminApi.deleteAllQueueItems.and.returnValue(of(undefined));
-    control = jasmine.createSpyObj('PlayerControlService', ['canUseSeat', 'needsPlayerWorkflow', 'submitInteraction']);
+    control = jasmine.createSpyObj('PlayerControlService', [
+      'canUseSeat', 'needsPlayerWorkflow', 'submitInteraction', 'isControlled'
+    ]);
     control.canUseSeat.and.returnValue(true);
     control.needsPlayerWorkflow.and.returnValue(false);
+    control.isControlled.and.returnValue(false);
     api.load.and.callFake(slot => of({ slotKey: slot } as GameStateDto));
     api.hydrate.and.callFake(dto => ({
       slotKey: dto.slotKey, turnNumber: 1, currentPhase: Phase.UPKEEP, currentPlayer: 1, version: 1,
@@ -398,6 +406,12 @@ describe('GamePageComponent game loading', () => {
     fixture.nativeElement.style.width = '1200px';
     fixture.detectChanges();
     tick(0);
+    fixture.componentInstance.players.forEach(player => {
+      const commander = new Card(`Commander ${player.playerId}`, '', '', ['Creature']);
+      commander.isCommander = true;
+      player.commander = commander;
+      player.commandZone = [commander];
+    });
     fixture.detectChanges();
     const rows = fixture.nativeElement.querySelectorAll('.hand-command-row') as NodeListOf<HTMLElement>;
     expect(rows.length).toBe(4);
@@ -411,25 +425,58 @@ describe('GamePageComponent game loading', () => {
       expect(command.querySelector('.card-search')).toBeNull();
       expect(command.querySelector('.play-card-button')).toBeNull();
       expect(command.textContent).toContain('Command Zone');
+      const strip = command.querySelector<HTMLElement>('.card-strip')!;
+      expect(command.querySelector('app-card-box')).not.toBeNull();
+      expect(strip.scrollWidth).toBeLessThanOrEqual(strip.clientWidth + 1);
+    }
+    fixture.nativeElement.style.width = '360px';
+    fixture.detectChanges();
+    for (const row of rows) {
+      const hand = row.querySelector<HTMLElement>('.hand-area')!;
+      const command = row.querySelector<HTMLElement>('.command-zone-area')!;
+      expect(hand.getBoundingClientRect().width + command.getBoundingClientRect().width + 8)
+        .toBeLessThanOrEqual(row.getBoundingClientRect().width + 1);
     }
     fixture.destroy();
   }));
 
-  it('casts the commander by dragging it from the Command Zone and rejects other cards in that zone', () => {
+  it('casts the commander through saved backend state and rejects direct commander returns and other cards in that zone', () => {
+    component.loadedSlot = 'old';
+    component.saveSlots = [{ ...slots[0], activeGame: true }];
+    component['interactionKey'] = '1:0';
     const player = new Player('Player', 1);
     const commander = new Card('Commander', '', '', ['Creature']);
     commander.isCommander = true;
     commander.inCommanderZone = true;
+    commander.gameInstanceId = 10;
     player.commander = commander;
     player.commandZone = [commander];
     component.players = [player];
+    const persisted = { slotKey: 'old', interactionKey: '1:0' } as GameStateDto;
+    api.save.and.returnValue(of(persisted));
+    api.castCommander.and.returnValue(of({ status: 'COMPLETED' }));
+    api.activeState.and.returnValue(of(persisted));
+    let hydrations = 0;
+    api.hydrate.and.callFake(() => {
+      hydrations++;
+      if (hydrations === 2) {
+        player.commandZone = [];
+        player.battlefield = [commander];
+        commander.inCommanderZone = false;
+        commander.summoningSick = true;
+      }
+      return { slotKey: 'old', interactionKey: '1:0', turnNumber: 1, currentPhase: Phase.UPKEEP,
+        currentPlayer: 1, version: hydrations, players: [player], rules: component.gameRules };
+    });
     component.startCardDrag({ playerId: 1, area: 'commandZone', card: commander });
     component.dropCardOnArea({ playerId: 1, area: 'battlefield' });
     expect(player.commandZone).toEqual([]);
     expect(player.battlefield).toEqual([commander]);
     expect(commander.inCommanderZone).toBeFalse();
     expect(commander.summoningSick).toBeTrue();
-    expect(commander.commanderManaTax).toBe(2);
+    expect(commander.commanderManaTax).toBe(0);
+    expect(api.castCommander).toHaveBeenCalledWith(jasmine.objectContaining({ version: 1 }), 1, 10);
+    expect(api.load).not.toHaveBeenCalled();
     const other = new Card('Other', '', '', ['Creature']);
     player.hand = [other];
     component.startCardDrag({ playerId: 1, area: 'hand', card: other });
@@ -438,9 +485,84 @@ describe('GamePageComponent game loading', () => {
     expect(player.commandZone).toEqual([]);
     component.startCardDrag({ playerId: 1, area: 'battlefield', card: commander });
     component.dropCardOnArea({ playerId: 1, area: 'commandZone' });
-    expect(player.commandZone).toEqual([commander]);
-    expect(commander.inCommanderZone).toBeTrue();
-    expect(commander.commanderManaTax).toBe(2);
+    expect(player.commandZone).toEqual([]);
+    expect(commander.inCommanderZone).toBeFalse();
+    expect(commander.commanderManaTax).toBe(0);
+    expect(component.cardMoveError).toContain('pending Yes/No');
+  });
+
+  it('hides commander choices without answering and sends an explicit No only when clicked', () => {
+    component.loadedSlot = 'old';
+    component.saveSlots = [{ ...slots[0], activeGame: true }];
+    component['interactionKey'] = '1:0';
+    const choice = { id: 7, slotKey: 'old', seat: 1, commanderId: 10, name: 'Leader',
+      destinationZone: 'GRAVEYARD', commanderTax: 2, version: 1, state: 'PENDING' };
+    component.commanderReturns = [choice];
+    component.openCommanderChoice(choice);
+    component.closeCommanderChoice();
+    expect(api.chooseCommanderReturn).not.toHaveBeenCalled();
+    expect(component.commanderReturns).toEqual([choice]);
+    component.openCommanderChoice(choice);
+    const dto = { slotKey: 'old', interactionKey: '1:0' } as GameStateDto;
+    api.save.and.returnValue(of(dto));
+    api.hydrate.and.returnValue({ slotKey: 'old', interactionKey: '1:0', turnNumber: 1,
+      currentPhase: Phase.UPKEEP, currentPlayer: 1, version: 2, players: [], rules: component.gameRules });
+    api.chooseCommanderReturn.and.returnValue(of({}));
+    api.activeState.and.returnValue(of(dto));
+    component.answerCommanderChoice(false);
+    expect(api.chooseCommanderReturn).toHaveBeenCalledWith(choice, false, '1:0');
+    expect(component.commanderChoice).toBeNull();
+  });
+
+  it('refreshes same-session changes without activating a slot and preserves unsaved boards', () => {
+    component.ngOnInit();
+    component.saveSlot = 'old';
+    api.load.and.returnValue(of({ slotKey: 'old', interactionKey: '1:0' } as GameStateDto));
+    api.hydrate.and.returnValue({ slotKey: 'old', interactionKey: '1:0', turnNumber: 1,
+      currentPhase: Phase.UPKEEP, currentPlayer: 1, version: 1, players: [new Player('Player', 1)], rules: component.gameRules });
+    component.loadGame();
+    api.activeState.and.returnValue(of({ slotKey: 'old', interactionKey: '1:0' } as GameStateDto));
+    sessionChanges.next({ slotKey: 'old', interactionKey: '1:0', connected: true, gameVersion: 2 });
+    expect(api.activeState).toHaveBeenCalledWith('1:0');
+    component.players[0].lifePoints = 39;
+    api.activeState.calls.reset();
+    sessionChanges.next({ slotKey: 'old', interactionKey: '1:0', connected: true, gameVersion: 3 });
+    expect(api.activeState).not.toHaveBeenCalled();
+    expect(component.players[0].lifePoints).toBe(39);
+    expect(component.serverStateChanged).toBeTrue();
+  });
+
+  it('consumes zone-aware hints and displays base and tax-adjusted commander costs separately', fakeAsync(() => {
+    component.loadedSlot = 'old';
+    const player = new Player('Human', 1);
+    player.humanPlayer = true;
+    const commander = new Card('Leader', '', '{2}{U}', ['Creature']);
+    commander.isCommander = true;
+    commander.commanderManaTax = 2;
+    player.commander = commander;
+    player.commandZone = [commander];
+    component.players = [player];
+    component.currentPlayer = 1;
+    api.getPlayableCardHints.and.returnValue(of({
+      handIndexes: [], commanderPlayable: true, commanderInstanceId: 10, commanderSourceZone: 'COMMAND_ZONE'
+    }));
+    component.onPlayerStateChanged();
+    tick(150);
+    expect(component.commanderPlayable).toBeTrue();
+    expect(component.getCommanderTooltip(commander)).toContain('Effective mana cost: {4}{U}');
+    expect(commander.getManaCost()).toBe('{2}{U}');
+  }));
+
+  it('clears commander dialogs immediately when the active session changes', () => {
+    component.ngOnInit();
+    component['interactionKey'] = '1:0';
+    component.commanderChoice = { id: 7, slotKey: 'old', seat: 1, commanderId: 10, name: 'Leader',
+      destinationZone: 'GRAVEYARD', commanderTax: 2, version: 1, state: 'PENDING' };
+    component.commanderReturns = [component.commanderChoice];
+    sessionChanges.next({ slotKey: 'new', interactionKey: '2:0', connected: true });
+    expect(component.commanderChoice).toBeNull();
+    expect(component.commanderReturns).toEqual([]);
+    expect(api.chooseCommanderReturn).not.toHaveBeenCalled();
   });
 
   it('splits, taps and removes unsaved token instances without reloading the game', () => {

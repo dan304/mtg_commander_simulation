@@ -2,6 +2,7 @@ package com.mtg.commander.service;
 
 import com.mtg.commander.model.GameMessage;
 import com.mtg.commander.model.GameSession;
+import com.mtg.commander.model.PlayerGameState;
 import com.mtg.commander.repository.GameMessageRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -43,6 +44,19 @@ public class GameMessageService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "An AI reply requires an administrator message.");
         }
         return send(slotKey, GameMessage.Participant.player(seat), GameMessage.Participant.ADMIN, text, parentId, true);
+    }
+
+    GameMessage actionPrompt(GameSession game, int seat, String text) {
+        if (game.isActiveGame()) {
+            return send(game.getSlotKey(), GameMessage.Participant.ADMIN, GameMessage.Participant.player(seat), text, null);
+        }
+        if (text == null || text.isBlank() || text.length() > 4000
+                || game.getPlayers().stream().noneMatch((PlayerGameState player) ->
+                    player.getPlayerId() == seat)) {
+            throw new IllegalArgumentException("A valid action prompt and game participant are required.");
+        }
+        return store(game, GameMessage.Participant.ADMIN, GameMessage.Participant.player(seat), text,
+                null, false, clock.instant());
     }
 
     private GameMessage send(String slotKey, GameMessage.Participant sender, GameMessage.Participant recipient,
@@ -87,16 +101,27 @@ public class GameMessageService {
                 parent.setAiResponseError(null);
             }
         }
+        return store(game, sender, recipient, text, parentId, aiSender && !automaticReply, now);
+    }
+
+    GameMessage information(GameSession game, int seat, String text) {
+        GameMessage message = actionPrompt(game, seat, text);
+        message.setResponseRequired(false);
+        return message;
+    }
+
+    private GameMessage store(GameSession game, GameMessage.Participant sender, GameMessage.Participant recipient,
+            String text, Long parentId, boolean rateCounted, Instant now) {
         GameMessage message = new GameMessage();
         message.setGameSessionId(game.getId());
         message.setSender(sender);
         message.setRecipient(recipient);
-        message.setRecipientPlayerId(recipient == GameMessage.Participant.ADMIN ? null : seat);
+        message.setRecipientPlayerId(recipient == GameMessage.Participant.ADMIN ? null : recipient.seat());
         message.setText(text);
         message.setSentAt(now);
         message.setStatus(GameMessage.Status.SENT);
         message.setParentId(parentId);
-        message.setRateCounted(aiSender && !automaticReply);
+        message.setRateCounted(rateCounted);
         return messages.save(message);
     }
 

@@ -82,6 +82,9 @@ public class GameMessage {
     @Column(name = "message_status", nullable = false, length = 20)
     private Status status;
 
+    @Column(name = "response_required", nullable = false)
+    private boolean responseRequired = true;
+
     @Column(name = "parent_id")
     private Long parentId;
 

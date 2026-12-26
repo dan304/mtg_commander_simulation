@@ -28,6 +28,16 @@ public final class PlayableCardEstimateService {
     public static List<Integer> getPlayableHandIndexes(GameStateDto state, int playerId,
                                                        boolean withLandDropPossibleCheck,
                                                        boolean wantsToPayLife) {
+        return getPlayableHints(state, playerId, withLandDropPossibleCheck, wantsToPayLife).handIndexes();
+    }
+
+    public record PlayableHints(List<Integer> handIndexes, boolean commanderPlayable,
+                                Long commanderInstanceId, String commanderSourceZone) {
+    }
+
+    public static PlayableHints getPlayableHints(GameStateDto state, int playerId,
+                                                  boolean withLandDropPossibleCheck,
+                                                  boolean wantsToPayLife) {
         if (state == null || state.players() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Game state is required.");
         }
@@ -43,6 +53,13 @@ public final class PlayableCardEstimateService {
         player.getHand().addAll(estimateCards(playerState.hand()));
         player.getLands().addAll(estimateCards(playerState.lands()));
         player.getBattlefield().addAll(estimateCards(playerState.battlefield()));
+        Set<Long> handIds = playerState.hand() == null ? Set.of() : playerState.hand().stream()
+                .filter(Objects::nonNull).map(CardInstanceDto::gameInstanceId)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        List<CardInstanceDto> commandDtos = playerState.commandZone() == null
+                ? List.of() : playerState.commandZone().stream().filter(Objects::nonNull)
+                .filter(card -> card.gameInstanceId() == null || !handIds.contains(card.gameInstanceId())).toList();
+        player.getCommandZone().addAll(estimateCards(commandDtos));
 
         Set<GameCardInstance> playable = Collections.newSetFromMap(new IdentityHashMap<>());
         getPlayableCardsOnHand(player, withLandDropPossibleCheck, wantsToPayLife).stream()
@@ -54,7 +71,14 @@ public final class PlayableCardEstimateService {
                 playableIndexes.add(index);
             }
         }
-        return List.copyOf(playableIndexes);
+        for (int index = 0; index < player.getCommandZone().size(); index++) {
+            GameCardInstance card = player.getCommandZone().get(index);
+            if (card.isCommander()) {
+                return new PlayableHints(List.copyOf(playableIndexes), playable.contains(card),
+                        commandDtos.get(index).gameInstanceId(), "COMMAND_ZONE");
+            }
+        }
+        return new PlayableHints(List.copyOf(playableIndexes), false, null, null);
     }
 
     static List<GameCardInstance> getPlayableCardsOnHand(PlayerGameState player,
@@ -67,7 +91,14 @@ public final class PlayableCardEstimateService {
                 ? player.getHand().stream().filter(ManaPayment::isLand)
                         .filter(land -> entersUntapped(land, controlledLands)).toList()
                 : List.of();
-        return player.getHand().stream().filter(card -> {
+        List<GameCardInstance> candidates = new ArrayList<>(player.getHand());
+        for (GameCardInstance card : player.getCommandZone()) {
+            if (card.isCommander() && !ManaPayment.isLand(card) && candidates.stream().noneMatch(candidate -> candidate == card
+                    || (card.getId() != null && card.getId().equals(candidate.getId())))) {
+                candidates.add(card);
+            }
+        }
+        return candidates.stream().filter(card -> {
             if (ManaPayment.isLand(card)) {
                 return true;
             }
@@ -115,6 +146,8 @@ public final class PlayableCardEstimateService {
         card.setTapped(cardDto.tapped());
         card.setSummoningSick(cardDto.summoningSick());
         card.setFaceDown(cardDto.faceDown());
+        card.setCommander(cardDto.isCommander());
+        card.setCommanderManaTax(cardDto.commanderManaTax());
         return card;
     }
 

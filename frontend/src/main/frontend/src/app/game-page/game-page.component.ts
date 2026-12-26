@@ -1,5 +1,5 @@
 import { Component, HostListener, OnDestroy, OnInit, ViewChild } from '@angular/core';
-import { Subscription } from 'rxjs';
+import { EMPTY, Subject, Subscription, catchError, forkJoin, map, merge, of, switchMap, timer } from 'rxjs';
 import { ActiveSessionService, ActiveSessionState } from '../../services/ActiveSessionService';
 import { SharedService } from '../shared.service';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -10,7 +10,7 @@ import { Counter } from '../../entities/Counter';
 import { CounterType } from '../../entities/CounterType';
 import { Phase } from '../../entities/Phase';
 import { shuffleDeck } from '../../services/DeckShuffler';
-import { DEFAULT_GAME_RULES, GameRulesDto, GameStateApiService, GameStateDto, LoadedGameState } from '../../services/GameStateApiService';
+import { CommanderReturn, DEFAULT_GAME_RULES, GameRulesDto, GameStateApiService, GameStateDto, LoadedGameState } from '../../services/GameStateApiService';
 import { GameSession, NEW_SAVE_SLOT } from '../../entities/GameSession';
 import type {
   CardAreaKey,
@@ -84,6 +84,14 @@ export class GamePageComponent implements OnInit, OnDestroy {
   plannedPlayStatus = 'PENDING';
   payLifePlayableCards: Card[] = [];
   playableCardHintError = '';
+  commanderPlayable: boolean | null = null;
+  commanderReturns: CommanderReturn[] = [];
+  commanderChoice: CommanderReturn | null = null;
+  commanderBusy = false;
+  commanderError = '';
+  private readonly commanderRefresh = new Subject<void>();
+  private readonly hiddenCommanderChoices = new Set<number>();
+  private savedBoard = '';
   gameRules: GameRulesDto = { ...DEFAULT_GAME_RULES };
   private readonly menuSubscription = new Subscription();
   private pendingFreshGame = false;
@@ -127,6 +135,43 @@ export class GamePageComponent implements OnInit, OnDestroy {
       this.sessionState = state;
       if (!this.interactionKey) {return;}
       this.checkSession();
+      if (state.connected && state.interactionKey === this.interactionKey
+          && state.gameVersion !== null && state.gameVersion !== undefined
+          && state.gameVersion !== this.gameStateVersion && !this.isSavingGame && !this.isLoadingGame && !this.commanderBusy) {
+        if (JSON.stringify(this.currentState()) === this.savedBoard) {
+          this.refreshActiveBoard();
+        } else {
+          this.serverStateChanged = true;
+          this.gameStateError = 'The saved board changed. Reload before continuing; your unsaved changes have been retained.';
+        }
+      }
+      this.commanderRefresh.next();
+    }));
+    this.menuSubscription.add(merge(timer(0, 5000), this.commanderRefresh).pipe(
+      switchMap(() => {
+        const slot = this.scrySlotKey;
+        const key = this.interactionKey;
+        if (!slot || !this.interactionsAvailable || this.commanderBusy) { return of([]); }
+        const seats = this.players.filter(player => player.humanPlayer && this.playerControl.canUseSeat(player.playerId));
+        return (seats.length ? forkJoin(seats.map(player => this.gameStateApi.pendingCommanderReturns(slot, player.playerId)))
+          .pipe(map(results => results.flat())) : of([])).pipe(catchError(error => {
+          this.commanderError = this.getRequestError(error, 'Could not load commander return choices.');
+          if ([401, 403, 404, 409].includes(error.status)) {
+            this.commanderChoice = null;
+            this.commanderReturns = [];
+          }
+          return EMPTY;
+        }), map(actions => slot === this.scrySlotKey && key === this.interactionKey && this.interactionsAvailable ? actions : []));
+      })
+    ).subscribe(actions => {
+      if (this.commanderBusy) { return; }
+      this.commanderReturns = actions;
+      if (this.commanderChoice) {
+        this.commanderChoice = actions.find(action => action.id === this.commanderChoice?.id) ?? null;
+      }
+      if (!this.commanderChoice) {
+        this.commanderChoice = actions.find(action => !this.hiddenCommanderChoices.has(action.id)) ?? null;
+      }
     }));
     this.menuSubscription.add(this.gameMenu.freshGameRequested.subscribe(() => {
       if (this.isSavingGame) {
@@ -198,6 +243,7 @@ export class GamePageComponent implements OnInit, OnDestroy {
         const loadedSlot = this.saveSlots.find(slot => slot.slotKey === state.slotKey);
         this.markActiveSlot(loadedSlot && !loadedSlot.defaultTemplate ? state.slotKey : null);
         this.isLoadingGame = false;
+        this.commanderRefresh.next();
         this.startPendingFreshGame();
       },
       error: error => {
@@ -423,6 +469,11 @@ export class GamePageComponent implements OnInit, OnDestroy {
   }
 
   private applyGameState(state: LoadedGameState): void {
+    if (this.interactionKey !== (state.interactionKey ?? null)) {
+      this.commanderChoice = null;
+      this.commanderReturns = [];
+      this.hiddenCommanderChoices.clear();
+    }
     this.canConfirmSession = this.isLoadingGame || this.isSavingGame;
     this.interactionKey = state.interactionKey ?? null;
     this.interactionsAvailable = true;
@@ -433,6 +484,7 @@ export class GamePageComponent implements OnInit, OnDestroy {
     this.currentPhase = state.currentPhase;
     this.currentPlayer = state.currentPlayer;
     this.gameStateVersion = state.version;
+    this.savedBoard = JSON.stringify(this.currentState());
     this.checkSession();
     this.selectedCard = null;
     this.selectedPlayerName = '';
@@ -468,6 +520,8 @@ export class GamePageComponent implements OnInit, OnDestroy {
       this.serverStateChanged = true;
       this.draggedCard = null;
       this.pendingCardMove = null;
+      this.commanderChoice = null;
+      this.commanderReturns = [];
       this.activeInteraction = null;
       this.interactionPlayer = null;
       this.interactionMenuPlayerId = null;
@@ -521,6 +575,7 @@ export class GamePageComponent implements OnInit, OnDestroy {
       this.playableHintTimer = null;
     }
     this.payLifePlayableCards = [];
+    this.commanderPlayable = null;
     this.playableCardHintError = '';
 
     const player = this.players.find(candidate => candidate.playerId === this.currentPlayer);
@@ -540,13 +595,14 @@ export class GamePageComponent implements OnInit, OnDestroy {
     };
     this.playableHintTimer = setTimeout(() => {
       this.playableHintTimer = null;
-      this.gameStateApi.getPlayableCardIndices(state).subscribe({
-        next: indices => {
+      this.gameStateApi.getPlayableCardHints(state).subscribe({
+        next: hints => {
           if (requestVersion !== this.playableHintRequestVersion
               || this.currentPlayer !== player.playerId) {
             return;
           }
-          this.payLifePlayableCards = indices
+          this.commanderPlayable = hints.commanderPlayable;
+          this.payLifePlayableCards = hints.handIndexes
             .map(index => player.hand[index])
             .filter((card): card is Card => card !== undefined);
         },
@@ -678,6 +734,32 @@ export class GamePageComponent implements OnInit, OnDestroy {
       this.cardMoveError = 'The card is no longer in its original area.';
       return false;
     }
+    if (this.commanderBusy) {
+      this.cardMoveError = 'Wait for the commander action to finish.';
+      return false;
+    }
+    if (move.card.isCommander && move.area === 'commandZone' && move.targetArea === 'battlefield') {
+      if (move.playerId !== move.targetPlayerId) {
+        this.cardMoveError = 'Cast the commander onto its own battlefield.';
+        return false;
+      }
+      this.performCommanderMove(move, 'CAST');
+      return true;
+    }
+    if (move.card.isCommander && move.area === 'battlefield'
+        && (move.targetArea === 'graveyard' || move.targetArea === 'exiled')) {
+      this.performCommanderMove(move, move.targetArea === 'exiled' ? 'EXILE' : 'REMOVE');
+      return true;
+    }
+    if (move.card.isCommander && move.targetArea === 'commandZone') {
+      const choice = this.commanderReturns.find(action => action.commanderId === move.card.gameInstanceId);
+      if (choice) {
+        this.openCommanderChoice(choice);
+        return true;
+      }
+      this.cardMoveError = 'A commander can return only through its pending Yes/No choice after removal.';
+      return false;
+    }
     if (move.targetArea === 'commandZone'
         && (move.card !== targetPlayer.commander || targetCards.length !== 0)) {
       this.cardMoveError = 'Only this player\'s commander can be placed in the Command Zone.';
@@ -704,9 +786,6 @@ export class GamePageComponent implements OnInit, OnDestroy {
     targetCards.push(card);
     if (card.isCommander) {
       card.inCommanderZone = move.targetArea === 'commandZone';
-      if (move.area === 'commandZone' && move.targetArea === 'battlefield') {
-        card.commanderManaTax += 2;
-      }
     }
     if (move.targetArea === 'battlefield' && move.area !== 'battlefield') {
       card.applySummoningSickness();
@@ -720,6 +799,131 @@ export class GamePageComponent implements OnInit, OnDestroy {
     }
     this.refreshPlayableCardHints();
     return true;
+  }
+
+  private currentState(): LoadedGameState {
+    return { slotKey: this.loadedSlot, interactionKey: this.interactionKey, turnNumber: this.turnNumber,
+      currentPhase: this.currentPhase, currentPlayer: this.currentPlayer, version: this.gameStateVersion,
+      players: this.players, rules: this.gameRules };
+  }
+
+  private performCommanderMove(move: PendingCardMove, cause: 'CAST' | 'REMOVE' | 'EXILE'): void {
+    if (this.commanderBusy || !this.scrySlotKey) {
+      this.cardMoveError = 'Load an active game before acting on its commander.';
+      return;
+    }
+    this.commanderBusy = true;
+    this.isSavingGame = true;
+    this.commanderError = '';
+    const slot = this.loadedSlot;
+    this.menuSubscription.add(this.gameStateApi.save(slot, this.currentState()).pipe(
+      switchMap(saved => {
+        if (this.loadedSlot !== slot) { return EMPTY; }
+        const state = this.gameStateApi.hydrate(saved);
+        this.applyGameState(state);
+        const id = move.card.gameInstanceId ?? state.players.find(player => player.playerId === move.playerId)?.commander?.gameInstanceId;
+        if (id === null || id === undefined) { throw new Error('The commander was not persisted.'); }
+        return cause === 'CAST'
+          ? this.gameStateApi.castCommander(state, move.playerId, id)
+          : this.gameStateApi.removeCommander(state, move.playerId, id, cause);
+      }),
+      switchMap(result => {
+        this.gameStateStatus = 'status' in result && result.status !== 'COMPLETED'
+          ? 'Commander cast awaits administrator approval.' : 'Commander action applied.';
+        return this.gameStateApi.activeState(this.interactionKey!);
+      })
+    ).subscribe({
+      next: state => {
+        this.commanderBusy = false;
+        this.isSavingGame = false;
+        if (this.loadedSlot === slot && state.interactionKey === this.interactionKey) {
+          this.applyGameState(this.gameStateApi.hydrate(state));
+          this.commanderRefresh.next();
+        }
+      },
+      error: error => {
+        this.commanderBusy = false;
+        this.isSavingGame = false;
+        this.cardMoveError = this.getRequestError(error, 'Could not apply the commander action.');
+        this.commanderError = this.cardMoveError;
+        this.commanderRefresh.next();
+      },
+      complete: () => { this.commanderBusy = false; this.isSavingGame = false; }
+    }));
+  }
+
+  openCommanderChoice(choice: CommanderReturn): void {
+    if (!this.commanderBusy && choice.slotKey === this.scrySlotKey) {
+      this.commanderChoice = choice;
+      this.hiddenCommanderChoices.delete(choice.id);
+      this.commanderError = '';
+    }
+  }
+
+  closeCommanderChoice(): void {
+    if (!this.commanderBusy && this.commanderChoice) {
+      this.hiddenCommanderChoices.add(this.commanderChoice.id);
+      this.commanderChoice = null;
+    }
+  }
+
+  answerCommanderChoice(answer: boolean): void {
+    const choice = this.commanderChoice;
+    if (!choice || this.commanderBusy || !this.interactionsAvailable || this.serverStateChanged) { return; }
+    this.commanderBusy = true;
+    this.isSavingGame = true;
+    this.commanderError = '';
+    this.menuSubscription.add(this.gameStateApi.save(this.loadedSlot, this.currentState()).pipe(
+      switchMap(saved => {
+        const state = this.gameStateApi.hydrate(saved);
+        if (choice.slotKey !== this.scrySlotKey || state.interactionKey !== this.interactionKey) { return EMPTY; }
+        this.applyGameState(state);
+        return this.gameStateApi.chooseCommanderReturn(choice, answer, this.interactionKey);
+      }),
+      switchMap(() => this.gameStateApi.activeState(this.interactionKey!))
+    ).subscribe({
+      next: state => {
+        this.commanderBusy = false;
+        this.isSavingGame = false;
+        if (state.interactionKey === this.interactionKey && choice.slotKey === this.scrySlotKey) {
+          this.commanderReturns = this.commanderReturns.filter(action => action.id !== choice.id);
+          this.commanderChoice = null;
+          this.applyGameState(this.gameStateApi.hydrate(state));
+          this.commanderRefresh.next();
+        }
+      },
+      error: error => {
+        this.commanderBusy = false;
+        this.isSavingGame = false;
+        this.commanderError = this.getRequestError(error, 'Could not answer the commander choice.');
+        this.commanderRefresh.next();
+      },
+      complete: () => { this.commanderBusy = false; this.isSavingGame = false; }
+    }));
+  }
+
+  private refreshActiveBoard(): void {
+    if (!this.interactionKey || this.isLoadingGame) { return; }
+    const key = this.interactionKey;
+    const snapshot = JSON.stringify(this.currentState());
+    this.isLoadingGame = true;
+    this.menuSubscription.add(this.gameStateApi.activeState(key).subscribe({
+      next: state => {
+        if (this.interactionKey === key && state.interactionKey === key
+            && JSON.stringify(this.currentState()) === snapshot) {
+          this.applyGameState(this.gameStateApi.hydrate(state));
+        } else if (this.interactionKey === key && state.interactionKey === key) {
+          this.serverStateChanged = true;
+          this.gameStateError = 'The saved board changed. Your unsaved changes have been retained; reload before continuing.';
+        }
+        this.isLoadingGame = false;
+        this.commanderRefresh.next();
+      },
+      error: error => {
+        this.isLoadingGame = false;
+        this.gameStateError = this.getRequestError(error, 'Could not refresh the active board.');
+      }
+    }));
   }
 
   private removeTokens(sourceCards: Card[], tokens: Card[]): void {
@@ -826,8 +1030,18 @@ export class GamePageComponent implements OnInit, OnDestroy {
     if (!commander) {
       return '';
     }
-    return `${commander.getName()}\nMana cost: ${commander.getManaCost() || 'None'}\n` +
+    const base = commander.getManaCost() || '{0}';
+    const tax = commander.isCommander ? commander.commanderManaTax : 0;
+    const generic = base.match(/^\{(\d+)\}/);
+    const effective = tax === 0 ? base : generic
+      ? base.replace(/^\{\d+\}/, `{${Number(generic[1]) + tax}}`) : `{${tax}}${base}`;
+    return `${commander.getName()}\nBase mana cost: ${base}\nEffective mana cost: ${effective}\n` +
       `Commander mana tax: ${commander.commanderManaTax}\n${commander.getText()}`;
+  }
+
+  floatingManaText(player: Player): string {
+    return Object.entries(player.floatingMana).filter(([, amount]) => amount > 0)
+      .map(([colour, amount]) => `${colour}: ${amount}`).join(', ') || 'Empty';
   }
 
   selectCommander(player: Player): void {

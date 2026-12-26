@@ -1,6 +1,7 @@
 package com.mtg.commander.service;
 
 import com.mtg.commander.dto.AiGameDtos;
+import com.mtg.commander.dto.OrchestratorDtos.PlayableCardCandidate;
 import com.mtg.commander.model.GameCardInstance;
 import com.mtg.commander.model.GameSession;
 import com.mtg.commander.model.PlayerGameState;
@@ -95,15 +96,48 @@ public class AiGameInformationService {
                 .toList();
     }
 
+    List<PlayableCardCandidate> playableCardCandidatesForPlayer(GameSession game, int playerId) {
+        PlayerGameState player = requirePlayer(game, playerId);
+        return gameStateService.getPlayableCardsOnHand(game.getId(), playerId, false, true).stream()
+                .filter((GameCardInstance card) -> !card.isFaceDown() && card.getName() != null)
+                .map((GameCardInstance card) -> playableCandidate(player, card))
+                .filter(Objects::nonNull)
+                .toList();
+    }
+
+    private PlayableCardCandidate playableCandidate(PlayerGameState player, GameCardInstance card) {
+        String source;
+        if (player.getHand().stream().anyMatch((GameCardInstance candidate) -> sameInstance(candidate, card))) {
+            source = "HAND";
+        } else if (card.isCommander() && player.getCommandZone().stream()
+                .anyMatch((GameCardInstance candidate) -> candidate.isCommander() && sameInstance(candidate, card))) {
+            source = "COMMAND_ZONE";
+        } else {
+            return null;
+        }
+        AiGameDtos.PlayableCard details = playableCard(card);
+        return new PlayableCardCandidate(card.getId(), source, details.name(), details.text(), details.type(),
+                details.power(), details.toughness(), details.manaCost(), details.colouredMana());
+    }
+
+    private static boolean sameInstance(GameCardInstance left, GameCardInstance right) {
+        return left == right || (left.getId() != null && left.getId().equals(right.getId()));
+    }
+
     private AiGameDtos.PlayableCard playableCard(GameCardInstance card) {
         List<String> types = card.getTypeLine() == null ? List.of()
                 : Arrays.stream(card.getTypeLine().split("\\s+|[—–]|//"))
                         .filter(type -> !type.isBlank()).toList();
         String manaCost = card.getManaCostString();
-        Map<String, Integer> mana = manaCost == null || manaCost.isBlank() ? Map.of()
-                : Map.copyOf(card.getManaCost().getColouredMana());
+        Map<String, Integer> mana = new HashMap<>();
+        if (manaCost != null && !manaCost.isBlank()) {
+            mana.putAll(card.getManaCost().getColouredMana());
+            if (card.getManaCost().getCommanderTax() > 0) {
+                mana.merge("cl", card.getManaCost().getCommanderTax(), Math::addExact);
+            }
+        }
         return new AiGameDtos.PlayableCard(card.getName(), card.getText(), types,
-                card.getPower(), card.getToughness(), manaCost, mana);
+                card.getPower(), card.getToughness(), manaCost, Map.copyOf(mana));
     }
 
     List<AiGameDtos.PrivateCard> foretoldForPlayer(GameSession game, int playerId) {

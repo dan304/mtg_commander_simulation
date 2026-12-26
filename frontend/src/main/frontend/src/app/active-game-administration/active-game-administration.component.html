@@ -118,6 +118,43 @@
       [aiSeats]="aiSeats" [seats]="seatConfigurations" [queue]="queueComponent?.queue ?? null"
       (queueRefresh)="queueComponent?.refresh()"></app-orchestrator-decisions>
 
+  <section class="panel" aria-labelledby="floating-mana-heading">
+    <h2 id="floating-mana-heading">Floating mana</h2>
+    <p>Saved, per-player mana pools. C means colourless. Checked pools expire after successful End Turn cleanup.
+      Unchecked pools retain their mana. Spending pooled mana is not implemented yet.</p>
+    @for (seat of seatConfigurations; track seat.seat) {
+      @if (manaState && manaState.pools[seat.seat]) {
+        <p>Player {{seat.seat}} ({{seat.human ? 'Human' : 'AI'}}): {{floatingManaText(seat.seat)}}</p>
+        <label>
+          <input #expiresCheckbox type="checkbox" [checked]="manaState.floatingManaExpires[seat.seat]"
+                 (change)="setFloatingManaExpires(seat.seat, expiresCheckbox)"
+                 [disabled]="manaBusy || !activeInteractionKey" />
+          Player {{seat.seat}}: floating mana expires at End Turn
+        </label>
+      }
+    }
+    <label for="mana-seat">Player</label>
+    <select id="mana-seat" [(ngModel)]="manaSeat" [disabled]="manaBusy">
+      <option [ngValue]="null">Select a player</option>
+      @for (seat of seatConfigurations; track seat.seat) {
+        @if (manaState && manaState.pools[seat.seat]) {
+          <option [ngValue]="seat.seat">Player {{seat.seat}} ({{seat.human ? 'Human' : 'AI'}})</option>
+        }
+      }
+    </select>
+    @for (colour of manaColours; track colour) {
+      <label [attr.for]="'mana-' + colour">{{colour === 'C' ? 'C (colourless)' : colour}}</label>
+      <input [id]="'mana-' + colour" type="number" min="0" max="2147483647" step="1"
+             [(ngModel)]="manaAmounts[colour]" [disabled]="manaBusy" />
+    }
+    <button type="button" (click)="addFloatingMana()" [disabled]="manaBusy || !manaState || manaSeat === null || !activeInteractionKey">
+      {{manaBusy ? 'Saving...' : 'Add mana and inform player'}}
+    </button>
+    <button type="button" (click)="refreshGame()" [disabled]="manaBusy">Refresh pools</button>
+    @if (manaError) { <p role="alert">{{manaError}}</p> }
+    @if (manaStatus) { <p role="status">{{manaStatus}}</p> }
+  </section>
+
   <section class="panel" aria-labelledby="message-heading">
     <h2 id="message-heading">Message a player</h2>
     <p *ngIf="loadError" role="alert">{{loadError}} <button type="button" (click)="loadAdministration()">Retry</button></p>

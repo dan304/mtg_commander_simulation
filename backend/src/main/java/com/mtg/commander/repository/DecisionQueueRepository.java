@@ -34,7 +34,8 @@ public interface DecisionQueueRepository extends JpaRepository<DecisionQueueItem
     List<DecisionQueueItem> findByGameSessionIdAndStatusInOrderByIdAsc(
             Long gameSessionId, Collection<String> statuses);
 
-    boolean existsByGameSessionIdAndStatusInAndActionPayloadContaining(
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    List<DecisionQueueItem> findByGameSessionIdAndStatusInAndActionPayloadContainingOrderByIdAsc(
             Long gameSessionId, Collection<String> statuses, String action);
 
     List<DecisionQueueItem> findByGameSessionIdAndPlayerSeatAndStatusInOrderByCreatedAtAscIdAsc(

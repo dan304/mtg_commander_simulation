@@ -3,7 +3,7 @@ import { Component, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { Subject, Subscription, distinctUntilChanged, finalize, switchMap, takeUntil } from 'rxjs';
 import { MessageService } from 'primeng/api';
 import { AdminMessageTemplate } from '../../entities/AdminMessageTemplate';
-import { ActiveGameAdministrationApiService, ActiveGameSummary } from '../../services/ActiveGameAdministrationApiService';
+import { ActiveGameAdministrationApiService, ActiveGameSummary, FloatingManaState } from '../../services/ActiveGameAdministrationApiService';
 import { PlayerSeat, PlayerSeatApiService } from '../../services/PlayerSeatApiService';
 import { AiMessageQueueComponent } from './ai-message-queue.component';
 import { AdminAuthService } from '../../services/AdminAuthService';
@@ -36,6 +36,13 @@ export class ActiveGameAdministrationComponent implements OnInit, OnDestroy {
   administrationReady = false;
   isAdminAuthenticated = false;
   activeInteractionKey: string | null = null;
+  readonly manaColours = ['W', 'U', 'B', 'R', 'G', 'C'];
+  manaSeat: number | null = null;
+  manaAmounts: Record<string, number> = { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 };
+  manaState: FloatingManaState | null = null;
+  manaBusy = false;
+  manaError = '';
+  manaStatus = '';
 
   // Summary panel state
   summaryExpanded = false;
@@ -78,6 +85,9 @@ export class ActiveGameAdministrationComponent implements OnInit, OnDestroy {
         // Auth just became true – load administration data
         this.loadAdministration();
       } else if (!authenticated) {
+        this.sessionReset.next();
+        this.manaState = null;
+        this.manaBusy = false;
         this.administrationReady = false;
         this.messageService.add({
           severity: 'warn',
@@ -89,12 +99,20 @@ export class ActiveGameAdministrationComponent implements OnInit, OnDestroy {
     });
     this.authSubscription.add(this.sessions.changes.pipe(
       distinctUntilChanged((previous, next) => previous.interactionKey === next.interactionKey
-        && previous.connected === next.connected)
+        && previous.connected === next.connected && previous.gameVersion === next.gameVersion)
     ).subscribe(state => {
+      if (state.connected && state.interactionKey && state.interactionKey === this.activeInteractionKey) {
+        if (this.isAdminAuthenticated) { this.refreshGame(); }
+        return;
+      }
       this.activeInteractionKey = state.connected ? state.interactionKey : null;
       this.sessionReset.next();
       this.draftRevision++;
       this.game = null;
+      this.manaState = null;
+      this.manaBusy = false;
+      this.manaStatus = '';
+      this.manaError = '';
       this.message = '';
       this.summaryText = '';
       this.summaryStatus = '';
@@ -141,12 +159,107 @@ export class ActiveGameAdministrationComponent implements OnInit, OnDestroy {
   refreshGame(): void {
     this.gameError = '';
     this.api.getActiveGame().pipe(takeUntil(this.sessionReset)).subscribe({
-      next: game => this.game = game,
+      next: game => {
+        this.game = game;
+        this.refreshFloatingMana();
+      },
       error: error => {
         this.game = null;
         this.gameError = error instanceof HttpErrorResponse && error.status === 404
           ? 'No saved active game is loaded.'
           : this.errorMessage(error, 'Could not load the active game.');
+      }
+    });
+  }
+
+  refreshFloatingMana(): void {
+    if (!this.game || !this.isAdminAuthenticated) { return; }
+    const slot = this.game.slotKey;
+    const key = this.activeInteractionKey;
+    this.api.getFloatingMana().pipe(takeUntil(this.sessionReset)).subscribe({
+      next: state => {
+        if (this.game?.slotKey === slot && state.slotKey === slot && (!key || key === state.interactionKey)) {
+          this.manaState = state;
+        }
+      },
+      error: error => {
+        if (this.game?.slotKey === slot) {
+          this.manaState = null;
+          this.manaError = this.errorMessage(error, 'Could not load floating mana.');
+        }
+      }
+    });
+  }
+
+  floatingManaText(seat: number): string {
+    return Object.entries(this.manaState?.pools[seat] ?? {}).filter(([, amount]) => amount > 0)
+      .map(([colour, amount]) => `${colour}: ${amount}`).join(', ') || 'Empty';
+  }
+
+  setFloatingManaExpires(seat: number, checkbox: HTMLInputElement): void {
+    const state = this.manaState;
+    const key = this.activeInteractionKey;
+    const expires = checkbox.checked;
+    checkbox.checked = state?.floatingManaExpires[seat] ?? true;
+    if (this.manaBusy) { return; }
+    this.manaError = '';
+    this.manaStatus = '';
+    if (!this.isAdminAuthenticated || !state || !key || state.interactionKey !== key
+        || this.game?.slotKey !== state.slotKey || !(seat in state.pools)) {
+      this.manaError = 'Wait for the saved active game before changing mana expiration.';
+      return;
+    }
+    this.manaBusy = true;
+    this.api.setFloatingManaExpires(state.slotKey, state.gameVersion, key, seat, expires).pipe(
+      takeUntil(this.sessionReset), finalize(() => this.manaBusy = false)
+    ).subscribe({
+      next: updated => {
+        if (this.activeInteractionKey !== key || this.game?.slotKey !== updated.slotKey) { return; }
+        this.manaState = updated;
+        this.game = { ...this.game, version: updated.gameVersion };
+        checkbox.checked = updated.floatingManaExpires[seat];
+        this.manaStatus = `Player ${seat}: floating mana ${expires ? 'expires at End Turn' : 'is retained at End Turn'}.`;
+      },
+      error: error => this.manaError = this.errorMessage(error, 'Could not change floating mana expiration.')
+    });
+  }
+
+  addFloatingMana(): void {
+    if (this.manaBusy) { return; }
+    const state = this.manaState;
+    const key = this.activeInteractionKey;
+    const seat = this.manaSeat;
+    this.manaError = '';
+    this.manaStatus = '';
+    if (!this.isAdminAuthenticated || !state || !key || state.interactionKey !== key
+        || this.game?.slotKey !== state.slotKey || seat === null || !(seat in state.pools)) {
+      this.manaError = 'Select a player in the saved active game and wait for session updates.';
+      return;
+    }
+    if (this.manaColours.some(colour => !Number.isSafeInteger(this.manaAmounts[colour])
+        || this.manaAmounts[colour] < 0 || this.manaAmounts[colour] > 2147483647)) {
+      this.manaError = 'Mana amounts must be nonnegative whole numbers no larger than 2147483647.';
+      return;
+    }
+    const mana = Object.fromEntries(Object.entries(this.manaAmounts).filter(([, amount]) => amount > 0));
+    if (!Object.keys(mana).length) {
+      this.manaError = 'Add at least one mana.';
+      return;
+    }
+    this.manaBusy = true;
+    this.api.addFloatingMana(state.slotKey, state.gameVersion, key, seat, mana).pipe(
+      takeUntil(this.sessionReset), finalize(() => this.manaBusy = false)
+    ).subscribe({
+      next: updated => {
+        if (this.activeInteractionKey !== key || this.game?.slotKey !== updated.slotKey) { return; }
+        this.manaState = updated;
+        this.game = { ...this.game, version: updated.gameVersion };
+        this.manaAmounts = { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 };
+        this.manaStatus = `Mana added for Player ${seat}. An information-only message was sent; no response is required.`;
+        this.queueComponent?.refresh();
+      },
+      error: error => {
+        this.manaError = this.errorMessage(error, 'Could not add floating mana. Refresh the game and retry.');
       }
     });
   }

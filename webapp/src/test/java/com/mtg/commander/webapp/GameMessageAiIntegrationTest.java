@@ -22,10 +22,12 @@ import com.mtg.commander.service.PlayerService;
 import com.mtg.commander.service.ActiveSessionEvents;
 import com.mtg.commander.service.ActiveGameService;
 import com.mtg.commander.service.DiscardDecisionService;
+import com.mtg.commander.service.CommanderReturnService;
 import jakarta.servlet.http.Cookie;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.invocation.InvocationOnMock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -37,8 +39,10 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.TransactionStatus;
 
 import java.util.List;
+import java.util.ArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -85,7 +89,54 @@ class GameMessageAiIntegrationTest {
     @Autowired ActiveSessionEvents sessionEvents;
     @Autowired ActiveGameService activeGames;
     @Autowired DiscardDecisionService discards;
+    @Autowired CommanderReturnService commanders;
     @MockBean OllamaClient ollama;
+
+    @Test
+    void commanderRemovalAutomaticallyPromptsTheAiWithItsSummaryAndAppliesTheSharedAnswer() throws Exception {
+        GameSession game = game();
+        Long cardId = transactions.execute((TransactionStatus status) -> {
+            PlayerGameState player = games.findById(game.getId()).orElseThrow().getPlayerById(2);
+            GameCardInstance commander = new GameCardInstance();
+            commander.setOwner(player);
+            commander.setName("AI commander");
+            commander.setCommander(true);
+            player.getBattlefield().add(commander);
+            player.setCommander(commander);
+            entityManager.flush();
+            return commander.getId();
+        });
+        conversations.updateSummary(game.getId(), 2, "Protect the commander strategy.");
+        when(ollama.generate(eq("thread-model"), anyString())).thenAnswer((InvocationOnMock invocation) -> {
+            assertThat(invocation.<String>getArgument(1)).contains("YOUR PENDING COMMANDER RETURN ACTIONS",
+                    "Protect the commander strategy.", "AI commander");
+            GameAction action = actions.findByGameSessionIdOrderByIdAsc(game.getId()).get(0);
+            return "{\"message\":\"Yes, preserve my commander\",\"actions\":[{\"type\":\"COMMANDER_RETURN\","
+                    + "\"data\":{\"actionId\":" + action.getId() + ",\"version\":" + action.getVersion()
+                    + ",\"returnToCommandZone\":true}}]}";
+        });
+        GameStateDto loaded = states.load(game.getSlotKey());
+        MvcResult login = login();
+        Cookie token = login.getResponse().getCookie("XSRF-TOKEN");
+        String body = "{\"slotKey\":\"" + game.getSlotKey() + "\",\"gameVersion\":" + loaded.version()
+                + ",\"commanderId\":" + cardId + ",\"cause\":\"EXILE\"}";
+        mvc.perform(post("/api/admin/commander-removals").contentType(APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/admin/commander-removals").session((MockHttpSession) login.getRequest().getSession())
+                .cookie(token).header("X-XSRF-TOKEN", token.getValue()).contentType(APPLICATION_JSON).content(body))
+                .andExpect(status().isOk());
+        eventually(() -> assertThat(repository.findByGameSessionIdOrderByIdAsc(game.getId()).get(0)
+                .getAiResponseStatus()).isEqualTo(GameMessage.AiResponseStatus.COMPLETED));
+        assertThat(actions.findByGameSessionIdOrderByIdAsc(game.getId()).get(0).getState())
+                .isEqualTo(GameAction.State.COMPLETED);
+        GameStateDto returned = states.load(game.getSlotKey());
+        assertThat(returned.players().stream().filter((GameStateDto.PlayerStateDto player) -> player.playerId() == 2)
+                .findFirst().orElseThrow().commandZone()).anySatisfy((GameStateDto.CardInstanceDto card) -> {
+                    assertThat(card.gameInstanceId()).isEqualTo(cardId);
+                    assertThat(card.commanderManaTax()).isEqualTo(2);
+                });
+        verify(ollama, times(1)).generate(eq("thread-model"), anyString());
+    }
 
     @Test
     void adminScryAutomaticallyPromptsOllamaAndCompletesTheSharedAction() throws Exception {
@@ -278,8 +329,10 @@ class GameMessageAiIntegrationTest {
         GameSession game = game();
         messages.send(game.getSlotKey(), GameMessage.Participant.ADMIN, GameMessage.Participant.PLAYER_2,
                 "Earlier strategy: keep the third card", null);
+        List<String> originalGraveyard = new ArrayList<>();
         transactions.executeWithoutResult(status -> {
             PlayerGameState player = games.findById(game.getId()).orElseThrow().getPlayerById(2);
+            originalGraveyard.addAll(player.getGraveyard().stream().map(GameCardInstance::getName).toList());
             player.getHand().clear();
             entityManager.flush();
             for (String name : List.of("Discard first", "Discard second", "Keep third")) {
@@ -311,8 +364,10 @@ class GameMessageAiIntegrationTest {
         transactions.executeWithoutResult(status -> {
             PlayerGameState player = games.findById(game.getId()).orElseThrow().getPlayerById(2);
             assertThat(player.getHand()).extracting(GameCardInstance::getName).containsExactly("Keep third");
+            List<String> expectedGraveyard = new ArrayList<>(originalGraveyard);
+            expectedGraveyard.addAll(List.of("Discard first", "Discard second"));
             assertThat(player.getGraveyard()).extracting(GameCardInstance::getName)
-                    .containsExactly("Discard first", "Discard second");
+                    .containsExactlyElementsOf(expectedGraveyard);
         });
     }
 

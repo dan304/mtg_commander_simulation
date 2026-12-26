@@ -62,6 +62,16 @@ export interface GameMessage {
   parentId: number | null;
   aiResponseStatus?: 'PENDING' | 'COMPLETED' | 'FAILED' | null;
   aiResponseError?: string | null;
+  responseRequired?: boolean;
+}
+
+export interface FloatingManaState {
+  slotKey: string;
+  interactionKey: string;
+  gameVersion: number;
+  pools: Record<number, Record<string, number>>;
+  floatingManaExpires: Record<number, boolean>;
+  messageId: number | null;
 }
 
 export interface GameMessageList {
@@ -77,8 +87,23 @@ export class ActiveGameAdministrationApiService {
     return this.admin.get<AdminMessageTemplate[]>('/message-templates');
   }
 
+  getFloatingMana(): Observable<FloatingManaState> {
+    return this.admin.get<FloatingManaState>('/floating-mana');
+  }
+
+  addFloatingMana(slotKey: string, gameVersion: number, interactionKey: string, seat: number,
+    mana: Record<string, number>): Observable<FloatingManaState> {
+    return this.admin.post<FloatingManaState>('/floating-mana', { slotKey, gameVersion, interactionKey, seat, mana });
+  }
+
   getActiveGame(): Observable<ActiveGameSummary> {
     return this.admin.get<ActiveGameSummary>('/active-game');
+  }
+
+  setFloatingManaExpires(slotKey: string, gameVersion: number, interactionKey: string, seat: number,
+    floatingManaExpires: boolean): Observable<FloatingManaState> {
+    return this.admin.post<FloatingManaState>('/floating-mana/expiration',
+      { slotKey, gameVersion, interactionKey, seat, floatingManaExpires });
   }
 
   listQueue(): Observable<AiAdminQueue> {

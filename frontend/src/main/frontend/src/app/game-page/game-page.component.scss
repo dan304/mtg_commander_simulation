@@ -156,6 +156,8 @@ body {
 }
 
 .hand-command-row {
+  position: relative;
+  padding-bottom: 14px;
   display: flex;
   gap: 8px;
   width: 100%;
@@ -168,7 +170,7 @@ body {
 }
 
 .command-zone-area {
-  flex: 0 0 166px;
+  flex: 0 1 166px;
   width: 166px;
   min-width: 0;
 }
@@ -333,4 +335,10 @@ body {
 
 .footer button:hover {
   background-color: #2980b9;
+}
+.commander-playability {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  font-size: 0.75rem;
 }

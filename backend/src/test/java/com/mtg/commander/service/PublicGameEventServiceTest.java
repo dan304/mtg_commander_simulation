@@ -30,7 +30,7 @@ class PublicGameEventServiceTest {
         game.setSlotKey("active");
         when(active.getActiveGame()).thenReturn(game);
         PublicGameEventService service = new PublicGameEventService(events, active,
-                Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
+                Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), mock(ActiveSessionEvents.class));
 
         assertThatThrownBy(() -> service.addManual("active", " ")).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> service.addManual("active", "x".repeat(1001)))
@@ -54,7 +54,7 @@ class PublicGameEventServiceTest {
         when(events.findByGameSessionIdOrderByIdDesc(7L, PageRequest.of(0, 20)))
                 .thenReturn(List.of(newest, oldest));
         PublicGameEventService service = new PublicGameEventService(events, mock(ActiveGameService.class),
-                Clock.systemUTC());
+                Clock.systemUTC(), mock(ActiveSessionEvents.class));
         assertThat(service.recent(7L)).extracting(item -> item.description()).containsExactly("First", "Second");
     }
 

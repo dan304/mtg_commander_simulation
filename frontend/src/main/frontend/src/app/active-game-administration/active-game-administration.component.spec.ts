@@ -22,7 +22,12 @@ describe('ActiveGameAdministrationComponent', () => {
   };
 
   beforeEach(() => {
-    api = jasmine.createSpyObj('api', ['listTemplates', 'getActiveGame', 'sendTextMessage']);
+    api = jasmine.createSpyObj('api', ['listTemplates', 'getActiveGame', 'sendTextMessage', 'getFloatingMana',
+      'addFloatingMana', 'setFloatingManaExpires']);
+    api.getFloatingMana.and.returnValue(of({
+      slotKey: 'save', interactionKey: '1:0', gameVersion: 3, pools: { 1: {}, 2: {} },
+      floatingManaExpires: { 1: true, 2: true }, messageId: null
+    }));
     seats = jasmine.createSpyObj('seats', ['listSeats']);
     adminAuth = jasmine.createSpyObj('adminAuth', ['checkAuth'], { isAdminAuthenticated$: of(true), isAdminAuthenticated: true });
     messageService = jasmine.createSpyObj('messageService', ['add']);
@@ -37,6 +42,61 @@ describe('ActiveGameAdministrationComponent', () => {
     component = new ActiveGameAdministrationComponent(api, seats, adminAuth, messageService, sharedService,
       { changes: sessionChanges } as ActiveSessionService);
     component.ngOnInit();
+  });
+
+  it('adds floating mana to human and AI seats without requesting a response', () => {
+    component.activeInteractionKey = '1:0';
+    component.queueComponent = jasmine.createSpyObj('queue', ['refresh']);
+    api.addFloatingMana.and.returnValue(of({
+      slotKey: 'save', interactionKey: '1:0', gameVersion: 4, pools: { 1: {}, 2: { U: 2, C: 1 } },
+      floatingManaExpires: { 1: true, 2: true }, messageId: 7
+    }));
+    component.manaSeat = 2;
+    component.manaAmounts = { W: 0, U: 2, B: 0, R: 0, G: 0, C: 1 };
+    component.addFloatingMana();
+    expect(api.addFloatingMana).toHaveBeenCalledWith('save', 3, '1:0', 2, { U: 2, C: 1 });
+    expect(component.manaStatus).toContain('no response');
+    expect(component.manaState?.pools[2]).toEqual({ U: 2, C: 1 });
+    expect(component.queueComponent?.refresh).toHaveBeenCalled();
+    component.manaSeat = 1;
+    component.manaAmounts['W'] = 1;
+    component.addFloatingMana();
+    expect(api.addFloatingMana).toHaveBeenCalledWith('save', 4, '1:0', 1, { W: 1 });
+  });
+
+  it('rejects invalid additions and preserves the draft after a server error', () => {
+    component.activeInteractionKey = '1:0';
+    component.manaSeat = 1;
+    component.manaAmounts['W'] = -1;
+    component.addFloatingMana();
+    expect(api.addFloatingMana).not.toHaveBeenCalled();
+    component.manaAmounts['W'] = 2;
+    api.addFloatingMana.and.returnValue(throwError(() => new Error('Game changed')));
+    component.addFloatingMana();
+    expect(component.manaError).toContain('Game changed');
+    expect(component.manaAmounts['W']).toBe(2);
+    expect(component.manaBusy).toBeFalse();
+  });
+
+  it('saves expiration for a selected seat and restores the checkbox when the request fails', () => {
+    component.activeInteractionKey = '1:0';
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.checked = false;
+    api.setFloatingManaExpires.and.returnValue(of({
+      slotKey: 'save', interactionKey: '1:0', gameVersion: 4, pools: { 1: {}, 2: {} },
+      floatingManaExpires: { 1: true, 2: false }, messageId: null
+    }));
+    component.setFloatingManaExpires(2, checkbox);
+    expect(api.setFloatingManaExpires).toHaveBeenCalledWith('save', 3, '1:0', 2, false);
+    expect(component.manaState?.floatingManaExpires[2]).toBeFalse();
+    expect(checkbox.checked).toBeFalse();
+    checkbox.checked = true;
+    api.setFloatingManaExpires.and.returnValue(throwError(() => new Error('Game changed')));
+    component.setFloatingManaExpires(2, checkbox);
+    expect(checkbox.checked).toBeFalse();
+    expect(component.manaError).toContain('Game changed');
+    expect(component.manaBusy).toBeFalse();
   });
 
   it('loads templates and AI seats, then copies the selected template into the draft', () => {

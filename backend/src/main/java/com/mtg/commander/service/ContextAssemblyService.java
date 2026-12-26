@@ -34,6 +34,7 @@ public class ContextAssemblyService {
     private final ObjectMapper objectMapper;
     private final AiLeaseService leases;
     private final DiscardDecisionService discards;
+    private final CommanderReturnService commanders;
 
     public ContextAssemblyService(ActiveGameService activeGames,
                                   AiGameInformationService gameInformation,
@@ -42,7 +43,8 @@ public class ContextAssemblyService {
                                   AiConversationService aiConversationService,
                                   PublicGameEventService publicEvents,
                                   ObjectMapper objectMapper,
-                                  AiLeaseService leases, DiscardDecisionService discards) {
+                                  AiLeaseService leases, DiscardDecisionService discards,
+                                  CommanderReturnService commanders) {
         this.activeGames = activeGames;
         this.gameInformation = gameInformation;
         this.decisionHistory = decisionHistory;
@@ -52,6 +54,7 @@ public class ContextAssemblyService {
         this.objectMapper = objectMapper;
         this.leases = leases;
         this.discards = discards;
+        this.commanders = commanders;
     }
 
     /**
@@ -108,8 +111,6 @@ public class ContextAssemblyService {
                         item.getCreatedAt(), item.getResolvedAt()))
                 .toList();
         boolean usesMtgMana = "MTG".equalsIgnoreCase(gameOverview.manaRule());
-        List<AiGameDtos.PlayableCard> playableCards = usesMtgMana
-                ? gameInformation.playableCardsForPlayer(game, playerSeat) : List.of();
         List<ManaPayment.ManaSource> myManaBase = usesMtgMana ? getMyManaBase(game, playerSeat) : List.of();
         String longTermSummary = aiConversationService.getSummary(game.getId(), playerSeat);
         String privateNote = aiMemoryService.getNote(game.getId(), playerSeat).content();
@@ -127,7 +128,7 @@ public class ContextAssemblyService {
                 myForetold,
                 myDecisions,
                 observations,
-                playableCards,
+                usesMtgMana ? gameInformation.playableCardCandidatesForPlayer(game, playerSeat) : List.of(),
                 myManaBase,
                 longTermSummary,
                 privateNote,
@@ -143,6 +144,8 @@ public class ContextAssemblyService {
                 + asJson(leases.pendingScryActions(game.getId(), playerSeat)) + "\n"
                 + "=== YOUR PENDING DISCARD ACTIONS ===\n"
                 + asJson(discards.pending(game.getSlotKey(), playerSeat)) + "\n"
+                + "=== YOUR PENDING COMMANDER RETURN ACTIONS ===\n"
+                + asJson(commanders.pending(game.getSlotKey(), playerSeat)) + "\n"
                 + "=== YOUR ACTIVE SEARCH PREVIEWS ===\n"
                 + asJson(leases.searchPreviews(game.getId(), playerSeat)) + "\n"
                 + AiActionCallService.instructions(game, playerSeat);

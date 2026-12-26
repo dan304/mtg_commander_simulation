@@ -547,6 +547,7 @@ class PlayableCardsIntegrationTest {
     void approvedSpellProposalMovesCardOnceAndRecordsManualResolution() {
         PlayerGameState player = player(40);
         hand(player, "Example Instant", "{U}", "Instant");
+        land(player, "Island");
         long id = persist(player);
         GameSession game = games.findById(id).orElseThrow();
         activeGames.activate(game);
@@ -558,6 +559,7 @@ class PlayableCardsIntegrationTest {
         entityManager.clear();
         GameSession reloaded = games.findById(id).orElseThrow();
         assertThat(reloaded.getPlayerById(1).getHand()).isEmpty();
+        assertThat(reloaded.getPlayerById(1).getLands()).allMatch(GameCardInstance::isTapped);
         assertThat(reloaded.getPlayerById(1).getGraveyard())
                 .extracting(GameCardInstance::getName).containsExactly("Example Instant");
         assertThat(publicEvents.recent(id)).extracting(event -> event.description())

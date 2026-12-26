@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
@@ -34,10 +35,11 @@ public class DiscardDecisionService {
     private final EntityManager entityManager;
     private final Clock clock;
     private final ApplicationEventPublisher events;
+    private final CommanderReturnService commanders;
 
     public DiscardDecisionService(ActiveGameService activeGames, GameActionRepository actions,
             GameMessageService messages, GameMessageRepository messageRecords, EntityManager entityManager, Clock clock,
-            ApplicationEventPublisher events) {
+            ApplicationEventPublisher events, CommanderReturnService commanders) {
         this.activeGames = activeGames;
         this.actions = actions;
         this.messages = messages;
@@ -45,6 +47,7 @@ public class DiscardDecisionService {
         this.entityManager = entityManager;
         this.clock = clock;
         this.events = events;
+        this.commanders = commanders;
     }
 
     public record Start(String slotKey, long gameVersion, int seat, int minimum, int maximum, String reason) {}
@@ -297,6 +300,7 @@ public class DiscardDecisionService {
             throw bad("A denial reason of at most 3500 characters is required.");
         }
         if (approve) {
+            Map<Long, String> commanderZones = commanders.locations(game);
             PlayerGameState player = player(game, seat);
             requireHand(action, player);
             if (action.getCleanupTurn() != null && (excess(player) != action.getAmount()
@@ -324,6 +328,7 @@ public class DiscardDecisionService {
             }
             action.setState(GameAction.State.COMPLETED);
             entityManager.lock(game, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+            commanders.observeSavedMoves(game, commanderZones, "Discard");
         } else {
             action.setState(GameAction.State.DISMISSED);
             action.setCleanupWaived(action.getCleanupTurn() != null);

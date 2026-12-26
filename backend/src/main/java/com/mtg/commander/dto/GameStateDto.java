@@ -38,7 +38,33 @@ public record GameStateDto(
             List<CardInstanceDto> battlefield,
             List<CardInstanceDto> exiled,
             List<CardInstanceDto> lands,
-            List<CardInstanceDto> commandZone) {
+            List<CardInstanceDto> commandZone,
+            Map<String, Integer> floatingMana,
+            Boolean floatingManaExpires) {
+        public PlayerStateDto {
+            floatingMana = floatingMana == null ? Map.of() : Map.copyOf(floatingMana);
+            floatingManaExpires = floatingManaExpires == null ? true : floatingManaExpires;
+        }
+
+        @SuppressWarnings("checkstyle:ParameterNumber")
+        public PlayerStateDto(int playerId, String name, int lifePoints, int poisonCounters, boolean humanPlayer,
+                Map<Integer, Integer> commanderDamageByPlayerId, CardInstanceDto commander,
+                List<CardInstanceDto> deck, List<CardInstanceDto> hand, List<CardInstanceDto> graveyard,
+                List<CardInstanceDto> battlefield, List<CardInstanceDto> exiled, List<CardInstanceDto> lands,
+                List<CardInstanceDto> commandZone, Map<String, Integer> floatingMana) {
+            this(playerId, name, lifePoints, poisonCounters, humanPlayer, commanderDamageByPlayerId, commander,
+                    deck, hand, graveyard, battlefield, exiled, lands, commandZone, floatingMana, true);
+        }
+
+        @SuppressWarnings("checkstyle:ParameterNumber")
+        public PlayerStateDto(int playerId, String name, int lifePoints, int poisonCounters, boolean humanPlayer,
+                Map<Integer, Integer> commanderDamageByPlayerId, CardInstanceDto commander,
+                List<CardInstanceDto> deck, List<CardInstanceDto> hand, List<CardInstanceDto> graveyard,
+                List<CardInstanceDto> battlefield, List<CardInstanceDto> exiled, List<CardInstanceDto> lands,
+                List<CardInstanceDto> commandZone) {
+            this(playerId, name, lifePoints, poisonCounters, humanPlayer, commanderDamageByPlayerId, commander,
+                    deck, hand, graveyard, battlefield, exiled, lands, commandZone, Map.of());
+        }
     }
 
     public record CardInstanceDto(

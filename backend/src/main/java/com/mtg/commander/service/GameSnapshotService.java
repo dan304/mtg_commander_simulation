@@ -54,7 +54,6 @@ public class GameSnapshotService {
             players.prepareDefaultTemplate(source);
         }
         entityManager.lock(source, LockModeType.PESSIMISTIC_WRITE);
-        actionCopies.requireNoPendingHumanInteractions(source);
         actionCopies.validatePendingDecisionCopies(source);
         GameSession target = new GameSession();
         target.setSlotKey(targetSlot);
@@ -77,6 +76,8 @@ public class GameSnapshotService {
             state.setHumanPlayer(oldState.isHumanPlayer());
             state.setLifePoints(oldState.getLifePoints());
             state.setPoisonCounters(oldState.getPoisonCounters());
+            state.setFloatingMana(oldState.getFloatingMana());
+            state.setFloatingManaExpires(oldState.isFloatingManaExpires());
             state.setMulliganCount(oldState.getMulliganCount());
             state.setMulliganKept(oldState.isMulliganKept());
             state.setPreparedDeck(oldState.getPreparedDeck());
@@ -136,7 +137,9 @@ public class GameSnapshotService {
                 copy.getAttachedCards().add(attachedCopy);
             }
         }
-        actionCopies.copy(source, target);
+        Map<Long, Long> cardIds = new HashMap<>();
+        copies.forEach((Long id, GameCardInstance card) -> cardIds.put(id, card.getId()));
+        actionCopies.copy(source, target, cardIds);
         entityManager.flush();
         return gameStates.load(targetSlot);
     }

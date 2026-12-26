@@ -321,6 +321,9 @@ public class GameCardInstance {
     }
 
     public void setCommanderManaTax(int commanderManaTax) {
+        if (commanderManaTax < 0) {
+            throw new IllegalArgumentException("Negative commander tax");
+        }
         this.commanderManaTax = commanderManaTax;
     }
 
@@ -360,6 +363,7 @@ public class GameCardInstance {
         if (manaCostDetail == null) {
             manaCostDetail = ManaCost.parse(manaCostString);
         }
+        manaCostDetail.setCommanderTax(commander ? commanderManaTax : 0);
         return manaCostDetail;
     }
 }

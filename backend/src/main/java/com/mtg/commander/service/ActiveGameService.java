@@ -14,6 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.time.Clock;
@@ -27,14 +29,17 @@ public class ActiveGameService {
     private final AccessLeaseRepository leases;
     private final Clock clock;
     private final ActiveSessionEvents events;
+    private final DecisionCopyService decisionCopies;
 
     public ActiveGameService(GameSessionRepository gameSessions, AccessRequestRepository requests,
-                             AccessLeaseRepository leases, Clock clock, ActiveSessionEvents events) {
+                             AccessLeaseRepository leases, Clock clock, ActiveSessionEvents events,
+                             DecisionCopyService decisionCopies) {
         this.gameSessions = gameSessions;
         this.requests = requests;
         this.leases = leases;
         this.clock = clock;
         this.events = events;
+        this.decisionCopies = decisionCopies;
     }
 
     @Transactional
@@ -50,18 +55,24 @@ public class ActiveGameService {
         }
 
         Instant now = clock.instant();
-        activeSessions.forEach(active -> {
+        Map<Long, Long> previousVersions = new HashMap<>();
+        activeSessions.forEach((GameSession active) -> {
+            previousVersions.put(active.getId(), active.getVersion());
             active.setActiveGame(false);
             active.setInactiveSince(now);
         });
         gameSessions.flush();
+        activeSessions.forEach((GameSession active) ->
+                decisionCopies.rebaseHumanInteractions(active, previousVersions.get(active.getId())));
         GameSession target = gameSessions.findByIdForUpdate(session.getId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Game session not found."));
         resumePermissions(target, now);
+        long previousVersion = target.getVersion();
         target.setActiveGame(true);
         target.setInteractionRevision(target.getInteractionRevision() + 1);
         target.setInactiveSince(null);
         gameSessions.saveAndFlush(target);
+        decisionCopies.rebaseHumanInteractions(target, previousVersion);
         events.changed();
     }
 
@@ -72,16 +83,23 @@ public class ActiveGameService {
             return;
         }
         Instant now = clock.instant();
-        activeSessions.forEach(active -> {
+        Map<Long, Long> previousVersions = new HashMap<>();
+        activeSessions.forEach((GameSession active) -> {
+            previousVersions.put(active.getId(), active.getVersion());
             active.setActiveGame(false);
             active.setInactiveSince(now);
         });
         gameSessions.flush();
+        activeSessions.forEach((GameSession active) ->
+                decisionCopies.rebaseHumanInteractions(active, previousVersions.get(active.getId())));
         events.changed();
     }
 
     public void interactionsReplaced(GameSession session) {
+        long previousVersion = session.getVersion();
         session.setInteractionRevision(session.getInteractionRevision() + 1);
+        gameSessions.flush();
+        decisionCopies.rebaseHumanInteractions(session, previousVersion);
         if (session.isActiveGame()) {
             events.changed();
         }
