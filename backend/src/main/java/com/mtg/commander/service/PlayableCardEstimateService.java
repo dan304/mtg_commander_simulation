@@ -49,6 +49,7 @@ public final class PlayableCardEstimateService {
         PlayerGameState player = new PlayerGameState();
         player.setPlayerId(playerId);
         player.setLifePoints(playerState.lifePoints());
+        player.setFloatingMana(playerState.floatingMana());
         player.setCommander(estimateCard(playerState.commander()));
         player.getHand().addAll(estimateCards(playerState.hand()));
         player.getLands().addAll(estimateCards(playerState.lands()));
@@ -103,14 +104,14 @@ public final class PlayableCardEstimateService {
                 return true;
             }
             if (ManaPayment.canPay(card.getManaCost(), player.getLands(), player.getBattlefield(),
-                    player.getLifePoints(), wantsToPayLife, identity, ManaPayment.isCreature(card))) {
+                    player.getLifePoints(), wantsToPayLife, identity, ManaPayment.isCreature(card), player.getFloatingMana())) {
                 return true;
             }
             for (GameCardInstance land : possibleLands) {
                 List<GameCardInstance> lands = new ArrayList<>(player.getLands());
                 lands.add(land);
                 if (ManaPayment.canPay(card.getManaCost(), lands, player.getBattlefield(),
-                        player.getLifePoints(), wantsToPayLife, identity, ManaPayment.isCreature(card))) {
+                        player.getLifePoints(), wantsToPayLife, identity, ManaPayment.isCreature(card), player.getFloatingMana())) {
                     return true;
                 }
             }

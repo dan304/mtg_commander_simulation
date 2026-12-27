@@ -1,14 +1,45 @@
 package com.mtg.commander.model;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 class CommanderCostTest {
+    @ParameterizedTest
+    @ValueSource(ints = {2, 4})
+    void twoGenericAndOneBlueCostsFourOrSixGenericWithTaxWithoutChangingBaseCosts(int tax) {
+        GameCardInstance commander = new GameCardInstance();
+        commander.setManaCostString("{2}{U}");
+        commander.setCommander(true);
+        commander.setCommanderManaTax(tax);
+        ManaCost effective = commander.getManaCost();
+        ManaCost expected = ManaCost.parse("{" + (2 + tax) + "}{U}");
+        assertThat(effective.coversManaCost(expected)).isTrue();
+        assertThat(expected.coversManaCost(effective)).isTrue();
+        assertThat(ManaCost.parse("{" + (1 + tax) + "}{U}").coversManaCost(effective)).isFalse();
+        assertThat(effective.getColouredMana()).containsExactlyInAnyOrderEntriesOf(Map.of("cl", 2, "U", 1));
+        ManaPayment.Payment payment = ManaPayment.findPayment(effective, List.of(), List.of(),
+                40, true, Set.of(), true, Map.of("C", 2 + tax, "U", 1));
+        assertThat(payment.manaSpent()).containsExactlyInAnyOrderEntriesOf(Map.of("C", 2L + tax, "U", 1L));
+        assertThat(payment.floatingManaRemaining()).isEmpty();
+        assertThat(ManaPayment.findPayment(effective, List.of(), List.of(), 40, true, Set.of(), true,
+                Map.of("C", 1 + tax, "U", 1))).isNull();
+        assertThat(commander.getManaCost().getCommanderTax()).isEqualTo(tax);
+        assertThat(commander.getManaCostString()).isEqualTo("{2}{U}");
+        commander.setCommander(false);
+        ManaPayment.Payment ordinary = ManaPayment.findPayment(commander.getManaCost(), List.of(), List.of(),
+                40, true, Set.of(), true, Map.of("C", 2, "U", 1));
+        assertThat(ordinary.manaSpent()).containsExactlyInAnyOrderEntriesOf(Map.of("C", 2L, "U", 1L));
+        assertThat(commander.getManaCostString()).isEqualTo("{2}{U}");
+    }
+
     @Test
     void taxIsInstanceSpecificAndNeverAccumulatesInPrintedCost() {
         GameCardInstance commander = new GameCardInstance();

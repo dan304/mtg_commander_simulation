@@ -33,8 +33,16 @@ not itself clear or add mana. Board-save DTO values cannot change this admin set
 Successful End Turn advancement clears every player's enabled pool after cleanup has
 resolved, while disabled pools retain their mana. Pending discard decisions, phase changes,
 ordinary saves and same-turn copies do not clear pools; save copies retain independent settings.
-This stored pool remains informational: spending pooled mana, retaining automatic-payment
-overproduction and finer step/phase expiration remain explicitly deferred.
+Shared human/AI hand and commander casting now spends floating mana first, then uses supported
+tap sources for any shortfall. Fixed colours, actual colourless mana, generic cost/tax,
+hybrid choices and Phyrexian mana/life alternatives use the same non-mutating payment search.
+Playability hints include the pool. Execution deducts the exact pooled amounts, taps selected
+sources and pays required life only after validation; failed or replayed casts cannot spend twice.
+The public card-play announcement lists the exact colours/amounts spent, life paid and remaining
+floating pool (including an explicit `none` for empty pools).
+Retaining newly generated tap-source surplus and finer step/phase expiration remain deferred.
+The admin manually resolves spell effects, supported by automated suggestions; a full rules
+engine is outside the intended project scope.
 Human commander drag/drop saves current board edits and invokes the same backend casting path.
 The frontend consumes Command Zone hints and displays base and effective commander costs separately.
 

@@ -16,7 +16,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Conservative evaluation of independent, immediately available tap abilities.
+ * Floating-mana payment and conservative evaluation of immediately available tap abilities.
  */
 public final class ManaPayment {
     private static final String COLOURS = "WUBRGC";
@@ -33,23 +33,44 @@ public final class ManaPayment {
         return findPayment(cost, lands, battlefield, life, payLife, commanderColours, creatureSpell) != null;
     }
 
-    public record Payment(List<GameCardInstance> sources, int lifeCost) {
+    public static boolean canPay(ManaCost cost, List<GameCardInstance> lands, List<GameCardInstance> battlefield,
+                                 int life, boolean payLife, Set<String> commanderColours, boolean creatureSpell,
+                                 Map<String, Integer> floatingMana) {
+        return findPayment(cost, lands, battlefield, life, payLife, commanderColours, creatureSpell, floatingMana) != null;
+    }
+
+    public record Payment(List<GameCardInstance> sources, int lifeCost, Map<String, Long> manaSpent,
+                          Map<String, Integer> floatingManaRemaining) {
         public Payment {
             sources = List.copyOf(sources);
+            manaSpent = Map.copyOf(manaSpent);
+            floatingManaRemaining = Map.copyOf(floatingManaRemaining);
         }
     }
 
     private static final class Solution {
         private Option[] selected;
         private int life;
+        private long[] remaining;
     }
 
     public static Payment findPayment(ManaCost cost, List<GameCardInstance> lands, List<GameCardInstance> battlefield,
                                        int life, boolean payLife, Set<String> commanderColours, boolean creatureSpell) {
+        return findPayment(cost, lands, battlefield, life, payLife, commanderColours, creatureSpell, Map.of());
+    }
+
+    public static Payment findPayment(ManaCost cost, List<GameCardInstance> lands, List<GameCardInstance> battlefield,
+                                       int life, boolean payLife, Set<String> commanderColours, boolean creatureSpell,
+                                       Map<String, Integer> floatingMana) {
         if (!cost.isValid() || life <= 0) {
             return null;
         }
         int originalLife = life;
+        Map<String, Integer> validatedMana = PlayerGameState.normalizeFloatingMana(floatingMana);
+        long[] initialPool = new long[6];
+        for (int colour = 0; colour < COLOURS.length(); colour++) {
+            initialPool[colour] = validatedMana.getOrDefault(String.valueOf(COLOURS.charAt(colour)), 0);
+        }
         List<String> requirements = new ArrayList<>();
         long generic = (long) cost.getColouredMana().getOrDefault("cl", 0) + cost.getCommanderTax();
         life -= cost.getColouredMana().getOrDefault("lp", 0);
@@ -80,22 +101,41 @@ public final class ManaPayment {
         }
         Solution solution = new Solution();
         Option[] selected = new Option[sources.size()];
-        boolean paid = pay(requirements, 0, generic, life, false, new int[6], new BitSet(), sources,
-                new HashSet<>(), selected, solution);
+        boolean paid = pay(requirements, 0, generic, life, false, initialPool.clone(), new BitSet(), List.of(),
+                new HashSet<>(), selected, solution, initialPool)
+                || pay(requirements, 0, generic, life, false, initialPool.clone(), new BitSet(), sources,
+                new HashSet<>(), selected, solution, initialPool);
         if (!paid && payLife) {
-            paid = pay(requirements, 0, generic, life, true, new int[6], new BitSet(), sources,
-                    new HashSet<>(), selected, solution);
+            paid = pay(requirements, 0, generic, life, true, initialPool.clone(), new BitSet(), List.of(),
+                    new HashSet<>(), selected, solution, initialPool)
+                    || pay(requirements, 0, generic, life, true, initialPool.clone(), new BitSet(), sources,
+                    new HashSet<>(), selected, solution, initialPool);
         }
         if (!paid) {
             return null;
         }
         List<GameCardInstance> tapped = new ArrayList<>();
+        long[] available = initialPool.clone();
         for (int index = 0; index < sourceCards.size(); index++) {
             if (solution.selected[index] != null) {
                 tapped.add(sourceCards.get(index));
+                add(available, solution.selected[index].mana(), 1);
             }
         }
-        return new Payment(tapped, originalLife - solution.life);
+        Map<String, Long> spent = new LinkedHashMap<>();
+        Map<String, Integer> remaining = new LinkedHashMap<>();
+        for (int colour = 0; colour < COLOURS.length(); colour++) {
+            String symbol = String.valueOf(COLOURS.charAt(colour));
+            long usedMana = available[colour] - solution.remaining[colour];
+            if (usedMana > 0) {
+                spent.put(symbol, usedMana);
+            }
+            int retained = (int) Math.max(0, initialPool[colour] - usedMana);
+            if (retained > 0) {
+                remaining.put(symbol, retained);
+            }
+        }
+        return new Payment(tapped, originalLife - solution.life, spent, remaining);
     }
 
     /**
@@ -266,8 +306,8 @@ public final class ManaPayment {
     }
 
     private static boolean pay(List<String> requirements, int index, long generic, int life, boolean payLife,
-                               int[] pool, BitSet used, List<List<Option>> sources, Set<String> failed,
-                               Option[] selected, Solution solution) {
+                               long[] pool, BitSet used, List<List<Option>> sources, Set<String> failed,
+                               Option[] selected, Solution solution, long[] floatingMana) {
         if (life <= 0) {
             return false;
         }
@@ -279,29 +319,40 @@ public final class ManaPayment {
             return false;
         }
         if (index == requirements.size()) {
-            return payGeneric(generic, life, pool, used, sources, selected, solution);
+            return payGeneric(generic, life, pool, used, sources, selected, solution, floatingMana);
         }
         String requirement = requirements.get(index);
         if (requirement.endsWith("/P") && payLife
-                && pay(requirements, index + 1, generic, life - 2, true, pool, used, sources, failed, selected, solution)) {
+                && pay(requirements, index + 1, generic, life - 2, true, pool, used, sources, failed, selected,
+                solution, floatingMana)) {
             return true;
         }
+        for (int priority = 0; priority < 2; priority++) {
+            for (String part : requirement.split("/")) {
+                int colour = part.length() == 1 ? COLOURS.indexOf(part) : -1;
+                if (colour < 0) {
+                    continue;
+                }
+                if (pool[colour] > 0 && (priority == 1 || floatingAvailable(colour, pool, floatingMana, selected) > 0)) {
+                    pool[colour]--;
+                    boolean paid = pay(requirements, index + 1, generic, life, payLife, pool, used, sources, failed,
+                            selected, solution, floatingMana);
+                    pool[colour]++;
+                    if (paid) {
+                        return true;
+                    }
+                }
+            }
+        }
         if (requirement.startsWith("2/")
-                && pay(requirements, index + 1, generic + 2, life, payLife, pool, used, sources, failed, selected, solution)) {
+                && pay(requirements, index + 1, generic + 2, life, payLife, pool, used, sources, failed,
+                selected, solution, floatingMana)) {
             return true;
         }
         for (String part : requirement.split("/")) {
             int colour = part.length() == 1 ? COLOURS.indexOf(part) : -1;
             if (colour < 0) {
                 continue;
-            }
-            if (pool[colour] > 0) {
-                pool[colour]--;
-                boolean paid = pay(requirements, index + 1, generic, life, payLife, pool, used, sources, failed, selected, solution);
-                pool[colour]++;
-                if (paid) {
-                    return true;
-                }
             }
             for (int fee = 0; fee <= 1; fee++) {
                 for (int i = 0; i < sources.size(); i++) {
@@ -317,7 +368,7 @@ public final class ManaPayment {
                         add(pool, option.mana(), 1);
                         pool[colour]--;
                         boolean paid = pay(requirements, index + 1, generic, life - option.life(), payLife,
-                                pool, used, sources, failed, selected, solution);
+                                pool, used, sources, failed, selected, solution, floatingMana);
                         pool[colour]++;
                         add(pool, option.mana(), -1);
                         used.clear(i);
@@ -332,8 +383,18 @@ public final class ManaPayment {
         return false;
     }
 
+    private static long floatingAvailable(int colour, long[] pool, long[] floatingMana, Option[] selected) {
+        long produced = floatingMana[colour];
+        for (Option option : selected) {
+            if (option != null) {
+                produced += option.mana()[colour];
+            }
+        }
+        return Math.max(0, floatingMana[colour] - (produced - pool[colour]));
+    }
+
     private static boolean couldPayFixedColours(List<String> requirements, int index, boolean payLife,
-                                                 int[] pool, BitSet used, List<List<Option>> sources) {
+                                                 long[] pool, BitSet used, List<List<Option>> sources) {
         int[] needed = new int[6];
         for (int i = index; i < requirements.size(); i++) {
             String requirement = requirements.get(i);
@@ -345,7 +406,7 @@ public final class ManaPayment {
             }
         }
         for (int colour = 0; colour < needed.length; colour++) {
-            int available = pool[colour];
+            long available = pool[colour];
             for (int i = 0; i < sources.size(); i++) {
                 if (!used.get(i)) {
                     int best = 0;
@@ -362,9 +423,16 @@ public final class ManaPayment {
         return true;
     }
 
-    private static boolean payGeneric(long generic, int life, int[] pool, BitSet used, List<List<Option>> sources,
-                                      Option[] selected, Solution solution) {
-        long available = Arrays.stream(pool).asLongStream().sum();
+    private static boolean payGeneric(long generic, int life, long[] pool, BitSet used, List<List<Option>> sources,
+                                      Option[] selected, Solution solution, long[] floatingMana) {
+        long available = Arrays.stream(pool).sum();
+        long[] remaining = pool.clone();
+        long[] fixedProduction = new long[6];
+        for (Option option : selected) {
+            if (option != null) {
+                add(fixedProduction, option.mana(), 1);
+            }
+        }
         Option[] chosen = selected.clone();
         List<Integer> freeSources = new ArrayList<>();
         List<Integer> costly = new ArrayList<>();
@@ -383,6 +451,7 @@ public final class ManaPayment {
             if (option != null) {
                 chosen[index] = option;
                 available += amount(option);
+                add(remaining, option.mana(), 1);
             }
         }
         costly.sort(Comparator.comparingInt((Integer index) ->
@@ -394,7 +463,11 @@ public final class ManaPayment {
             Option option = best(sources.get(index), 1);
             int extra = amount(option) - amount(chosen[index]);
             if (option != null && extra > 0 && life > option.life()) {
+                if (chosen[index] != null) {
+                    add(remaining, chosen[index].mana(), -1);
+                }
                 chosen[index] = option;
+                add(remaining, option.mana(), 1);
                 available += extra;
                 life -= option.life();
             }
@@ -402,8 +475,21 @@ public final class ManaPayment {
         if (available < generic) {
             return false;
         }
+        for (int colour = COLOURS.length() - 1; colour >= 0; colour--) {
+            long fixedSpent = floatingMana[colour] + fixedProduction[colour] - pool[colour];
+            long pooled = Math.max(0, floatingMana[colour] - fixedSpent);
+            long consumed = Math.min(generic, pooled);
+            remaining[colour] -= consumed;
+            generic -= consumed;
+        }
+        for (int colour = COLOURS.length() - 1; colour >= 0; colour--) {
+            long consumed = Math.min(generic, remaining[colour]);
+            remaining[colour] -= consumed;
+            generic -= consumed;
+        }
         solution.selected = chosen;
         solution.life = life;
+        solution.remaining = remaining;
         return true;
     }
 
@@ -416,7 +502,7 @@ public final class ManaPayment {
         return option == null ? 0 : Arrays.stream(option.mana()).sum();
     }
 
-    private static void add(int[] pool, int[] mana, int factor) {
+    private static void add(long[] pool, int[] mana, int factor) {
         for (int i = 0; i < pool.length; i++) {
             pool[i] += factor * mana[i];
         }

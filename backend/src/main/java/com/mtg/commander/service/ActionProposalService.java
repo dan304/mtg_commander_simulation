@@ -513,7 +513,7 @@ public class ActionProposalService {
         }
         ManaPayment.Payment payment = ManaPayment.findPayment(card.getManaCost(), player.getLands(),
                 player.getBattlefield(), player.getLifePoints(), true,
-                ManaPayment.commanderColours(player.getCommander()), ManaPayment.isCreature(card));
+                ManaPayment.commanderColours(player.getCommander()), ManaPayment.isCreature(card), player.getFloatingMana());
         if (payment == null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The spell's mana cost can no longer be paid.");
         }
@@ -521,6 +521,7 @@ public class ActionProposalService {
             sourceCard.setTapped(true);
         }
         player.setLifePoints(player.getLifePoints() - payment.lifeCost());
+        player.setFloatingMana(payment.floatingManaRemaining());
         ("COMMAND_ZONE".equals(source) ? player.getCommandZone() : player.getHand()).remove(card);
         card.setFaceDown(false);
         if (type.contains("instant") || type.contains("sorcery")) {
@@ -530,7 +531,10 @@ public class ActionProposalService {
             card.setSummoningSick(true);
         }
         publicEvents.recordAutomatic(game, "Player " + player.getPlayerId() + " played " + card.getName()
-                + "; mana was paid automatically. Spell effects require manual resolution.");
+                + "; mana spent: " + FloatingManaService.describe(payment.manaSpent())
+                + "; life paid: " + payment.lifeCost()
+                + "; floating mana remaining: " + FloatingManaService.describe(player.getFloatingMana())
+                + ". Spell effects require manual resolution.");
     }
 
     public static GameCardInstance validateCommanderCast(PlayerGameState player, long cardInstanceId) {
@@ -566,7 +570,7 @@ public class ActionProposalService {
                 || card.getTypeLine() == null || card.getTypeLine().isBlank() || ManaPayment.isLand(card)
                 || !ManaPayment.canPay(card.getManaCost(), player.getLands(), player.getBattlefield(),
                 player.getLifePoints(), true, ManaPayment.commanderColours(player.getCommander()),
-                ManaPayment.isCreature(card)))) {
+                ManaPayment.isCreature(card), player.getFloatingMana()))) {
             throw new ResponseStatusException(status, "The command-zone commander cannot be cast.");
         }
         return card;

@@ -133,10 +133,12 @@ public class FloatingManaService {
         return new State(game.getSlotKey(), ActiveSessionEvents.key(game), game.getVersion(), pools, expiration, messageId);
     }
 
-    private static String describe(Map<String, Integer> mana) {
-        return mana.entrySet().stream().filter((Map.Entry<String, Integer> entry) -> entry.getValue() > 0)
+    static String describe(Map<String, ? extends Number> mana) {
+        String description = mana.entrySet().stream()
+                .filter((Map.Entry<String, ? extends Number> entry) -> entry.getValue().longValue() > 0)
                 .sorted(Map.Entry.comparingByKey())
-                .map((Map.Entry<String, Integer> entry) -> entry.getKey() + "=" + entry.getValue())
+                .map((Map.Entry<String, ? extends Number> entry) -> entry.getKey() + "=" + entry.getValue())
                 .collect(Collectors.joining(", "));
+        return description.isEmpty() ? "none" : description;
     }
 }

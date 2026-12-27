@@ -1036,7 +1036,7 @@ export class GamePageComponent implements OnInit, OnDestroy {
     const effective = tax === 0 ? base : generic
       ? base.replace(/^\{\d+\}/, `{${Number(generic[1]) + tax}}`) : `{${tax}}${base}`;
     return `${commander.getName()}\nBase mana cost: ${base}\nEffective mana cost: ${effective}\n` +
-      `Commander mana tax: ${commander.commanderManaTax}\n${commander.getText()}`;
+      `Commander mana tax: ${tax}\n${commander.getText()}`;
   }
 
   floatingManaText(player: Player): string {

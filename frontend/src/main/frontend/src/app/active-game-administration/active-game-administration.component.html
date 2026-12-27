@@ -121,7 +121,7 @@
   <section class="panel" aria-labelledby="floating-mana-heading">
     <h2 id="floating-mana-heading">Floating mana</h2>
     <p>Saved, per-player mana pools. C means colourless. Checked pools expire after successful End Turn cleanup.
-      Unchecked pools retain their mana. Spending pooled mana is not implemented yet.</p>
+      Unchecked pools retain their mana. Spell payments use floating mana first, then available tap sources.</p>
     @for (seat of seatConfigurations; track seat.seat) {
       @if (manaState && manaState.pools[seat.seat]) {
         <p>Player {{seat.seat}} ({{seat.human ? 'Human' : 'AI'}}): {{floatingManaText(seat.seat)}}</p>

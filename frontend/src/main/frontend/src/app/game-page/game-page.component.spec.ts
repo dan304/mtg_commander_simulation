@@ -551,6 +551,14 @@ describe('GamePageComponent game loading', () => {
     expect(component.commanderPlayable).toBeTrue();
     expect(component.getCommanderTooltip(commander)).toContain('Effective mana cost: {4}{U}');
     expect(commander.getManaCost()).toBe('{2}{U}');
+    commander.commanderManaTax = 4;
+    expect(component.getCommanderTooltip(commander)).toContain('Effective mana cost: {6}{U}');
+    expect(component.getCommanderTooltip(commander)).toContain('Effective mana cost: {6}{U}');
+    expect(commander.getManaCost()).toBe('{2}{U}');
+    commander.isCommander = false;
+    expect(component.getCommanderTooltip(commander)).toContain('Effective mana cost: {2}{U}');
+    expect(component.getCommanderTooltip(commander)).toContain('Commander mana tax: 0');
+    expect(commander.getManaCost()).toBe('{2}{U}');
   }));
 
   it('clears commander dialogs immediately when the active session changes', () => {

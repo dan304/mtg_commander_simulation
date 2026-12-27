@@ -3,6 +3,10 @@ package com.mtg.commander.webapp;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.mtg.commander.dto.GameStateDto;
+import com.mtg.commander.dto.OrchestratorDtos.ActionProposalResponse;
+import com.mtg.commander.dto.OrchestratorDtos.ProposeCastSpellRequest;
+import com.mtg.commander.dto.OrchestratorDtos.RecentEvent;
+import com.mtg.commander.model.GameCardInstance;
 import com.mtg.commander.model.GameMessage;
 import com.mtg.commander.model.GameSession;
 import com.mtg.commander.model.Player;
@@ -11,12 +15,14 @@ import com.mtg.commander.repository.GameActionRepository;
 import com.mtg.commander.repository.GameMessageRepository;
 import com.mtg.commander.repository.GameSessionRepository;
 import com.mtg.commander.service.ActiveSessionEvents;
+import com.mtg.commander.service.ActionProposalService;
 import com.mtg.commander.service.FloatingManaService;
 import com.mtg.commander.service.GameMessageAiWorker;
 import com.mtg.commander.service.GameMessageService;
 import com.mtg.commander.service.GameSnapshotService;
 import com.mtg.commander.service.GameStateService;
 import com.mtg.commander.service.PlayerSeatService;
+import com.mtg.commander.service.PublicGameEventService;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -56,6 +62,8 @@ class FloatingManaIntegrationTest {
     @Autowired GameActionRepository actions;
     @Autowired GameMessageService messageService;
     @Autowired PlayerSeatService seats;
+    @Autowired ActionProposalService proposals;
+    @Autowired PublicGameEventService publicEvents;
     @Autowired EntityManager entityManager;
     @Autowired ObjectMapper mapper;
     @MockBean GameMessageAiWorker worker;
@@ -63,6 +71,32 @@ class FloatingManaIntegrationTest {
     @AfterEach
     void clearAuthentication() {
         SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void aiCastPersistsSpentManaAndItsPublicAnnouncement() {
+        GameSession game = game("mana-spell-payment");
+        PlayerGameState player = game.getPlayerById(2);
+        GameCardInstance spell = new GameCardInstance();
+        spell.setOwner(player);
+        spell.setName("Pooled spell");
+        spell.setTypeLine("Creature");
+        spell.setManaCostString("{G}");
+        player.getHand().add(spell);
+        entityManager.flush();
+        add(game, 2, Map.of("G", 2));
+        ActionProposalResponse proposal = proposals.proposeCastSpell(2,
+                new ProposeCastSpellRequest(spell.getName(), null, "", spell.getId(), "HAND"));
+        proposals.approveActionProposal(proposal.decisionId());
+        entityManager.flush();
+        entityManager.clear();
+        PlayerGameState saved = games.findById(game.getId()).orElseThrow().getPlayerById(2);
+        assertThat(saved.getFloatingMana()).containsExactlyEntriesOf(Map.of("G", 1));
+        assertThat(saved.getHand()).isEmpty();
+        assertThat(saved.getBattlefield()).extracting(GameCardInstance::getName).containsExactly("Pooled spell");
+        assertThat(publicEvents.recent(game.getId())).extracting(RecentEvent::description)
+                .contains("Player 2 played Pooled spell; mana spent: G=1; life paid: 0; floating mana remaining: G=1. "
+                        + "Spell effects require manual resolution.");
     }
 
     @Test

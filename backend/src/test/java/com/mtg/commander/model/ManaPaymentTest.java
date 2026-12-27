@@ -11,6 +11,68 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class ManaPaymentTest {
     @Test
+    void floatingManaPaysColoursAndCommanderTaxWithoutTappingSourcesOrMutatingThePool() {
+        ManaCost cost = ManaCost.parse("{G}");
+        cost.setCommanderTax(2);
+        Map<String, Integer> pool = Map.of("G", 2, "C", 4);
+        GameCardInstance forest = card("Basic Land — Forest", "");
+        ManaPayment.Payment payment = ManaPayment.findPayment(cost, List.of(forest), List.of(),
+                40, true, Set.of(), true, pool);
+        assertThat(payment.sources()).isEmpty();
+        assertThat(payment.manaSpent()).containsExactlyInAnyOrderEntriesOf(Map.of("G", 1L, "C", 2L));
+        assertThat(payment.floatingManaRemaining()).containsExactlyInAnyOrderEntriesOf(Map.of("G", 1, "C", 2));
+        assertThat(pool).containsExactlyInAnyOrderEntriesOf(Map.of("G", 2, "C", 4));
+        assertThat(forest.isTapped()).isFalse();
+    }
+
+    @Test
+    void floatingManaHybridAlternativesAreTriedBeforeTappingAndBeforePhyrexianLife() {
+        GameCardInstance plains = card("Basic Land — Plains", "");
+        ManaPayment.Payment hybrid = ManaPayment.findPayment(ManaCost.parse("{W/U}{2/G}{1}"),
+                List.of(plains), List.of(), 40, true, Set.of(), false, Map.of("U", 1, "G", 1, "C", 1));
+        assertThat(hybrid.sources()).isEmpty();
+        assertThat(hybrid.manaSpent()).containsExactlyInAnyOrderEntriesOf(Map.of("U", 1L, "G", 1L, "C", 1L));
+        assertThat(hybrid.floatingManaRemaining()).isEmpty();
+        ManaPayment.Payment phyrexian = ManaPayment.findPayment(ManaCost.parse("{B/P}"),
+                List.of(), List.of(), 3, true, Set.of(), false, Map.of("B", 1));
+        assertThat(phyrexian.lifeCost()).isZero();
+        assertThat(phyrexian.manaSpent()).containsExactlyEntriesOf(Map.of("B", 1L));
+    }
+
+    @Test
+    void mixedPaymentSpendsFloatingManaFirstAndReportsSpentRatherThanProducedMana() {
+        GameCardInstance island = card("Basic Land — Island", "");
+        GameCardInstance ring = card("Artifact", "{T}: Add {C}{C}.");
+        ManaPayment.Payment payment = ManaPayment.findPayment(ManaCost.parse("{U}{2}"),
+                List.of(island), List.of(ring), 40, true, Set.of(), false, Map.of("R", 1));
+        assertThat(payment.sources()).containsExactly(island, ring);
+        assertThat(payment.manaSpent()).containsExactlyInAnyOrderEntriesOf(Map.of("U", 1L, "R", 1L, "C", 1L));
+        assertThat(payment.floatingManaRemaining()).isEmpty();
+        assertThat(island.isTapped()).isFalse();
+        assertThat(ring.isTapped()).isFalse();
+        ManaPayment.Payment hybrid = ManaPayment.findPayment(ManaCost.parse("{W}{W/U}{R}"), List.of(),
+                List.of(card("Artifact", "{T}: Add {W}{W}.")), 40, true, Set.of(), false,
+                Map.of("U", 1, "R", 1));
+        assertThat(hybrid.manaSpent()).containsExactlyInAnyOrderEntriesOf(Map.of("W", 1L, "U", 1L, "R", 1L));
+        assertThat(hybrid.floatingManaRemaining()).isEmpty();
+    }
+
+    @Test
+    void colourlessRequirementsAndInsufficientPoolsRemainStrictAndLargePoolsDoNotOverflow() {
+        assertThat(ManaPayment.findPayment(ManaCost.parse("{C}"), List.of(), List.of(),
+                40, true, Set.of(), false, Map.of("G", 2))).isNull();
+        assertThat(ManaPayment.findPayment(ManaCost.parse("{G}{G}"), List.of(), List.of(),
+                40, true, Set.of(), false, Map.of("G", 1))).isNull();
+        ManaCost cost = ManaCost.parse("{2147483647}");
+        cost.setCommanderTax(2);
+        ManaPayment.Payment payment = ManaPayment.findPayment(cost, List.of(),
+                List.of(card("Artifact", "{T}: Add {C}{C}.")), 40, true, Set.of(), false,
+                Map.of("C", Integer.MAX_VALUE));
+        assertThat(payment.manaSpent()).containsExactlyEntriesOf(Map.of("C", 2147483649L));
+        assertThat(payment.floatingManaRemaining()).isEmpty();
+    }
+
+    @Test
     void parsesMultiDigitCostsAndDoesNotConfuseColourlessWithGenericMana() {
         List<GameCardInstance> forests = new ArrayList<>();
         for (int i = 0; i < 11; i++) {

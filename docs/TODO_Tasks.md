@@ -223,6 +223,384 @@ content; box and area colors have no specified meaning.
 
 ## P0: Complete human and AI interaction parity
 
+### Action workflow implementation and messaging checklist
+
+**Baseline: 2026-12-27.** This inventory covers the non-scry workflows inspected in the
+implementation. It supplements, rather than replaces, the detailed tasks below. Scry remains
+tracked in tasks 3 and 6. An action enum entry, backend method, public event, or frontend
+form alone does not mean an end-to-end workflow is complete.
+
+**Messaging/queue status legend**
+
+- **Not at all present:** no dedicated action request, response, or result messaging workflow.
+- **Basic:** some persisted state, notifications, or public events exist, but no complete
+  linked request/decision/action/result lifecycle.
+- **Using legacy queue:** approval or delivery still depends on `DecisionQueueItem`,
+  `AiAdminQueueItem`, or the separate access-request/lease machinery, rather than a complete
+  shared `GameMessage`/`GameAction` lifecycle. Shared text or public events alongside it
+  do not make the workflow fully unified.
+- **Fully unified:** the workflow uses linked shared messages and persisted actions for
+  its decisions, selections, outcomes, and human/AI execution. For information-only
+  notifications, shared messages with no required response suffice; do not invent an
+  action or approval requirement for such notifications.
+
+Outside scry, discard and commander return currently have shared action records. Most other
+workflows still use legacy decisions/leases, separate state fields, or local board edits.
+Checked items below describe existing implementation; unchecked items are remaining work,
+not a claim that the whole feature is absent. Mixed paths are identified explicitly.
+
+**Completion requirements for the remaining action workflows**
+
+- [ ] Use the same backend validation and execution for human and AI inputs; only human
+  input/delivery and the AI orchestrator connection should differ. Preserve the existing
+  administrator approval policy rather than adding redundant approval to authorized actions.
+- [ ] Link applicable requests, decisions, selected instance IDs, responses, retry/dismiss
+  outcomes, and execution results through the shared message/action model. Prevent stale
+  or repeated responses from executing twice.
+- [ ] Preserve pending interactions and partial selections through save/copy/load, remapping
+  card/message/action IDs. Saving must remain possible while a human response is pending;
+  stale choices should remain explicit pending/resubmission work, not be silently dropped.
+- [ ] Add focused human/AI parity, count/selection, approval, stale-response, retry, and
+  persistence tests as each remaining workflow is implemented. Keep hidden information private.
+
+This is an admin-assisted simulator, not a full rules engine. Unsupported spell effects and
+combat interactions remain explicitly administrator-resolved; suggestions and estimates
+must not be presented as automatic rules adjudication.
+
+#### AW-01: Commander casting
+
+**Implementation:** Human Command Zone drag/drop and AI `CAST_SPELL` reach backend casting.
+Playability hints, instance tax, floating/source mana payment, life payment, and public
+announcements exist. Spell effects remain manually resolved.
+
+**Messaging/queue: Using legacy queue.** Casting approval still uses decision payloads;
+public casting announcements are separate public events, not a persisted casting action.
+The shared commander-return thread does not make casting itself unified.
+
+- [x] Support human/AI commander casting, tax-aware costs, payment, and playability hints.
+- [ ] Move casting requests, approval, payment/result details, and retries onto linked shared
+  messages/actions without changing the already implemented tax and payment semantics.
+
+#### AW-02: Ordinary spell casting
+
+**Implementation:** AI `CAST_SPELL` validates and pays through the backend. The ordinary
+human play dialog and hand-to-battlefield drag/drop still move cards locally rather than
+using that shared executor. One optional battlefield target is supported in AI casting;
+arbitrary spell effects are not automatically resolved.
+
+**Messaging/queue: Using legacy queue for AI; Not at all present for ordinary local human
+casting.** AI approval uses decision payloads and separate public events.
+
+- [ ] Connect ordinary human casting to the same executor as AI/commander casting, including
+  payment, exact source instance/zone, approval policy, and explicit manual-effect reporting.
+- [ ] Persist both input paths as shared casting messages/actions and include the exact
+  colours/amounts spent, life paid, and floating mana remaining in the public result.
+
+#### AW-03: Commander removal and return
+
+**Implementation:** Human graveyard/exile drag/drop, owner Yes/No dialogs, automatic AI
+`COMMANDER_RETURN` delivery, owner/controller handling, return movement, tax, and attachment
+handling exist. Removal handles one commander instance; choosing its return is not an AI
+command to execute an arbitrary removal spell.
+
+**Messaging/queue: Fully unified for the commander-return decision.** Its pending selection,
+prompt/response/result links, and action state use shared messages/actions. General removal
+and casting remain separate work.
+
+- [x] Persist and deliver equivalent human/AI return decisions with shared execution,
+  commander identity/tax, stale-choice handling, and save/copy preservation.
+- [x] Use linked shared messages/actions for the commander-return lifecycle.
+- [ ] Integrate future generalized removal/sacrifice/exile selections with this existing
+  return hook rather than duplicating commander return logic (AW-17 and task 10).
+
+#### AW-04: Discard and maximum-hand-size cleanup
+
+**Implementation:** Exact/range requests, multi-card human selection, AI `DISCARD_CHOICE`,
+admin approve/deny/resend, hand-limit settings, pending-action persistence, and cleanup
+blocking exist. The human selector is inline, not a searchable dialog. Arbitrary discard
+requests have a backend API but no dedicated start form was found.
+
+**Messaging/queue: Fully unified for the persisted discard lifecycle, with a delivery gap.**
+Shared messages/actions store selections and results. Initial automatic AI dispatch is
+cleanup-specific; resend also dispatches. General decision routing is still legacy.
+
+- [x] Implement shared discard validation/execution, messages/actions, and automatic
+  maximum-hand-size cleanup decisions for human and AI seats.
+- [ ] Add an admin arbitrary-discard start form and searchable human selection.
+- [ ] Ensure newly started non-cleanup AI discard requests are automatically delivered
+  through the same shared worker, with visible failure/retry and no duplicate execution.
+
+#### AW-05: Draw cards
+
+**Implementation:** Humans have a quantity dialog and secured backend approval path, with
+local execution in shared-device mode. AI uses `DRAW_REQUEST` and `USE_DRAW_LEASE`.
+Both support multiple cards, but their workflow mechanisms differ.
+
+**Messaging/queue: Using legacy queue.** Human requests use `HUMAN_INTERACTION` decision
+payloads; AI uses separate access requests/leases. There is no unified draw action record.
+
+- [ ] Share draw validation/execution across human and AI inputs, preserving approved
+  quantities and explicit handling of an insufficient library.
+- [ ] Move requests, grants/approval, execution results, and pending-save state onto shared
+  messages/actions while retaining hidden-card protection and replay safeguards.
+
+#### AW-06: Surveil
+
+**Implementation:** Humans can partition multiple inspected cards into ordered top/graveyard
+selections. AI uses `SURVEIL_REQUEST`, `PREVIEW_LIBRARY`, and `LIBRARY_CHOICE`, followed by
+admin approval. Both validate the exact inspected partition.
+
+**Messaging/queue: Using legacy queue.** Human interaction payloads and AI lease previews/
+choice decisions are distinct; neither is the unified scry-style action lifecycle.
+
+- [ ] Reuse the shared stack workflow for persistent human/AI previews, partial arrangements,
+  exact card partitioning, ordering, and final movement (task 6).
+- [ ] Store surveil requests, selections, approvals/results, retries, and remapped pending
+  arrangements in shared messages/actions rather than separate legacy payloads/leases.
+
+#### AW-07: Library search and search-and-move
+
+**Implementation:** AI request/preview/choice execution is connected. It supports filters,
+admin eligibility, fallback candidates, multiple selections up to the approved amount
+(request limit 100), reveal/shuffle/tapped options, and hand/battlefield/library-top/
+library-bottom destinations. Admin review UI exists, but no dedicated human-player search
+dialog was found; human numbered-choice SEARCH options are disabled.
+
+**Messaging/queue: Using legacy queue.** Separate access grants, lease previews, and
+`SEARCH_CHOICE` decisions drive AI execution; public reveal events are not shared actions.
+
+- [ ] Add human search selection and enable human SEARCH choices through the same backend
+  eligibility/destination validation; finish the additional destinations specified in task 6.
+- [ ] Persist eligible candidates, selections, approval, reveal/result messages, and partial
+  search state in the shared lifecycle, including save/copy remapping and stale-preview checks.
+
+#### AW-08: Create and copy tokens
+
+**Implementation:** Backend creation supports custom/copy requests, quantities 1-99, and
+independent instances. AI `CREATE_TOKENS` supports custom tokens, not copy-source requests.
+The existing human play dialog creates tokens locally. The newer token form emits
+`tokenCreateRequested`, but the game page does not bind that event.
+
+**Messaging/queue: Using legacy queue for AI; Basic for direct backend creation/public
+events; Not at all present for the local human token-creation action.**
+
+- [ ] Connect the human token form/event/API and AI copy-source selection to the same backend
+  creation workflow, preserving custom fields, source identity, quantity, and flags (task 14).
+- [ ] Record token proposals, source/created instance IDs, approval, retry, and results in
+  shared messages/actions instead of legacy AI proposals or unaudited local creation.
+
+#### AW-09: Temporary-token cleanup
+
+**Implementation:** The temporary flag is stored, copied, and used in stack grouping.
+Automatic destruction at the end of the owner's turn was not found.
+
+**Messaging/queue: Not at all present for automatic expiration.** Metadata is not an
+expiration action or result notification.
+
+- [ ] Execute temporary-token cleanup exactly once at the owner's turn end, with the token/
+  attachment movement semantics already specified in task 14.
+- [ ] Record automatic cleanup and affected instances through the shared action/result
+  system; do not request a player response for mandatory automatic cleanup.
+
+#### AW-10: Add and remove counters
+
+**Implementation:** AI `ADD_COUNTERS` adds 1-99 counters to one exact battlefield instance
+after approval. Ordinary human card-detail editing is local; token-stack operations have
+backend integration. AI counter removal and multi-target ordinary-card selection are absent.
+
+**Messaging/queue: Using legacy queue for AI additions; Basic for local edits/stack events.**
+
+- [ ] Share human/AI add/remove validation and execution, with admin-defined permitted
+  targets/counts and multiple distinct targets where the requested action permits them.
+- [ ] Persist targets, counter type/amount, approval, outcomes, and retries in shared
+  messages/actions, including ordinary cards and token-stack quantity changes.
+
+#### AW-11: Declare attackers
+
+**Implementation:** AI `ATTACK` supports 1-99 distinct attacker IDs, creature/tapped/
+summoning-sickness checks, and vigilance-aware tapping. No dedicated human declaration
+dialog was found; manual tapping is not an attacker declaration.
+
+**Messaging/queue: Using legacy queue.** AI attack approval uses decision payloads, not
+shared combat actions.
+
+- [ ] Add human attacker/defending-player selection and route it through shared backend
+  validation with equivalent AI input (task 11).
+- [ ] Persist declarations, defenders, partial choices, approval/results, and retries in
+  shared messages/actions without treating declarations as resolved combat damage.
+
+#### AW-12: Declare blockers and show combat estimates
+
+**Implementation:** No connected blocker declaration/execution workflow was found.
+Attacker execution does not provide blocking or automatic combat resolution.
+
+**Messaging/queue: Not at all present for blocker assignments.**
+
+- [ ] Implement the human/AI blocker mapping, multi-card assignment, accessible controls,
+  and explicitly qualified combat estimates described in task 11.
+- [ ] Persist partial assignments and the final reviewed mapping in shared decisions/actions;
+  keep unsupported combat effects administrator-resolved and never apply damage on drag alone.
+
+#### AW-13: Phase advancement and End Turn
+
+**Implementation:** Human phase/End Turn controls, cleanup decisions, and floating-mana
+expiration exist. AI `PHASE_ADVANCE` supports mapped phases and cleanup checks, but does
+not itself advance the active player/turn; not every represented phase is supported.
+
+**Messaging/queue: Using legacy queue for AI phase proposals.** End Turn is mixed:
+shared discard actions can block cleanup, while turn/phase state changes and session
+notifications are not themselves shared phase/turn actions.
+
+- [ ] Reconcile human/AI phase and End Turn inputs against the same backend transition
+  semantics, preserving cleanup blocking, turn ownership, and mana expiration.
+- [ ] Record applicable transition requests/approval and completion in shared messages/actions;
+  keep automatic state notifications distinct from decisions that require a response.
+
+#### AW-14: Mulligan
+
+**Implementation:** AI `MULLIGAN_REQUEST`/`MULLIGAN_KEEP`, admin review, and multi-card
+bottom selection exist. No dedicated human-player mulligan dialog was found.
+
+**Messaging/queue: Basic.** Separate persisted mulligan status/count/choice fields and
+admin review endpoints exist; this is not a linked shared message/action lifecycle.
+
+- [ ] Add human mulligan/keep/bottom selection using the same backend as AI, preserving
+  the project's existing mulligan policy rather than silently replacing it.
+- [ ] Unify requests, approval/denial, redraw/bottom selections, retries, and pending-save
+  state with shared messages/actions.
+
+#### AW-15: Numbered and generic choices
+
+**Implementation:** Human radio choices support draw/scry/surveil/tokens/Treasure; SEARCH
+and COUNTERS are disabled. AI `CHOOSE_OPTION` plus the matching request is validated
+against the offered option. Separate arbitrary `CHOICE` proposals still return
+`NOT_IMPLEMENTED` when execution is attempted.
+
+**Messaging/queue: Using legacy queue.** Offered options and structured responses remain
+in decision/queue records; any resulting shared discard/commander action is separate.
+
+- [ ] Enable missing human options through the relevant shared search/target workflows.
+  Give supported generic choices a defined executor, and explicitly retain manual admin
+  resolution for unsupported effects rather than treating every choice as executable.
+- [ ] Link offered options, the selected option, matching action, approval, retry/dismiss,
+  and final result through shared decisions/messages/actions.
+
+#### AW-16: View hidden information
+
+**Implementation:** AI hand/library-top requests, approval, multi-card lease consumption,
+access restrictions, and observation memory exist. No equivalent human request/lease
+dialog was found. This reveals information rather than moving cards.
+
+**Messaging/queue: Using legacy queue.** Separate access requests/leases/audits drive
+authorization; they are not unified shared view actions.
+
+- [ ] Add human access-request/authorized-view UI using equivalent backend restrictions.
+- [ ] Link requests, grants/denial, permitted views, consumption/results, and saved pending
+  state through the shared model without exposing private card data to other seats.
+
+#### AW-17: General removal, sacrifice, bounce, exile, and graveyard return
+
+**Implementation:** Human manual zone dragging exists, and commander removal/return is
+specialized and implemented. There is no generalized human/AI eligibility/count/target
+selection workflow for ordinary removal effects. General sacrifice choices remain open.
+
+**Messaging/queue: Not at all present for the generalized action lifecycle.** Local moves
+are not linked removal decisions; the fully unified commander-return subflow is an exception.
+
+- [ ] Implement administrator-defined source/destination/eligibility/count selections with
+  shared human/AI validation, ownership/control, token handling, and exact instance movement
+  (tasks 10 and 12). Use commander-return hooks for affected commanders.
+- [ ] Persist selected sources/targets, cause, destination, approval/results, retries, and
+  pending selections in shared messages/actions. Do not require a general card-text rules engine.
+
+#### AW-18: Life, poison, and commander-damage changes
+
+**Implementation:** Human controls and backend `HUMAN_INTERACTION` execution exist.
+Casting automatically deducts applicable life payments. There is no standalone AI
+`GAIN_LIFE`/`PAY_LIFE` workflow; source-linked optional payments and sacrifices remain open.
+
+**Messaging/queue: Using legacy queue for secured human changes; Basic for local edits
+and casting's separate public payment event.** No unified standalone life-change action exists.
+
+- [ ] Complete source-linked human/AI life gain/loss/payment choices and optional-payment
+  outcomes as specified in task 13; preserve existing poison/commander-damage controls.
+- [ ] Record affected player, source, amount, chosen outcome, approval, and results in shared
+  messages/actions; do not conflate mandatory life loss with optional sacrifice.
+
+#### AW-19: Shuffle and edit hand
+
+**Implementation:** Human backend approval/local workflows exist. AI shuffle occurs inside
+search/mulligan operations, not as a standalone orchestrator command. Hand editing stores
+exact resulting hand/library selections in the secured interaction path.
+
+**Messaging/queue: Using legacy queue for secured human requests; Not at all present
+for local edits.** There is no standalone shared shuffle/hand-edit action.
+
+- [ ] Route applicable human/AI standalone requests through shared validation/execution,
+  preserving exact card membership and keeping ordinary manual admin editing available.
+- [ ] Record authorized requests, selections, results, and pending-save state in shared
+  messages/actions; reuse search/mulligan shuffle logic rather than duplicating it.
+
+#### AW-20: Attachments and token-stack operations
+
+**Implementation:** Human attachment editing exists; token-stack APIs support selected
+quantities for tap/untap, counters, destroy/exile/remove. Commander removal handles relevant
+attachments. No dedicated AI attach/detach command was found.
+
+**Messaging/queue: Basic.** Local attachment state, backend stack operations, and public
+events exist, but no complete linked selection/approval/action/result lifecycle.
+
+- [ ] Connect human/AI attachment and permitted stack-quantity inputs to shared backend
+  validation, preserving splitting, aura/equipment handling, and one attachment target (task 14).
+- [ ] Persist attachment targets, affected stack members/quantities, outcomes, and retries
+  in shared messages/actions; reuse the existing commander-removal attachment behavior.
+
+#### AW-21: Floating mana and mana abilities
+
+**Implementation:** Admin additions, per-player expiration settings, shared casting
+payment, pool copying, and player notifications work for human/AI seats. There is no
+general mana-ability activation workflow; source-generated surplus retention remains open.
+
+**Messaging/queue: Fully unified for addition notifications only.** They are shared
+information-only messages with no required response. Expiration is a state change, and
+casting payment still belongs to the legacy casting workflow; mana abilities have no
+dedicated shared action lifecycle.
+
+- [x] Notify the affected player of added colours/amounts and the available pool through
+  shared information messages, without requesting a response.
+- [ ] Finish retained source-generated surplus and supported mana abilities, including
+  Treasure tap/sacrifice/colour selection, through shared backend payment/pool methods (task 14).
+- [ ] Link applicable mana-ability choices, source costs, and results to shared actions;
+  preserve information-only notifications and migrate casting messaging under AW-01/AW-02.
+
+#### AW-22: Foretell
+
+**Implementation:** Foretell/face-down flags exist and are cleared on leaving exile, but
+no dedicated action, payment workflow, or orchestrator command was found.
+
+**Messaging/queue: Not at all present.** Saved flags alone are not a foretell workflow.
+
+- [ ] Define a bounded administrator-assisted foretell request and human/AI input path,
+  with explicit instance movement/payment rather than relying on flags alone.
+- [ ] Persist request, authorization, private/public information boundaries, payment,
+  result, and pending state in shared messages/actions.
+
+#### AW-23: Explore and enum-only action placeholders
+
+**Implementation:** `EXPLORE` has an action enum entry but no executor was found. Other
+enum entries such as SACRIFICE, GAIN_LIFE, PAY_LIFE, RETURN_FROM_GRAVEYARD, BOUNCE, EXILE,
+and DESTROY must not be considered finished solely because their names exist; their
+manual or commander-specific behavior is tracked above.
+
+**Messaging/queue: Not at all present for Explore or those generalized placeholder
+actions.** See AW-17/AW-18 for the actual partial implementations and exceptions.
+
+- [ ] Implement a bounded shared Explore workflow with explicit inspected-card/result
+  handling and administrator resolution of unsupported effects.
+- [ ] Add its human/AI messaging, selections, approval/results, and persistence through
+  shared actions. Complete the other enum-only workflows under their corresponding
+  entries above instead of creating duplicate feature implementations.
+
 ### 6. Replace and extend the scry-surveil-search UI with a shared stack workflow
 
 - Generalize the scry component for configurable two- and three-zone layouts.
@@ -429,9 +807,15 @@ simulator behavior; do not silently replace it with a different rules interpreta
     copies preserve this no-response flag.
   - [x] Display the pool on the game board and admin panel; publish versioned live updates
     and clear obsolete pool/message displays when switching sessions.
-  - [ ] Spend floating mana in shared human/AI casting and retain immediate tap-source
-    overproduction for another spell.
-    These follow-ups are explicitly deferred: the current pool is informational only.
+  - [x] Spend floating mana first in shared human/AI hand and commander casting, including
+    fixed colours, actual colourless requirements, hybrid/Phyrexian choices, generic costs
+    and instance-specific tax. Use tap sources only as needed and preserve unspent floating
+    mana. Estimates remain non-mutating; failed casts and replayed approvals cannot spend twice.
+  - [x] Include exact colours/amounts of mana spent, life paid and the remaining floating
+    pool in the public card-play announcement. Keep spell effects under manual admin resolution.
+  - [x] Include floating mana in human/AI playability hints and command-zone cast validation.
+  - [ ] Retain immediate tap-source overproduction for another spell. This remains deferred;
+    current casting preserves unused pre-existing floating mana, not newly generated surplus.
   - [x] Persist `floatingManaExpires` per player/save, enabled by default for existing and
     new players. Give admins a per-player checkbox; authenticate and version/session-scope
     updates, retain the setting in saves/copies, and ignore forged board-save values.
@@ -441,7 +825,8 @@ simulator behavior; do not silently replace it with a different rules interpreta
     Publish the resulting pool/setting changes through the existing live updates.
   - [ ] Add finer step/phase mana expiration if subsequently desired; current expiration
     intentionally occurs only at End Turn.
-  - [ ] Implement arbitrary spell/timing/stack resolution.
+  - [ ] Consider additional automated spell/timing/stack suggestions for the admin, if desired.
+    Do not implement a full rules engine; spell effects remain manually resolved by the admin.
 
 **Removal triggers and persisted owner choice**
 
@@ -495,7 +880,7 @@ simulator behavior; do not silently replace it with a different rules interpreta
   Persist movement, tax, and action completion atomically. No, unanswered choices, rejected
   operations, stale responses, and casting itself must not increment it.
   - [x] Remove the frontend's legacy Command Zone-to-battlefield tax increment.
-- [ ] Treat tax as additional uncoloured/generic mana for commander instances only, preserving
+- [x] Treat tax as additional uncoloured/generic mana for commander instances only, preserving
   the original coloured requirements. Update every relevant cost calculation and consumer:
   effective mana-cost totals, affordability and playable-card checks, payment calculation,
   human casting, AI proposals/validation, and UI/orchestrator cost displays.
@@ -503,6 +888,9 @@ simulator behavior; do not silently replace it with a different rules interpreta
     estimates and commander-cast validation without altering coloured requirements.
   - [x] Finish human commander casting integration and show base versus tax-adjusted effective
     costs in commander tooltips while retaining printed card costs unchanged.
+  - [x] Include tax in AI playable-candidate generic costs and shared proposal/execution
+    validation. Confirm commander-only tax, unchanged printed/coloured costs, non-accumulating
+    calculations and floating-mana/tap-source payment through backend and frontend regressions.
 - [x] Apply the instance's accumulated tax wherever its mana cost is calculated; do not silently
   restrict this requested behavior to a Command Zone lookup. Non-commanders must remain
   unaffected, even if malformed or old data contains a nonzero tax field.
@@ -543,15 +931,20 @@ simulator behavior; do not silently replace it with a different rules interpreta
 - [x] Human and AI playability estimates include an affordable commander in the Command Zone
   alongside playable hand cards, and omit the additional commander candidate when it is
   elsewhere. Ordinary hand-card hints keep their existing behavior and index meanings.
-- [ ] Playability tests cover insufficient mana, exactly sufficient mana, coloured requirements,
+- [x] Playability tests cover insufficient mana, exactly sufficient mana, coloured requirements,
   zero and accumulated commander tax, optional land-drop forecasts, and an unflagged card in
   the Command Zone. Repeated estimates neither duplicate candidates nor change tax or zones.
+  - [x] Verify exact thresholds at tax 0/2/4, insufficient blue mana despite sufficient total
+    mana, optional untapped versus tapped land-drop forecasts, unflagged Command Zone cards,
+    repeated estimates and duplicate-instance candidate suppression.
 - [x] Every implemented removal/graveyard/exile trigger produces one owner choice for a commander
   and none for ordinary creatures; both Yes and No behave identically for human and AI input.
 - [x] A commander can have tax 0, then 2, then 4 after successive affirmative returns. Casting,
   declining a return, and replaying an already resolved response do not add another two.
-- [ ] For a base cost such as `{2}{U}`, tax 2 yields `{4}{U}` and tax 4 yields `{6}{U}` in every
-  cost consumer, while the original base cost and non-commander costs remain unchanged.
+- [x] For a base cost such as `{2}{U}`, tax 2 yields `{4}{U}` and tax 4 yields `{6}{U}` in every cost consumer, while the original base cost and non-commander costs remain unchanged.
+  - [x] Verify cost comparison, payment thresholds, proposal validation/execution, AI candidate
+    costs and human tooltips at tax 2/4. Preserve printed costs and ignore stored tax metadata
+    for unflagged cards, including displaying zero applied tax in their tooltips.
 - [x] Pending choices survive save/copy/load with valid remapped IDs; stale or duplicate answers
   cannot move a different card, affect another session, duplicate the commander, or charge twice.
 - [x] Tests cover ownership versus control, both destination zones, multiple return cycles,
