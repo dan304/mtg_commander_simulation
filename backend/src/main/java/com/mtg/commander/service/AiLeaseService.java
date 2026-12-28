@@ -22,7 +22,6 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 import java.time.Clock;
 import java.util.Objects;
 import java.util.stream.Collectors;
@@ -43,12 +42,14 @@ public class AiLeaseService {
     private final PublicGameEventService publicEvents;
     private final GameActionRepository pendingScries;
     private final ScryActionService scries;
+    private final DrawActionService draws;
+    private final SearchActionService searchActions;
 
     public AiLeaseService(ActiveGameService activeGameService, AccessRecordService accessRecords,
                           AccessLeaseRepository leases, EntityManager entityManager,
                           AiMemoryService memory, Clock clock, LibrarySearchService searches,
                           PublicGameEventService publicEvents, GameActionRepository pendingScries,
-                          ScryActionService scries) {
+                          ScryActionService scries, DrawActionService draws, SearchActionService searchActions) {
         this.activeGameService = activeGameService;
         this.accessRecords = accessRecords;
         this.leases = leases;
@@ -59,6 +60,8 @@ public class AiLeaseService {
         this.publicEvents = publicEvents;
         this.pendingScries = pendingScries;
         this.scries = scries;
+        this.draws = draws;
+        this.searchActions = searchActions;
     }
 
     public record HiddenPayload(long leaseId, AccessScope scope, int targetSeat, String zone,
@@ -73,7 +76,8 @@ public class AiLeaseService {
     private record Plan(int moved, Runnable apply) {
     }
 
-    public record ResolutionResult(long leaseId, AccessScope scope, int cardsMoved, long gameVersion) {
+    public record ResolutionResult(long leaseId, AccessScope scope, int cardsMoved, long gameVersion,
+                                    List<String> drawnCardNames) {
     }
 
     public record LibraryPreview(long leaseId, AccessScope scope, int targetSeat,
@@ -90,6 +94,10 @@ public class AiLeaseService {
                 .orElseThrow(AiLeaseService::forbidden);
         AccessLease lease = usableActionLibraryLease(leaseId, requesterSeat);
         if (lease.getLibraryPreview() != null) {
+            if (lease.getScope() == AccessScope.SEARCH_AND_MOVE) {
+                searchActions.pendingForAi(game.getId(), requesterSeat);
+                return;
+            }
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This lease already has a library preview.");
         }
         PlayerGameState target = requirePlayer(lease.getTargetSeat());
@@ -97,12 +105,15 @@ public class AiLeaseService {
             LibrarySearchService.Spec spec = searches.read(lease.getSearchSpec(), LibrarySearchService.Spec.class);
             LibrarySearchService.Eligibility eligibility = searches.read(lease.getSearchEligibility(),
                     LibrarySearchService.Eligibility.class);
-            lease.setLibraryPreview(searches.write(searches.snapshot(target.getDeck(),
-                    searches.candidates(target.getDeck(), spec, eligibility, lease.getMaxAmount()))));
+            LibrarySearchService.Candidates candidates = searches.candidates(
+                    target.getDeck(), spec, eligibility, lease.getMaxAmount());
+            lease.setLibraryPreview(searches.write(searches.snapshot(target.getDeck(), candidates)));
+            searchActions.beginLease(game, target, lease, spec, eligibility);
         } else {
             lease.setLibraryPreview(ids(target.getDeck().stream().limit(lease.getMaxAmount()).toList()));
-            if (lease.getScope() == AccessScope.SCRY) {
-                scries.beginLease(game, target, lease.getMaxAmount(), requesterSeat, leaseId, lease.getUsesConsumed());
+            if (isLibraryChoice(lease.getScope())) {
+                scries.beginLease(game, target, lease.getMaxAmount(), requesterSeat, leaseId, lease.getUsesConsumed(),
+                        lease.getScope() == AccessScope.SURVEIL ? GameAction.Type.SURVEIL : GameAction.Type.SCRY);
             }
         }
     }
@@ -110,6 +121,37 @@ public class AiLeaseService {
     @Transactional(readOnly = true)
     public List<ScryActionService.AiView> pendingScryActions(long gameId, int requesterSeat) {
         return scries.aiPending(gameId, requesterSeat);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ScryActionService.AiView> pendingSurveilActions(long gameId, int requesterSeat) {
+        return scries.aiPending(gameId, requesterSeat, GameAction.Type.SURVEIL);
+    }
+
+    @Transactional(readOnly = true)
+    public List<DrawActionService.View> pendingDrawActions(long gameId, int requesterSeat) {
+        return draws.pendingForAi(gameId, requesterSeat);
+    }
+
+    @Transactional(readOnly = true)
+    public List<SearchActionService.View> pendingSearchActions(long gameId, int requesterSeat) {
+        return searchActions.pendingForAi(gameId, requesterSeat);
+    }
+
+    @Transactional
+    public SearchActionService.View chooseSearchAction(int seat, long actionId, long version,
+            List<Long> cardIds) {
+        return searchActions.chooseForAi(seat, actionId, version, cardIds);
+    }
+
+    @Transactional
+    public GameAction submitSearchChoice(int seat, long leaseId, List<Long> cardIds) {
+        return searchActions.choiceByLease(leaseId, seat, cardIds);
+    }
+
+    @Transactional
+    public DrawActionService.View drawChoice(int seat, long actionId, long version, boolean draw) {
+        return draws.chooseForAi(seat, actionId, version, draw);
     }
 
     @Transactional(readOnly = true)
@@ -179,48 +221,6 @@ public class AiLeaseService {
                 chosen.stream().map(AiLeaseService::privateCard).toList());
     }
 
-    @Transactional
-    public void executeSearchChoice(long leaseId, int requesterSeat, int expectedUse, List<Long> cardIds) {
-        SearchChoice choice = validateSearchChoice(leaseId, requesterSeat, cardIds);
-        if (choice.use() != expectedUse) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "The lease has already been used.");
-        }
-        AccessLease lease = usableActionLibraryLease(leaseId, requesterSeat);
-        GameSession game = activeGameService.getActiveGame();
-        entityManager.refresh(game, LockModeType.PESSIMISTIC_WRITE);
-        requireLibraryUnlocked(game, lease.getTargetSeat());
-        PlayerGameState target = requirePlayer(lease.getTargetSeat());
-        List<GameCardInstance> chosen = select(target.getDeck(), cardIds, lease.getMaxAmount());
-        List<GameCardInstance> remaining = new ArrayList<>(target.getDeck());
-        remaining.removeAll(chosen);
-        accessRecords.consume(leaseId, requesterSeat);
-        if (choice.options().shuffle()) {
-            Collections.shuffle(remaining);
-        }
-        switch (choice.options().destination()) {
-            case "LIBRARY_TOP" -> remaining.addAll(0, chosen);
-            case "LIBRARY_BOTTOM" -> remaining.addAll(chosen);
-            default -> { }
-        }
-        replaceLibrary(target, remaining);
-        switch (choice.options().destination()) {
-            case "HAND" -> chosen.forEach(card -> move(card, target.getHand()));
-            case "BATTLEFIELD" -> chosen.forEach(card -> {
-                card.setTapped(choice.options().tapped());
-                card.setSummoningSick(true);
-                move(card, isLand(card) ? target.getLands() : target.getBattlefield());
-            });
-            default -> { }
-        }
-        if (choice.options().reveal() && !chosen.isEmpty()) {
-            chosen.forEach(card -> publicEvents.recordAutomatic(game, "Player " + requesterSeat + " revealed "
-                    + card.getName() + " from player " + choice.targetSeat() + "'s library."));
-        }
-        lease.setLibraryPreview(null);
-        entityManager.lock(game, LockModeType.OPTIMISTIC_FORCE_INCREMENT);
-        entityManager.flush();
-    }
-
     private static boolean isPermanent(GameCardInstance card) {
         String type = card.getTypeLine() == null ? "" : card.getTypeLine().split("\\s+[—–-]\\s+", 2)[0]
                 .toLowerCase(Locale.ROOT);
@@ -259,23 +259,8 @@ public class AiLeaseService {
         if (lease.getLibraryPreview() == null || !previewMatches(lease, target)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The library preview is missing or stale.");
         }
-        if (lease.getScope() == AccessScope.SCRY) {
-            GameAction action = scries.leaseAction(game.getId(), leaseId, lease.getUsesConsumed());
-            scries.selectLease(game, target, action, requesterSeat, keep, other);
-            return lease.getUsesConsumed();
-        }
-        if (keep == null || other == null || keep.stream().anyMatch(Objects::isNull)
-                || other.stream().anyMatch(Objects::isNull)) {
-            throw badRequest("Both card lists are required.");
-        }
-        List<Long> combined = new ArrayList<>(keep);
-        combined.addAll(other);
-        List<Long> preview = target.getDeck().stream().limit(lease.getMaxAmount())
-                .map(GameCardInstance::getId).toList();
-        if (combined.size() != preview.size() || new HashSet<>(combined).size() != combined.size()
-                || !new HashSet<>(combined).equals(new HashSet<>(preview))) {
-            throw badRequest("The choice must include each previewed card exactly once.");
-        }
+        GameAction action = scries.leaseAction(game.getId(), leaseId, lease.getUsesConsumed());
+        scries.selectLease(game, target, action, requesterSeat, keep, other);
         return lease.getUsesConsumed();
     }
 
@@ -283,10 +268,8 @@ public class AiLeaseService {
     public void rejectLibraryChoice(long leaseId, int requesterSeat, List<Long> keep, List<Long> other, String reason) {
         GameSession game = activeGameService.activeGameForUpdate().orElseThrow(AiLeaseService::forbidden);
         AccessLease lease = usableLibraryLease(leaseId, requesterSeat);
-        if (lease.getScope() == AccessScope.SCRY) {
-            scries.rejectLease(game, scries.leaseAction(game.getId(), leaseId, lease.getUsesConsumed()),
-                    requesterSeat, reason, keep, other);
-        }
+        scries.rejectLease(game, scries.leaseAction(game.getId(), leaseId, lease.getUsesConsumed()),
+                requesterSeat, reason, keep, other);
     }
 
     @Transactional
@@ -295,27 +278,15 @@ public class AiLeaseService {
         GameSession game = activeGameService.activeGameForUpdate()
                 .orElseThrow(AiLeaseService::forbidden);
         AccessLease current = usableLibraryLease(leaseId, requesterSeat);
-        if (current.getScope() == AccessScope.SCRY) {
-            if (current.getUsesConsumed() != expectedUse) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "The lease has already been used.");
-            }
-            GameAction action = scries.leaseAction(game.getId(), leaseId, expectedUse);
-            accessRecords.consume(leaseId, requesterSeat);
-            scries.applyLease(game, requirePlayer(current.getTargetSeat()), action, requesterSeat, keep, other);
-            current.setLibraryPreview(null);
-            entityManager.lock(game, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
-            entityManager.flush();
-            return;
-        }
-        if (validateLibraryChoice(leaseId, requesterSeat, keep, other) != expectedUse) {
+        if (current.getUsesConsumed() != expectedUse) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The lease has already been used.");
         }
-        AccessLease lease = usableLibraryLease(leaseId, requesterSeat);
-        Resolution choice = lease.getScope() == AccessScope.SCRY
-                ? new Resolution(null, null, keep, other, null)
-                : new Resolution(null, null, keep, null, other);
-        resolve(leaseId, requesterSeat, choice);
-        lease.setLibraryPreview(null);
+        GameAction action = scries.leaseAction(game.getId(), leaseId, expectedUse);
+        accessRecords.consume(leaseId, requesterSeat);
+        scries.applyLease(game, requirePlayer(current.getTargetSeat()), action, requesterSeat, keep, other);
+        current.setLibraryPreview(null);
+        entityManager.lock(game, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+        entityManager.flush();
     }
 
     private AccessLease usableLibraryLease(long leaseId, int requesterSeat) {
@@ -357,13 +328,10 @@ public class AiLeaseService {
 
     @Transactional
     public ResolutionResult resolveDraw(long leaseId, int requesterSeat, int amount) {
-        AccessLease lease = leases.findByIdForUpdate(leaseId)
-                .filter(found -> found.getRequesterSeat() == requesterSeat)
-                .orElseThrow(AiLeaseService::forbidden);
-        if (lease.getScope() != AccessScope.DRAW) {
-            throw badRequest("Only a draw lease can be used by this action.");
-        }
-        return resolve(leaseId, requesterSeat, new Resolution(amount, null, null, null, null));
+        DrawActionService.View result = draws.resolveLease(leaseId, requesterSeat, amount);
+        return new ResolutionResult(leaseId, AccessScope.DRAW, result.amount(),
+                activeGameService.getActiveGame().getVersion(),
+                result.drawnCards().stream().map(DrawActionService.Card::name).toList());
     }
 
     @Transactional
@@ -375,6 +343,9 @@ public class AiLeaseService {
                 || lease.getScope() == AccessScope.SEARCH_AND_MOVE) {
             throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED,
                     "This action cannot be resolved directly; a separately approved choice is required.");
+        }
+        if (lease.getScope() == AccessScope.DRAW) {
+            return resolveDraw(leaseId, requesterSeat, input == null || input.amount() == null ? 1 : input.amount());
         }
         return resolve(leaseId, requesterSeat, input);
     }
@@ -407,11 +378,18 @@ public class AiLeaseService {
 
     @Transactional
     public ResolutionResult resolve(long leaseId, int requesterSeat, Resolution input) {
+        AccessLease requestedLease = leases.findByIdForUpdate(leaseId)
+                .filter(found -> found.getRequesterSeat() == requesterSeat)
+                .orElseThrow(AiLeaseService::forbidden);
+        if (requestedLease.getScope() == AccessScope.DRAW) {
+            int amount = input == null || input.amount() == null ? 1 : input.amount();
+            return resolveDraw(leaseId, requesterSeat, amount);
+        }
         AccessLease lease = leases.findByIdForUpdate(leaseId)
                 .filter(found -> found.getRequesterSeat() == requesterSeat)
                 .orElseThrow(AiLeaseService::forbidden);
-        if (lease.getScope() == AccessScope.SCRY) {
-            throw badRequest("Scry requires a persisted preview and a separately approved choice.");
+        if (isLibraryChoice(lease.getScope())) {
+            throw badRequest("Scry and surveil require a persisted preview and a separately approved choice.");
         }
         if (!lease.getScope().isAction()) {
             throw badRequest("This lease only reveals information; use the consume endpoint.");
@@ -428,9 +406,8 @@ public class AiLeaseService {
         Resolution request = input == null ? new Resolution(null, null, null, null, null) : input;
 
         Plan plan = switch (lease.getScope()) {
-            case DRAW -> planDraw(lease, target, request);
+            case DRAW -> throw new IllegalStateException("Draw leases must use the shared draw action service.");
             case DISCARD -> planDiscard(lease, target, request);
-            case SURVEIL -> planSurveil(lease, target, request);
             case SEARCH_AND_MOVE -> planSearch(lease, target, request);
             default -> throw badRequest("Unsupported action scope.");
         };
@@ -439,27 +416,14 @@ public class AiLeaseService {
         plan.apply().run();
         entityManager.lock(game, LockModeType.OPTIMISTIC_FORCE_INCREMENT);
         entityManager.flush();
-        return new ResolutionResult(leaseId, lease.getScope(), plan.moved(), game.getVersion());
+        return new ResolutionResult(leaseId, lease.getScope(), plan.moved(), game.getVersion(), List.of());
     }
 
     private void requireLibraryUnlocked(GameSession game, int seat) {
-        if (!game.isActiveGame() || pendingScries.hasPendingScry(game.getId(), seat)) {
+        if (!game.isActiveGame() || pendingScries.hasPendingLibraryAction(game.getId(), seat)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "The library cannot change while this player has a pending scry.");
+                    "The library cannot change while this player has a pending scry or surveil.");
         }
-    }
-
-    private Plan planDraw(AccessLease lease, PlayerGameState target, Resolution request) {
-        requireZone(lease, "LIBRARY");
-        int amount = request.amount() == null ? 1 : request.amount();
-        if (amount < 1 || amount > lease.getMaxAmount() || amount > target.getDeck().size()) {
-            throw badRequest("The draw amount exceeds the grant or the library.");
-        }
-        return new Plan(amount, () -> {
-            for (int i = 0; i < amount; i++) {
-                move(target.getDeck().remove(0), target.getHand());
-            }
-        });
     }
 
     private Plan planDiscard(AccessLease lease, PlayerGameState target, Resolution request) {
@@ -469,19 +433,6 @@ public class AiLeaseService {
             target.getHand().remove(card);
             move(card, target.getGraveyard());
         }));
-    }
-
-    private Plan planSurveil(AccessLease lease, PlayerGameState target, Resolution request) {
-        requireZone(lease, "LIBRARY");
-        List<GameCardInstance> keep = select(target.getDeck(), request.keepOnTop(), lease.getMaxAmount());
-        List<GameCardInstance> toGraveyard = select(target.getDeck(), request.graveyard(), lease.getMaxAmount());
-        requireExactTop(target, keep, toGraveyard, lease.getMaxAmount());
-        return new Plan(toGraveyard.size(), () -> {
-            List<GameCardInstance> reordered = new ArrayList<>(keep);
-            reordered.addAll(target.getDeck().subList(keep.size() + toGraveyard.size(), target.getDeck().size()));
-            replaceLibrary(target, reordered);
-            toGraveyard.forEach(card -> move(card, target.getGraveyard()));
-        });
     }
 
     private void replaceLibrary(PlayerGameState target, List<GameCardInstance> reordered) {
@@ -501,18 +452,6 @@ public class AiLeaseService {
             });
             Collections.shuffle(target.getDeck());
         });
-    }
-
-    /** Scry/surveil may only reorder or move exactly the top N cards of the library. */
-    private static void requireExactTop(PlayerGameState target, List<GameCardInstance> first,
-                                        List<GameCardInstance> second, int maxAmount) {
-        int count = first.size() + second.size();
-        Set<GameCardInstance> distinct = new HashSet<>(first);
-        distinct.addAll(second);
-        if (count != Math.min(maxAmount, target.getDeck().size()) || distinct.size() != count
-                || !new HashSet<>(target.getDeck().subList(0, count)).equals(distinct)) {
-            throw badRequest("The cards must be exactly the top cards of the library, within the grant.");
-        }
     }
 
     /** Resolves ids against one zone; unknown ids, duplicates or too many ids reject the whole request. */

@@ -1,0 +1,40 @@
+:host {
+  display: contents;
+}
+
+.action-toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid;
+  border-left-width: 5px;
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 30%);
+  pointer-events: auto;
+}
+
+.action-toast-info { background: #e0f2fe; color: #075985; border-color: #0284c7; }
+.action-toast-warn { background: #fef3c7; color: #78350f; border-color: #d97706; }
+.action-toast-error { background: #fee2e2; color: #991b1b; border-color: #dc2626; }
+.action-toast-success { background: #dcfce7; color: #166534; border-color: #16a34a; }
+
+.toast-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.toast-close {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+:host-context(.dark-mode) {
+  .action-toast-info { background: #0c354b; color: #bae6fd; }
+  .action-toast-warn { background: #46330c; color: #fde68a; }
+  .action-toast-error { background: #481b1b; color: #fecaca; }
+  .action-toast-success { background: #153b27; color: #bbf7d0; }
+}

@@ -92,6 +92,21 @@ class AiActionCallServiceTest {
     }
 
     @Test
+    void reportsTheActualResultOfAnAiDrawOfferChoiceWithSpoilerMarkup() {
+        when(leases.drawChoice(2, 7L, 1L, true)).thenReturn(new DrawActionService.View(
+                7L, 2, 1, 2, true, "COMPLETED", List.of(new DrawActionService.Card(33L, "Drawn card")),
+                "Draw completed.", 55L));
+
+        AiActionCallService.ProcessedResponse result = service.process(2, """
+                {"message":"I accept","actions":[{"type":"DRAW_CHOICE",
+                "data":{"actionId":7,"version":1,"draw":true}}]}
+                """);
+
+        assertThat(result.text()).contains("drew 1 card(s)", "||Drawn card||");
+        verify(leases).drawChoice(2, 7L, 1L, true);
+    }
+
+    @Test
     void stagesBatchedActionsForTheRespondingSeat() {
         when(proposals.proposePhaseAdvance(eq(2), any()))
                 .thenReturn(new ActionProposalResponse(7L, "PENDING", "", null));

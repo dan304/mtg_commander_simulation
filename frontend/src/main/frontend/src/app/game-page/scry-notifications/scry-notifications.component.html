@@ -1,0 +1,46 @@
+<div class="scry-notifications" aria-live="polite">
+  @for (scry of scries; track scry.id) {
+    <button *gameNotification="'info'" type="button" class="scry-toast" (click)="open(scry)">
+      Action sent by Admin: {{actionName}} {{scry.amount}}
+      <span>{{playerName(scry.seat)}}</span>
+    </button>
+  }
+  @if (error && !active) {
+    <p *gameNotification="'error'" class="scry-error" role="alert">{{error}}</p>
+  }
+  @if (pollError && !active) {
+    <p *gameNotification="'error'" class="scry-error" role="alert">{{pollError}}</p>
+  }
+</div>
+
+@if (active; as scry) {
+  <div class="game-dialog-backdrop">
+    <section class="game-dialog scry-dialog" role="dialog" aria-modal="true" [attr.aria-labelledby]="action + '-title'">
+      <header class="game-dialog-header">
+        <h2 [id]="action + '-title'">{{actionName}} {{scry.amount}} — {{playerName(scry.seat)}}</h2>
+        <button type="button" class="dialog-close" aria-label="Show field" [disabled]="busy"
+          (click)="showField()">×</button>
+      </header>
+      @if (scry.stale) {
+        <p class="scry-error" role="alert">The library changed while this {{action}} was pending.</p>
+      } @else {
+        <p>Move every inspected card to the top or {{destinationName}}. The front card is first in each zone.</p>
+        <div [attr.inert]="busy ? '' : null">
+          <app-searchable-card-stack [cards]="cards" [labels]="zoneLabels"
+            (cardsChange)="updateCards($event)"></app-searchable-card-stack>
+        </div>
+      }
+      @if (error) {
+        <p class="scry-error" role="alert">{{error}}</p>
+      }
+      @if (pollError) {
+        <p class="scry-error" role="alert">{{pollError}}</p>
+      }
+      <footer class="game-dialog-actions">
+        <button type="button" class="dialog-action scry-confirm"
+          [disabled]="busy || scry.stale || cards.stack.length !== 0" (click)="confirm()">Confirm</button>
+        <button type="button" class="dialog-secondary" [disabled]="busy" (click)="showField()">Show field</button>
+      </footer>
+    </section>
+  </div>
+}

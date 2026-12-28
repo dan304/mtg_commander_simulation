@@ -1,0 +1,55 @@
+<div class="search-notifications" aria-live="polite">
+  @for (action of actions; track action.id) {
+    <button *gameNotification="'info'" type="button" class="search-toast" (click)="open(action)">
+      Action sent by Admin: Search up to {{action.amount}} card(s)
+      @if (action.state === 'RESPONDED') { <span>Selection awaiting administrator approval</span> }
+      <span>{{playerName(action.seat)}}</span>
+    </button>
+  }
+  @if (error && !active) {
+    <p *gameNotification="'error'" class="search-error" role="alert">{{error}}</p>
+  }
+  @if (pollError && !active) {
+    <p *gameNotification="'error'" class="search-error" role="alert">{{pollError}}</p>
+  }
+</div>
+
+@if (active; as action) {
+  <div class="game-dialog-backdrop">
+    <section class="game-dialog search-dialog" role="dialog" aria-modal="true" aria-labelledby="search-action-title">
+      <header class="game-dialog-header">
+        <h2 id="search-action-title">Search library — {{playerName(action.seat)}}</h2>
+        <button type="button" class="dialog-close" aria-label="Show field" [disabled]="busy"
+          (click)="showField()">×</button>
+      </header>
+      @if (action.stale) {
+        <p class="search-error" role="alert">The library changed while this search was pending.</p>
+      } @else if (action.state === 'RESPONDED') {
+        <p>Your selection is awaiting administrator approval. No cards have moved yet.</p>
+      } @else {
+        <p>Choose up to {{action.amount}} card(s) from the eligible candidates. Destination: {{action.options.destination}}.</p>
+        @if (action.fallbackLimit > 0) {
+          <p>Up to {{action.fallbackLimit}} selected card(s) may come from the fallback candidates.</p>
+        }
+        <div [attr.inert]="busy ? '' : null">
+          <app-searchable-card-stack [cards]="cards" [zones]="zones" [labels]="labels"
+            (cardsChange)="updateCards($event)"></app-searchable-card-stack>
+        </div>
+      }
+      @if (error) {
+        <p class="search-error" role="alert">{{error}}</p>
+      }
+      @if (pollError) {
+        <p class="search-error" role="alert">{{pollError}}</p>
+      }
+      <footer class="game-dialog-actions">
+        <button type="button" class="dialog-action search-confirm"
+          [disabled]="busy || action.stale || action.state === 'RESPONDED' || cards.top.length > action.amount"
+          (click)="confirm()">
+          Submit selection for approval
+        </button>
+        <button type="button" class="dialog-secondary" [disabled]="busy" (click)="showField()">Show field</button>
+      </footer>
+    </section>
+  </div>
+}

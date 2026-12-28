@@ -1,0 +1,27 @@
+.search-notifications {
+  display: contents;
+}
+
+.search-toast {
+  cursor: pointer;
+}
+
+.search-toast span {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.85rem;
+}
+
+.search-dialog {
+  width: min(70rem, calc(100vw - 2rem));
+  max-height: calc(100vh - 2rem);
+  overflow: auto;
+}
+
+.search-error {
+  color: #a61f2b;
+}
+
+.search-confirm {
+  background: #27613a;
+}

@@ -7,6 +7,12 @@ import { AdminAuthService } from '../../services/AdminAuthService';
 import { SharedService } from '../shared.service';
 import { ActiveGameAdministrationComponent } from './active-game-administration.component';
 import { ActiveSessionService, ActiveSessionState } from '../../services/ActiveSessionService';
+import { CommonModule } from '@angular/common';
+import { NO_ERRORS_SCHEMA } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { fakeAsync, TestBed, tick } from '@angular/core/testing';
+import { ButtonModule } from 'primeng/button';
+import { GameToastsModule } from '../shared/game-toasts/game-toasts.module';
 
 describe('ActiveGameAdministrationComponent', () => {
   let api: jasmine.SpyObj<ActiveGameAdministrationApiService>;
@@ -43,6 +49,109 @@ describe('ActiveGameAdministrationComponent', () => {
       { changes: sessionChanges } as ActiveSessionService);
     component.ngOnInit();
   });
+
+  afterEach(() => component.ngOnDestroy());
+
+  function createFixture() {
+    TestBed.configureTestingModule({
+      declarations: [ActiveGameAdministrationComponent],
+      imports: [CommonModule, FormsModule, ButtonModule, GameToastsModule],
+      schemas: [NO_ERRORS_SCHEMA],
+      providers: [
+        { provide: ActiveGameAdministrationApiService, useValue: api },
+        { provide: PlayerSeatApiService, useValue: seats },
+        { provide: AdminAuthService, useValue: adminAuth },
+        { provide: MessageService, useValue: messageService },
+        { provide: SharedService, useValue: sharedService },
+        { provide: ActiveSessionService, useValue: { changes: sessionChanges } }
+      ]
+    });
+    return TestBed.createComponent(ActiveGameAdministrationComponent);
+  }
+
+  it('places messaging first, aligns compact mana controls on wide layouts and wraps without overflow', fakeAsync(() => {
+    const fixture = createFixture();
+    const root: HTMLElement = fixture.nativeElement;
+    root.style.display = 'block';
+    root.style.width = '1800px';
+    fixture.detectChanges();
+    tick();
+    fixture.componentInstance.activeInteractionKey = '1:0';
+    fixture.componentInstance.manaSeat = 1;
+    fixture.detectChanges();
+    const panels = root.querySelectorAll('.main-content > section');
+    expect(panels[0].getAttribute('aria-labelledby')).toBe('message-heading');
+    expect(panels[1].getAttribute('aria-labelledby')).toBe('game-heading');
+    const manaPanel = root.querySelector<HTMLElement>('.floating-mana-panel')!;
+    const inputs = Array.from(manaPanel.querySelectorAll<HTMLInputElement>('.mana-colour input'));
+    expect(inputs.length).toBe(6);
+    const originalInput = document.createElement('input');
+    originalInput.type = 'number';
+    originalInput.style.visibility = 'hidden';
+    manaPanel.append(originalInput);
+    const firstTop = inputs[0].getBoundingClientRect().top;
+    inputs.forEach(input => {
+      expect(input.getBoundingClientRect().top).toBeCloseTo(firstTop, 1);
+      expect(Math.abs(input.getBoundingClientRect().width - originalInput.getBoundingClientRect().width / 2))
+        .toBeLessThanOrEqual(1);
+    });
+    originalInput.remove();
+    const controls = Array.from(manaPanel.querySelectorAll<HTMLElement>('.mana-actions > *'));
+    expect(controls.length).toBe(3);
+    const firstRect = controls[0].getBoundingClientRect();
+    controls.forEach(element => {
+      const rect = element.getBoundingClientRect();
+      expect(rect.top + rect.height / 2).toBeCloseTo(firstRect.top + firstRect.height / 2, 1);
+    });
+    root.style.width = '320px';
+    fixture.detectChanges();
+    expect(new Set(inputs.map(input => input.getBoundingClientRect().top)).size).toBeGreaterThan(1);
+    expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth);
+    inputs.forEach(input => {
+      expect(input.getBoundingClientRect().right).toBeLessThanOrEqual(manaPanel.getBoundingClientRect().right);
+    });
+    fixture.destroy();
+  }));
+
+  it('shows one expiration checkbox only for the selected player and changes only that player setting', fakeAsync(() => {
+    api.getFloatingMana.and.returnValue(of({
+      slotKey: 'save', interactionKey: '1:0', gameVersion: 3, pools: { 1: {}, 2: {} },
+      floatingManaExpires: { 1: true, 2: false }, messageId: null
+    }));
+    api.setFloatingManaExpires.and.returnValue(of({
+      slotKey: 'save', interactionKey: '1:0', gameVersion: 4, pools: { 1: {}, 2: {} },
+      floatingManaExpires: { 1: true, 2: true }, messageId: null
+    }));
+    const fixture = createFixture();
+    fixture.detectChanges();
+    tick();
+    fixture.componentInstance.activeInteractionKey = '1:0';
+    const root: HTMLElement = fixture.nativeElement;
+    const select = root.querySelector<HTMLSelectElement>('#mana-seat')!;
+    const selectSeat = (index: number) => {
+      select.selectedIndex = index;
+      select.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      tick();
+      fixture.detectChanges();
+    };
+    expect(root.querySelectorAll('.floating-mana-panel input[type="checkbox"]').length).toBe(0);
+    selectSeat(1);
+    expect(root.querySelectorAll('.floating-mana-panel input[type="checkbox"]').length).toBe(1);
+    expect(root.querySelector<HTMLInputElement>('.mana-expiration input')!.checked).toBeTrue();
+    selectSeat(2);
+    const checkbox = root.querySelector<HTMLInputElement>('.mana-expiration input')!;
+    expect(checkbox.checked).toBeFalse();
+    expect(root.querySelectorAll('.floating-mana-panel input[type="checkbox"]').length).toBe(1);
+    checkbox.click();
+    fixture.detectChanges();
+    tick();
+    expect(api.setFloatingManaExpires).toHaveBeenCalledOnceWith('save', 3, '1:0', 2, true);
+    expect(fixture.componentInstance.manaState?.floatingManaExpires[1]).toBeTrue();
+    selectSeat(0);
+    expect(root.querySelector('.mana-expiration')).toBeNull();
+    fixture.destroy();
+  }));
 
   it('adds floating mana to human and AI seats without requesting a response', () => {
     component.activeInteractionKey = '1:0';

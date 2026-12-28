@@ -20,6 +20,7 @@ import jakarta.persistence.EntityManager;
 import org.springframework.http.HttpStatus;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -55,11 +56,16 @@ public class AccessRecordService {
     private final Clock clock;
     private final EntityManager entityManager;
     private final LibrarySearchService librarySearch;
+    private final ApplicationEventPublisher events;
+
+    public record SearchRequested(AccessRequest request) {}
+    public record SearchDecided(AccessRequest request, List<AccessLease> leases) {}
 
     public AccessRecordService(ActiveGameService activeGameService, AccessRequestRepository requests,
                                AccessLeaseRepository leases, AccessAuditEventRepository audit,
                                AiAdminQueueItemRepository queueItems, AiAdminQueueReplyRepository queueReplies, Clock clock,
-                               EntityManager entityManager, LibrarySearchService librarySearch) {
+                               EntityManager entityManager, LibrarySearchService librarySearch,
+                               ApplicationEventPublisher events) {
         this.activeGameService = activeGameService;
         this.requests = requests;
         this.leases = leases;
@@ -69,6 +75,7 @@ public class AccessRecordService {
         this.clock = clock;
         this.entityManager = entityManager;
         this.librarySearch = librarySearch;
+        this.events = events;
     }
 
     public record NewRequest(int requesterSeat, int targetSeat, AccessScope scope, String sourceCardName,
@@ -86,12 +93,15 @@ public class AccessRecordService {
 
     @Transactional
     public AccessRequest createSearchRequest(NewRequest input, LibrarySearchService.Spec spec) {
-        if (input.scope() != AccessScope.SEARCH_AND_MOVE) {
+        if (input == null || input.scope() != AccessScope.SEARCH_AND_MOVE) {
             throw badRequest("A search request must use the search scope.");
         }
         LibrarySearchService.Spec validated = librarySearch.validate(spec);
-        AccessRequest request = createRequest(input);
+        PlayerGameState requester = activeGameService.getActiveGame().getPlayerById(input.requesterSeat());
+        AccessRequest request = createRequest(input, requester != null && requester.isHumanPlayer()
+                ? AccessAuditEvent.ACTOR_HUMAN : AccessAuditEvent.ACTOR_AI);
         request.setSearchSpec(librarySearch.write(validated));
+        events.publishEvent(new SearchRequested(request));
         return request;
     }
 
@@ -126,6 +136,21 @@ public class AccessRecordService {
 
     @Transactional
     public AccessRequest createRequest(NewRequest input) {
+        if (input != null && input.scope() == AccessScope.SEARCH_AND_MOVE) {
+            throw badRequest("Use a search request with explicit search options.");
+        }
+        return createRequest(input, AccessAuditEvent.ACTOR_AI);
+    }
+
+    @Transactional
+    public AccessRequest createHumanDrawRequest(NewRequest input) {
+        if (input == null || input.scope() != AccessScope.DRAW) {
+            throw badRequest("A human draw request must use the draw scope.");
+        }
+        return createRequest(input, AccessAuditEvent.ACTOR_HUMAN);
+    }
+
+    private AccessRequest createRequest(NewRequest input, String actorType) {
         requireSeat(input.requesterSeat());
         requireSeat(input.targetSeat());
         if (input.scope() == null) {
@@ -159,8 +184,11 @@ public class AccessRecordService {
         request.setCreatedAt(now);
         request.setExpiresAt(now.plus(REQUEST_TTL));
         request = requests.save(request);
-        record(AccessAuditEventType.REQUEST_CREATED, request, null, AccessAuditEvent.ACTOR_AI,
+        record(AccessAuditEventType.REQUEST_CREATED, request, null, actorType,
                 input.requesterSeat(), card);
+        if (input.scope() == AccessScope.SEARCH_AND_MOVE) {
+            return request;
+        }
         AiAdminQueueItem message = new AiAdminQueueItem();
         message.setGameSessionId(game.getId());
         message.setSenderSeat(input.requesterSeat());
@@ -168,6 +196,14 @@ public class AccessRecordService {
         message.setAccessRequestId(request.getId());
         message.setCreatedAt(now);
         queueItems.save(message);
+        return request;
+    }
+
+    @Transactional
+    public AccessRequest getPendingRequestForAdmin(long requestId) {
+        AccessRequest request = requests.findByIdForUpdate(requestId).orElseThrow(AccessRecordService::notFound);
+        requireActiveGame(request);
+        requirePending(request);
         return request;
     }
 
@@ -199,6 +235,9 @@ public class AccessRecordService {
         request.setDecidedAt(clock.instant());
         record(AccessAuditEventType.REQUEST_CANCELLED, request, null, AccessAuditEvent.ACTOR_AI,
                 requesterSeat, null);
+        if (request.getScope() == AccessScope.SEARCH_AND_MOVE) {
+            events.publishEvent(new SearchDecided(request, List.of()));
+        }
         return request;
     }
 
@@ -240,7 +279,7 @@ public class AccessRecordService {
             return;
         }
         if (request.getScope() == AccessScope.SEARCH_AND_MOVE) {
-            throw badRequest("Review search parameters and eligibility in Endpoints Overview.");
+            throw badRequest("Review search parameters and eligibility in the shared search decisions.");
         }
         if (amount == null || amount < 1 || amount > 99) {
             throw badRequest("The approved amount must be between 1 and 99.");
@@ -265,6 +304,11 @@ public class AccessRecordService {
         AccessRequest request = requests.findByIdForUpdate(requestId).orElseThrow(AccessRecordService::notFound);
         requireActiveGame(request);
         requirePending(request);
+        if (request.getScope() == AccessScope.SEARCH_AND_MOVE
+                && (grants.size() != 1 || grants.get(0).maxUses() != 1
+                || grants.get(0).maxAmount() > request.getRequestedAmount())) {
+            throw badRequest("A shared search approval grants one use within the requested amount.");
+        }
         Instant now = clock.instant();
         if (!request.getExpiresAt().isAfter(now)) {
             request.setStatus(AccessRequestStatus.EXPIRED);
@@ -334,6 +378,16 @@ public class AccessRecordService {
         requireActiveGame(request);
         requirePending(request);
         if (!request.getExpiresAt().isAfter(clock.instant())) {
+            if (request.getScope() == AccessScope.SEARCH_AND_MOVE) {
+                request.setStatus(AccessRequestStatus.EXPIRED);
+                request.setDecidedAt(clock.instant());
+                request.setDecidedBy(approver);
+                request.setDecisionReason(reason == null ? null : truncate(reason.trim(), 500));
+                record(AccessAuditEventType.REQUEST_EXPIRED, request, null, AccessAuditEvent.ACTOR_SYSTEM,
+                        null, null);
+                notifyDecision(request, List.of());
+                return request;
+            }
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The request has expired.");
         }
         request.setStatus(AccessRequestStatus.DENIED);
@@ -346,6 +400,10 @@ public class AccessRecordService {
     }
 
     private void notifyDecision(AccessRequest request, List<AccessLease> issued) {
+        if (request.getScope() == AccessScope.SEARCH_AND_MOVE) {
+            events.publishEvent(new SearchDecided(request, issued));
+            return;
+        }
         queueItems.findByAccessRequestId(request.getId()).ifPresent(item -> {
             StringBuilder message = new StringBuilder("Access request ").append(request.getId())
                     .append(" ").append(request.getStatus().name().toLowerCase(java.util.Locale.ROOT)).append(".");

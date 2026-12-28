@@ -72,6 +72,7 @@
                         <include>com/mtg/commander/service/**/*.java</include>
                         <include>com/mtg/commander/dto/**/*.java</include>
                         <include>com/mtg/commander/config/**/*.java</include>
+                        <include>com/mtg/commander/util/**/*.java</include>
                     </includes>
                 </configuration>
             </plugin>

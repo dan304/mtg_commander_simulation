@@ -19,37 +19,6 @@
     (nextTurn)="nextTurn()">
   </app-game-footer>
 
-  @if (gameStateError) {
-    <p class="game-state-message game-state-error" role="alert">
-      {{gameStateError}}
-      @if (serverStateChanged) {
-        <button type="button" (click)="reloadAfterPlayerAction()">Reload saved game</button>
-      }
-    </p>
-  }
-  @if (gameStateStatus) {
-    <p class="game-state-message" role="status">{{gameStateStatus}}</p>
-  }
-  @if (playableCardHintError) {
-    <p class="game-state-message" role="status">
-      Playable-card hint unavailable: {{playableCardHintError}}
-    </p>
-  }
-
-  @if (commanderError) {
-    <p class="game-state-message error" role="alert">{{commanderError}}</p>
-  }
-  @if (commanderBusy) {
-    <p class="game-state-message" role="status">Applying commander action...</p>
-  }
-  @if (interactionsAvailable) {
-    @for (choice of commanderReturns; track choice.id) {
-      <button type="button" (click)="openCommanderChoice(choice)" [disabled]="commanderBusy">
-        Player {{choice.seat}}: return {{choice.name}} to the Command Zone?
-      </button>
-    }
-  }
-
   <main class="main-content" [attr.inert]="commanderBusy || isLoadingGame || commanderChoice ? '' : null">
     <!-- Player Grid -->
     <div class="player-grid" [class.expanded]="expandedPlayerId !== null"
@@ -124,7 +93,9 @@
           </span>
         </div>
         <div class="player-info">
-          <p>Floating mana: {{floatingManaText(player)}}</p>
+          @if (floatingManaText(player); as mana) {
+            <p>Floating mana: {{mana}}</p>
+          }
           <div class="hand-command-row">
           <app-card-area
             class="hand-area"
@@ -152,6 +123,7 @@
             areaTitle="Command Zone"
             areaKey="commandZone"
             [compact]="true"
+            [commanderTax]="player.commander?.commanderManaTax ?? 0"
             [expanded]="true"
             [bulkArtSide]="gameMenu.cardArtSide()"
             [playerName]="player.name" [playerId]="player.playerId"
@@ -263,6 +235,7 @@
               <button type="button" (click)="openInteraction(player, 'hand')">Edit hand</button>
               <button type="button" (click)="openInteraction(player, 'scry')">Scry</button>
               <button type="button" (click)="openInteraction(player, 'surveil')">Surveil</button>
+              <button type="button" (click)="openInteraction(player, 'search')">Search in deck</button>
               <button type="button" (click)="shuffleDeck(player)">Shuffle Deck</button>
             </div>
           }
@@ -322,6 +295,12 @@
             <input [(ngModel)]="interactionAmount" type="number" min="1" max="999" step="1">
           </label>
           <p>Cards in deck: {{player.deck.length}}</p>
+          @if (playerControl.admin()) {
+            <label class="interaction-field">
+              <input [(ngModel)]="drawMayBeDeclined" type="checkbox">
+              May draw (let the player accept or decline)
+            </label>
+          }
         }
         @if (activeInteraction === 'poison') {
           <label class="interaction-field">
@@ -381,14 +360,68 @@
             </button>
           </div>
         }
-        @if (activeInteraction === 'scry' && player.humanPlayer) {
+        @if ((activeInteraction === 'scry' && player.humanPlayer) || activeInteraction === 'surveil') {
           <label class="interaction-field">
-            Cards to scry
+            Cards to {{activeInteraction}}
             <input [(ngModel)]="interactionAmount" type="number" min="1" max="999" step="1">
           </label>
           <p>Cards in deck: {{player.deck.length}}</p>
         }
-        @if ((activeInteraction === 'scry' && !player.humanPlayer) || activeInteraction === 'surveil') {
+        @if (activeInteraction === 'search') {
+          <label class="interaction-field">
+            Maximum cards to select
+            <input [(ngModel)]="interactionAmount" type="number" min="1" max="999" step="1">
+          </label>
+          <label class="interaction-field">
+            Search candidates
+            <select [(ngModel)]="searchMode">
+              <option value="ALL">Entire library</option>
+              <option value="FILTERED">Filtered candidates with fallback</option>
+              <option value="SECTION">One library section</option>
+            </select>
+          </label>
+          @if (searchMode === 'FILTERED') {
+            <label class="interaction-field">
+              Card text contains
+              <input [(ngModel)]="searchTextFilter" maxlength="255">
+            </label>
+            <label class="interaction-field">
+              Card types (comma-separated)
+              <input [(ngModel)]="searchTypesText" maxlength="500">
+            </label>
+          }
+          @if (searchMode !== 'ALL') {
+            <label class="interaction-field">
+              <input [(ngModel)]="searchFirstHalf" type="checkbox">
+              Search the first library section (unchecked searches the second)
+            </label>
+          }
+          <label class="interaction-field">
+            Move selected cards to
+            <select [(ngModel)]="searchDestination">
+              <option value="HAND">Hand</option>
+              <option value="BATTLEFIELD">Battlefield</option>
+              <option value="LIBRARY_TOP">Top of library</option>
+              <option value="LIBRARY_BOTTOM">Bottom of library</option>
+            </select>
+          </label>
+          <label class="interaction-field">
+            <input [(ngModel)]="searchReveal" type="checkbox">
+            Reveal selected cards
+          </label>
+          <label class="interaction-field">
+            <input [(ngModel)]="searchShuffle" type="checkbox">
+            Shuffle the remaining library
+          </label>
+          @if (searchDestination === 'BATTLEFIELD') {
+            <label class="interaction-field">
+              <input [(ngModel)]="searchTapped" type="checkbox">
+              Enter tapped
+            </label>
+          }
+          <p>Cards in library: {{player.deck.length}}</p>
+        }
+        @if (activeInteraction === 'scry' && !player.humanPlayer) {
           <label class="interaction-field">
             Cards to inspect
             <input
@@ -425,7 +458,7 @@
         <footer class="game-dialog-actions">
           @if (activeInteraction !== 'hand' || playerControl.needsPlayerWorkflow(player.playerId)) {
             <button type="button" class="dialog-action" [disabled]="startingScry || submittingInteraction" (click)="applyInteraction()">
-              {{activeInteraction === 'scry' && player.humanPlayer ? 'Send' : 'Apply'}}
+              {{(activeInteraction === 'scry' && player.humanPlayer) || activeInteraction === 'surveil' ? 'Send' : 'Apply'}}
             </button>
           }
           <button type="button" class="dialog-secondary" (click)="closeInteraction()">Close</button>
@@ -474,13 +507,46 @@
       </section>
     </div>
   }
+  <div>
+  @if (gameStateError) {
+    <p *gameNotification="'error'" class="game-state-message game-state-error" role="alert">
+      {{gameStateError}}
+      @if (serverStateChanged) {
+        <button type="button" (click)="reloadAfterPlayerAction()">Reload saved game</button>
+      }
+    </p>
+  }
+  @if (gameStateStatus) {
+    <p *gameNotification="gameStateStatusSeverity; dismissible: true" class="game-state-message" role="status">{{gameStateStatus}}</p>
+  }
+  @if (playableCardHintError) {
+    <p *gameNotification="'warn'; dismissible: true" class="game-state-message" role="status">Playable-card hint unavailable: {{playableCardHintError}}</p>
+  }
+  @if (commanderError || commanderPollError) {
+    <p *gameNotification="'error'" class="game-state-message error" role="alert">{{commanderError || commanderPollError}}</p>
+  }
+  @if (commanderBusy) {
+    <p *gameNotification="'info'; dismissible: true" class="game-state-message" role="status">Applying commander action...</p>
+  }
   @if (interactionsAvailable) {
+    @for (choice of commanderReturns; track choice.id) {
+      <button *gameNotification="'info'" type="button" (click)="openCommanderChoice(choice)" [disabled]="commanderBusy">
+        Player {{choice.seat}}: return {{choice.name}} to the Command Zone?
+      </button>
+    }
   <app-discard-notifications [slotKey]="scrySlotKey" [players]="players"
     (stateChanged)="onDiscardChanged()">
   </app-discard-notifications>
-  <app-scry-notifications [slotKey]="scrySlotKey" [players]="players"
+  <app-draw-notifications [slotKey]="scrySlotKey" [players]="players"
+    (stateChanged)="onDrawChanged()"></app-draw-notifications>
+  <app-scry-notifications #scryNotifications [slotKey]="scrySlotKey" [players]="players"
     (completed)="onScryCompleted($event)"></app-scry-notifications>
+  <app-scry-notifications #surveilNotifications action="surveil" [slotKey]="scrySlotKey" [players]="players"
+    (completed)="onSurveilCompleted($event)"></app-scry-notifications>
+  <app-search-notifications [slotKey]="scrySlotKey" [players]="players"
+    (stateChanged)="onDrawChanged()"></app-search-notifications>
   <app-player-decision-notifications [slotKey]="scrySlotKey" [players]="players">
   </app-player-decision-notifications>
   }
+  </div>
 </div>

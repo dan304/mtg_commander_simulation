@@ -13,6 +13,8 @@ public interface GameActionRepository extends JpaRepository<GameAction, Long> {
 
     List<GameAction> findByGameSessionIdOrderByIdAsc(Long gameSessionId);
 
+    Optional<GameAction> findFirstByGameSessionIdAndSearchRequestIdOrderByIdAsc(Long gameSessionId, Long requestId);
+
     Optional<GameAction> findByGameSessionIdAndLeaseIdAndLeaseUse(Long gameSessionId, Long leaseId, Integer leaseUse);
 
     List<GameAction> findByGameSessionIdAndPlayerSeatAndTypeAndStateInOrderByIdAsc(
@@ -33,9 +35,42 @@ public interface GameActionRepository extends JpaRepository<GameAction, Long> {
         return !pendingScries(gameSessionId, seat).isEmpty();
     }
 
+    default boolean hasPendingLibraryAction(Long gameSessionId, int seat) {
+        return hasPendingScry(gameSessionId, seat)
+                || !pendingLibraryActions(gameSessionId, seat, GameAction.Type.SURVEIL).isEmpty()
+                || !pendingLibraryActions(gameSessionId, seat, GameAction.Type.SEARCH_IN_DECK).isEmpty()
+                || hasPendingDraw(gameSessionId, seat);
+    }
+
+    default List<GameAction> pendingLibraryActions(Long gameSessionId, int seat, GameAction.Type type) {
+        return findAvailableScries(gameSessionId, seat, type, ACTIVE_STATES);
+    }
+
+    default Optional<GameAction> pendingLibraryAction(Long id, Long gameSessionId, int seat, GameAction.Type type) {
+        return findByIdAndGameSessionIdAndPlayerSeatAndTypeAndStateIn(id, gameSessionId, seat, type, ACTIVE_STATES);
+    }
+
     default Optional<GameAction> pendingScry(Long id, Long gameSessionId, int seat) {
         return findByIdAndGameSessionIdAndPlayerSeatAndTypeAndStateIn(
                 id, gameSessionId, seat, GameAction.Type.SCRY, ACTIVE_STATES);
+    }
+
+    default List<GameAction> pendingDraws(Long gameSessionId, int seat) {
+        return findByGameSessionIdAndPlayerSeatAndTypeAndStateInOrderByIdAsc(
+                gameSessionId, seat, GameAction.Type.DRAW, List.of(GameAction.State.LEASED));
+    }
+
+    default List<GameAction> pendingSearches(Long gameSessionId, int seat) {
+        return findByGameSessionIdAndPlayerSeatAndTypeAndStateInOrderByIdAsc(
+                gameSessionId, seat, GameAction.Type.SEARCH_IN_DECK, ACTIVE_STATES);
+    }
+
+    default boolean hasPendingDraw(Long gameSessionId, int seat) {
+        return !pendingDraws(gameSessionId, seat).isEmpty();
+    }
+
+    default List<GameAction> unacknowledgedDrawResults(Long gameSessionId, int seat) {
+        return findUnacknowledgedDrawResults(gameSessionId, seat, GameAction.Type.DRAW, GameAction.State.COMPLETED);
     }
 
     @Query("select a from GameAction a where a.gameSessionId = :gameSessionId and a.playerSeat = :seat "
@@ -46,4 +81,9 @@ public interface GameActionRepository extends JpaRepository<GameAction, Long> {
             + "and l.usesConsumed < l.maxUses)) order by a.id")
     List<GameAction> findAvailableScries(Long gameSessionId, int seat, GameAction.Type type,
             List<GameAction.State> states);
+
+    @Query("select a from GameAction a where a.gameSessionId = :gameSessionId and a.playerSeat = :seat "
+            + "and a.type = :type and a.state = :state and a.drawResultAcknowledged = false order by a.id")
+    List<GameAction> findUnacknowledgedDrawResults(Long gameSessionId, int seat, GameAction.Type type,
+            GameAction.State state);
 }

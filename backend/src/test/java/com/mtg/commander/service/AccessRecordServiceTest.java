@@ -72,7 +72,7 @@ class AccessRecordServiceTest {
         });
         service = new AccessRecordService(activeGame, requests, leases, audit, queueItems, queueReplies,
                 Clock.fixed(NOW, ZoneOffset.UTC), mock(jakarta.persistence.EntityManager.class),
-                mock(LibrarySearchService.class));
+                mock(LibrarySearchService.class), mock(org.springframework.context.ApplicationEventPublisher.class));
     }
 
     @Test

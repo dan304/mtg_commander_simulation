@@ -45,6 +45,8 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import java.time.Instant;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.TestPropertySource;
@@ -93,6 +95,221 @@ class HumanScryIntegrationTest {
     @Autowired PlayerInteractionController playerInteractions;
     @Autowired HumanDecisionController humanDecisions;
     @Autowired ObjectMapper mapper;
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void surveilCanKeepOrMoveTheEntireBatchWithoutChangingOtherCards(boolean keepAll) {
+        GameSession game = gameWithScryLibrary("surveil-entire-" + keepAll);
+        PlayerGameState player = game.getPlayerById(1);
+        GameCardInstance previous = new GameCardInstance();
+        previous.setName("Already in graveyard");
+        previous.setOwner(player);
+        player.getGraveyard().add(previous);
+        entityManager.flush();
+        GameStateDto loaded = states.load(game.getSlotKey());
+        List<Long> library = player.getDeck().stream().map(GameCardInstance::getId).toList();
+        HumanScryService.View started = scries.startSurveil(
+                new HumanScryService.Start(game.getSlotKey(), loaded.version(), 1, 2, library));
+        List<Long> order = List.of(library.get(1), library.get(0));
+        HumanScryService.Result result = scries.complete(game.getSlotKey(), 1, started.id(),
+                new HumanScryService.Layout(started.version(), List.of(), keepAll ? order : List.of(),
+                        List.of(), keepAll ? List.of() : order), GameAction.Type.SURVEIL);
+        assertThat(result.libraryIds()).containsExactlyElementsOf(keepAll
+                ? List.of(library.get(1), library.get(0), library.get(2)) : List.of(library.get(2)));
+        assertThat(result.graveyardIds()).containsExactlyElementsOf(keepAll
+                ? List.of(previous.getId()) : List.of(previous.getId(), library.get(1), library.get(0)));
+    }
+
+    @Test
+    void staleSurveilDoesNotRevealOrMoveTheChangedLibrary() {
+        GameSession game = gameWithScryLibrary("surveil-stale");
+        GameStateDto loaded = states.load(game.getSlotKey());
+        List<Long> library = game.getPlayerById(1).getDeck().stream().map(GameCardInstance::getId).toList();
+        HumanScryService.View started = scries.startSurveil(
+                new HumanScryService.Start(game.getSlotKey(), loaded.version(), 1, 2, library));
+        assertThatThrownBy(() -> scryActions.start(
+                new HumanScryService.Start(game.getSlotKey(), loaded.version(), 1, 1, library)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("awaiting");
+        List<GameCardInstance> reordered = new ArrayList<>(game.getPlayerById(1).getDeck());
+        Collections.swap(reordered, 0, 1);
+        game.getPlayerById(1).getDeck().clear();
+        entityManager.flush();
+        game.getPlayerById(1).getDeck().addAll(reordered);
+        entityManager.flush();
+        HumanScryService.View stale = scries.pending(game.getSlotKey(), 1, GameAction.Type.SURVEIL).get(0);
+        assertThat(stale.stale()).isTrue();
+        assertThat(stale.cards()).isEmpty();
+        assertThatThrownBy(() -> scries.complete(game.getSlotKey(), 1, started.id(),
+                new HumanScryService.Layout(started.version(), List.of(), List.of(library.get(1)),
+                        List.of(), List.of(library.get(0))), GameAction.Type.SURVEIL))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("library changed");
+        assertThat(game.getPlayerById(1).getGraveyard()).isEmpty();
+    }
+
+    @Test
+    void protectedHumanSurveilStartsItsSharedLayoutOnlyAfterAdministratorApproval() {
+        GameSession game = gameWithScryLibrary("surveil-human-approval");
+        states.load(game.getSlotKey());
+        List<Long> library = game.getPlayerById(1).getDeck().stream().map(GameCardInstance::getId).toList();
+        HumanInteractionService.Result result = interactions.submit(new HumanInteractionService.Request(
+                game.getSlotKey(), game.getVersion(), 1, "SURVEIL", 2, null, library,
+                null, null, null, null, null), Actor.AUTHENTICATED_PLAYER, false);
+        assertThat(result.status()).isEqualTo("PENDING");
+        assertThat(scries.pending(game.getSlotKey(), 1, GameAction.Type.SURVEIL)).isEmpty();
+        proposals.approveActionProposal(result.decisionId());
+        HumanScryService.View pending = scries.pending(game.getSlotKey(), 1, GameAction.Type.SURVEIL).get(0);
+        assertThat(pending.stack()).containsExactly(library.get(0), library.get(1));
+        assertThat(game.getPlayerById(1).getDeck()).extracting(GameCardInstance::getId).containsExactlyElementsOf(library);
+        assertThat(game.getPlayerById(1).getGraveyard()).isEmpty();
+        assertThat(actions.findById(pending.id()).orElseThrow().getLegacyQueueMessageId()).isNull();
+    }
+
+    @Test
+    void humanSurveilPersistsAllZonesAndMovesOnlyChosenCards() {
+        GameSession game = gameWithScryLibrary("shared-human-surveil");
+        GameStateDto loaded = states.load(game.getSlotKey());
+        List<Long> library = game.getPlayerById(1).getDeck().stream().map(GameCardInstance::getId).toList();
+        HumanScryService.View started = scries.startSurveil(
+                new HumanScryService.Start(game.getSlotKey(), loaded.version(), 1, 99, library));
+        GameAction action = actions.findById(started.id()).orElseThrow();
+        assertThat(action.getType()).isEqualTo(GameAction.Type.SURVEIL);
+        assertThat(action.getLegacyQueueMessageId()).isNull();
+        assertThatThrownBy(() -> scries.complete(game.getSlotKey(), 1, started.id(),
+                new HumanScryService.Layout(started.version(), List.of(library.get(0)),
+                        List.of(library.get(1)), List.of(), List.of(library.get(2))), GameAction.Type.SURVEIL))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Assign all");
+        assertThatThrownBy(() -> scries.update(game.getSlotKey(), 1, started.id(),
+                new HumanScryService.Layout(started.version(), List.of(),
+                        List.of(library.get(0)), List.of(library.get(1)), List.of(library.get(2))), GameAction.Type.SURVEIL))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("destination");
+        HumanScryService.View arranged = scries.update(game.getSlotKey(), 1, started.id(),
+                new HumanScryService.Layout(action.getVersion(), List.of(library.get(1)), List.of(),
+                        List.of(), List.of(library.get(2), library.get(0))), GameAction.Type.SURVEIL);
+        entityManager.clear();
+        HumanScryService.View restored = scries.pending(game.getSlotKey(), 1, GameAction.Type.SURVEIL).get(0);
+        assertThat(restored.graveyard()).containsExactly(library.get(2), library.get(0));
+        assertThat(restored.stack()).containsExactly(library.get(1));
+        assertThat(restored.version()).isEqualTo(arranged.version());
+        HumanScryService.Result result = scries.complete(game.getSlotKey(), 1, started.id(),
+                new HumanScryService.Layout(restored.version(), List.of(), List.of(library.get(1)),
+                        List.of(), restored.graveyard()), GameAction.Type.SURVEIL);
+        assertThat(result.libraryIds()).containsExactly(library.get(1));
+        assertThat(result.graveyardIds()).containsExactly(library.get(2), library.get(0));
+        action = actions.findById(started.id()).orElseThrow();
+        assertThat(action.getState()).isEqualTo(GameAction.State.COMPLETED);
+        assertThat(action.getBottomIds()).isEmpty();
+        assertThat(gameMessages.findById(action.getResponseMessageId()).orElseThrow().getParentId())
+                .isEqualTo(action.getGameMessageId());
+        assertThat(gameMessages.findById(action.getGameMessageId()).orElseThrow().getStatus())
+                .isEqualTo(GameMessage.Status.ANSWERED);
+        assertThatThrownBy(() -> scries.complete(game.getSlotKey(), 1, started.id(),
+                new HumanScryService.Layout(restored.version(), List.of(), List.of(library.get(1)),
+                        List.of(), restored.graveyard()), GameAction.Type.SURVEIL))
+                .isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    void aiSurveilUsesSharedActionsAndRejectsWrongOrRepeatedChoices() {
+        GameSession game = gameWithScryLibrary("shared-ai-surveil");
+        seats.setHuman(1, false);
+        GameStateDto loaded = states.load(game.getSlotKey());
+        List<Long> library = game.getPlayerById(1).getDeck().stream().map(GameCardInstance::getId).toList();
+        HumanScryService.View started = scryActions.start(
+                new HumanScryService.Start(game.getSlotKey(), loaded.version(), 1, 2, library), GameAction.Type.SURVEIL);
+        assertThat(aiLeases.pendingSurveilActions(game.getId(), 1)).hasSize(1);
+        assertThat(aiLeases.pendingSurveilActions(game.getId(), 2)).isEmpty();
+        assertThatThrownBy(() -> scryActions.aiChoice(2, started.id(), started.version(),
+                List.of(library.get(1)), List.of(library.get(0)), GameAction.Type.SURVEIL))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> scryActions.aiChoice(1, started.id(), started.version(),
+                List.of(library.get(0)), List.of(library.get(0)), GameAction.Type.SURVEIL))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("exactly once");
+        assertThatThrownBy(() -> scryActions.aiChoice(1, started.id(), started.version() + 1,
+                List.of(library.get(1)), List.of(library.get(0)), GameAction.Type.SURVEIL))
+                .isInstanceOf(ResponseStatusException.class);
+        aiActions.process(1, "{\"message\":\"Keep the second card\",\"actions\":[{\"type\":\"SURVEIL_CHOICE\","
+                + "\"data\":{\"actionId\":" + started.id() + ",\"version\":" + started.version()
+                + ",\"keepOnTop\":[" + library.get(1) + "],\"graveyard\":[" + library.get(0) + "]}}]}");
+        assertThat(game.getPlayerById(1).getDeck()).extracting(GameCardInstance::getId)
+                .containsExactly(library.get(1), library.get(2));
+        assertThat(game.getPlayerById(1).getGraveyard()).extracting(GameCardInstance::getId)
+                .containsExactly(library.get(0));
+        assertThatThrownBy(() -> scryActions.aiChoice(1, started.id(), started.version(),
+                List.of(library.get(1)), List.of(library.get(0)), GameAction.Type.SURVEIL))
+                .isInstanceOf(ResponseStatusException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void pendingSurveilCanBeSavedCopiedAndCompletedIndependently(boolean human) {
+        GameSession source = gameWithScryLibrary("shared-surveil-copy");
+        seats.setHuman(1, human);
+        GameStateDto loaded = states.load(source.getSlotKey());
+        List<Long> library = source.getPlayerById(1).getDeck().stream().map(GameCardInstance::getId).toList();
+        HumanScryService.Start request = new HumanScryService.Start(source.getSlotKey(), loaded.version(), 1, 3, library);
+        HumanScryService.View started = human ? scries.startSurveil(request)
+                : scryActions.start(request, GameAction.Type.SURVEIL);
+        scries.update(source.getSlotKey(), 1, started.id(),
+                new HumanScryService.Layout(started.version(), List.of(library.get(2)), List.of(library.get(1)),
+                        List.of(), List.of(library.get(0))), GameAction.Type.SURVEIL);
+        states.save(source.getSlotKey(), loaded);
+        assertThatThrownBy(() -> interactions.submit(
+                interaction(source.getSlotKey(), source.getVersion(), "DRAW", 1, library, List.of()),
+                Actor.SHARED_DEVICE, false)).isInstanceOf(ResponseStatusException.class);
+        GameStateDto saved = states.createSave("Surveil copy", states.loadForSave(source.getSlotKey()));
+        List<Long> copiedIds = saved.players().get(0).deck().stream()
+                .map(GameStateDto.CardInstanceDto::gameInstanceId).toList();
+        HumanScryService.View copy = scries.pending(saved.slotKey(), 1, GameAction.Type.SURVEIL).get(0);
+        assertThat(copy.stack()).containsExactly(copiedIds.get(2));
+        assertThat(copy.top()).containsExactly(copiedIds.get(1));
+        assertThat(copy.graveyard()).containsExactly(copiedIds.get(0));
+        assertThat(copiedIds).doesNotContainAnyElementsOf(library);
+        scries.complete(saved.slotKey(), 1, copy.id(),
+                new HumanScryService.Layout(copy.version(), List.of(), List.of(copiedIds.get(2), copiedIds.get(1)),
+                        List.of(), copy.graveyard()), GameAction.Type.SURVEIL);
+        loaded = states.load(source.getSlotKey());
+        assertThat(scries.pending(source.getSlotKey(), 1, GameAction.Type.SURVEIL)).hasSize(1);
+        GameStateDto snapshot = snapshots.createSnapshot(source.getSlotKey(), "surveil-copy-snapshot");
+        assertThat(scries.pending(snapshot.slotKey(), 1, GameAction.Type.SURVEIL).get(0).graveyard()).hasSize(1);
+        loaded = states.load(source.getSlotKey());
+        states.saveLatest(loaded);
+        states.saveLatest(loaded);
+        states.load(PlayerService.LAST_SAVED_SLOT);
+        assertThat(scries.pending(PlayerService.LAST_SAVED_SLOT, 1, GameAction.Type.SURVEIL)).hasSize(1);
+    }
+
+    @Test
+    void leasedSurveilPersistsSelectionDenialAndApprovedGraveyardMovement() {
+        GameSession game = gameWithScryLibrary("shared-surveil-lease");
+        seats.setHuman(1, false);
+        states.load(game.getSlotKey());
+        List<Long> library = game.getPlayerById(1).getDeck().stream().map(GameCardInstance::getId).toList();
+        AccessRequest request = accessRecords.createRequest(new AccessRecordService.NewRequest(
+                1, 1, AccessScope.SURVEIL, "Effect", "Inspect cards", 2, null));
+        accessRecords.decideFromQueue(request.getId(), true, 2, "Allowed");
+        AccessLease lease = accessRecords.listLeases(game.getId(), 1).get(0);
+        aiLeases.previewLibrary(lease.getId(), 1);
+        GameAction action = actions.findByGameSessionIdAndLeaseIdAndLeaseUse(game.getId(), lease.getId(), 0).orElseThrow();
+        assertThat(action.getType()).isEqualTo(GameAction.Type.SURVEIL);
+        long proposal = proposals.proposeLibraryChoice(1, lease.getId(),
+                List.of(library.get(1)), List.of(library.get(0))).decisionId();
+        assertThat(action.getState()).isEqualTo(GameAction.State.RESPONDED);
+        assertThat(action.getGraveyardIds()).isEqualTo(library.get(0).toString());
+        assertThat(game.getPlayerById(1).getGraveyard()).isEmpty();
+        proposals.rejectActionProposal(proposal, "Keep both instead");
+        assertThat(action.getState()).isEqualTo(GameAction.State.TRY_AGAIN);
+        long approved = proposals.proposeLibraryChoice(1, lease.getId(),
+                List.of(library.get(0)), List.of(library.get(1))).decisionId();
+        proposals.approveActionProposal(approved);
+        assertThat(action.getState()).isEqualTo(GameAction.State.COMPLETED);
+        assertThat(game.getPlayerById(1).getDeck()).extracting(GameCardInstance::getId)
+                .containsExactly(library.get(0), library.get(2));
+        assertThat(game.getPlayerById(1).getGraveyard()).extracting(GameCardInstance::getId)
+                .containsExactly(library.get(1));
+        assertThat(actions.hasPendingLibraryAction(game.getId(), 1)).isFalse();
+        assertThatThrownBy(() -> aiLeases.executeLibraryChoice(lease.getId(), 1, 0,
+                List.of(library.get(0)), List.of(library.get(1)))).isInstanceOf(ResponseStatusException.class);
+    }
 
     @Test
     void aiScryUsesTheSamePersistedLayoutAndCompletionAsHumanScry() {

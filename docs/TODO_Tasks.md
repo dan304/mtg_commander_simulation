@@ -39,6 +39,11 @@ Copies remap card IDs and their destination slot/version without executing the r
 Stale or unremappable requests remain pending for explicit resubmission; other unsupported
 decision payloads are rejected rather than silently dropped. The new discard
 backend uses shared messages and actions, but general decision routing remains a legacy workflow.
+Surveil now shares scry's layout validation and execution, with persisted graveyard selections
+instead of bottom-of-library movement. Human layouts and administrator-authorized AI choices
+use shared messages/actions, including named saves, Latest, and snapshots. Protected-human
+initial requests retain administrator approval, and older AI lease requests/choice approvals
+remain compatibility paths whose execution now also uses the shared action service.
 
 - [ ] Introduce a general-purpose persisted message model instead of relying on only queue items, decisions, replies, access records, and scry records.
   - [x] Persist a shared extensible text-message base with admin, human, and AI conversation endpoints.
@@ -244,7 +249,7 @@ form alone does not mean an end-to-end workflow is complete.
   notifications, shared messages with no required response suffice; do not invent an
   action or approval requirement for such notifications.
 
-Outside scry, discard and commander return currently have shared action records. Most other
+Outside scry, surveil, discard and commander return currently have shared action records. Most other
 workflows still use legacy decisions/leases, separate state fields, or local board edits.
 Checked items below describe existing implementation; unchecked items are remaining work,
 not a claim that the whole feature is absent. Mixed paths are identified explicitly.
@@ -332,47 +337,90 @@ cleanup-specific; resend also dispatches. General decision routing is still lega
 
 #### AW-05: Draw cards
 
-**Implementation:** Humans have a quantity dialog and secured backend approval path, with
-local execution in shared-device mode. AI uses `DRAW_REQUEST` and `USE_DRAW_LEASE`.
-Both support multiple cards, but their workflow mechanisms differ.
+**Implementation:** Draw execution is shared and persisted as a `DRAW` action. Administrators
+can draw immediately or send an accept/decline offer; human players get a close-only result
+dialog, and AI players receive drawn-card details through the orchestrator. Human lease draws
+and AI `USE_DRAW_LEASE` also use the shared executor. Draws reject insufficient libraries
+without moving a partial amount, and optional offers verify the library snapshot before resolving.
 
-**Messaging/queue: Using legacy queue.** Human requests use `HUMAN_INTERACTION` decision
-payloads; AI uses separate access requests/leases. There is no unified draw action record.
+**Messaging/queue: Partially unified; a human approval segment still uses the legacy queue.**
+Administrator offers and AI notifications/choices use shared `GameMessage` and `GameAction`
+records, including spoiler-marked card names. Human lease requests and administrator approval
+still pass through `AccessRequest`/`AccessLease` and the existing access-request queue; the legacy
+`HumanInteractionService` draw adapter also remains for compatibility.
 
-- [ ] Share draw validation/execution across human and AI inputs, preserving approved
+- [x] Share draw validation/execution across human and AI inputs, preserving approved
   quantities and explicit handling of an insufficient library.
-- [ ] Move requests, grants/approval, execution results, and pending-save state onto shared
-  messages/actions while retaining hidden-card protection and replay safeguards.
+- [x] Persist administrator offers, accept/decline choices, draw results, and human result
+  acknowledgment in shared actions; deliver AI draw information through the orchestrator.
+- [ ] Move human draw lease requests and administrator approval from `AccessRequest`/`AccessLease`
+  and the legacy access queue onto the shared message/action flow, retaining authorization,
+  denial, replay, and hidden-card safeguards.
 
 #### AW-06: Surveil
 
-**Implementation:** Humans can partition multiple inspected cards into ordered top/graveyard
-selections. AI uses `SURVEIL_REQUEST`, `PREVIEW_LIBRARY`, and `LIBRARY_CHOICE`, followed by
-admin approval. Both validate the exact inspected partition.
+**Implementation:** Human persistent notifications/dialogs and AI `SURVEIL_CHOICE` now use
+the shared scry/surveil validator and executor. Administrator starts work for either player
+type; protected-human requests retain initial administrator approval before opening the
+layout. Every inspected card is assigned to ordered top/graveyard zones, including all-top
+or all-graveyard choices. Legacy selected human interactions also execute through this service.
 
-**Messaging/queue: Using legacy queue.** Human interaction payloads and AI lease previews/
-choice decisions are distinct; neither is the unified scry-style action lifecycle.
+**Messaging/queue: Fully unified for the authorized surveil action lifecycle.** Shared
+`SURVEIL` actions store inspected/stack/top/graveyard IDs and prompt/reply/result links.
+Administrator-authorized AI prompts automatically reach Ollama with seat-scoped context;
+failed delivery uses shared-message retry. **Using legacy queue** remains accurate for
+initial protected-human requests and older AI access/lease approvals. Lease-backed previews,
+responses, denials, and execution now also use shared actions, but those external grants/
+approval records have not been retired or made safely copyable.
 
-- [ ] Reuse the shared stack workflow for persistent human/AI previews, partial arrangements,
+- [x] Reuse the shared stack workflow for persistent human/AI previews, partial arrangements,
   exact card partitioning, ordering, and final movement (task 6).
-- [ ] Store surveil requests, selections, approvals/results, retries, and remapped pending
-  arrangements in shared messages/actions rather than separate legacy payloads/leases.
+- [x] Store authorized surveil layouts, selections/results, shared prompt/response threads,
+  and remapped pending human or administrator-authorized AI arrangements in shared actions.
+- [x] Persist lease-backed AI previews/selections and denial/retry state in shared actions;
+  retain separate approval and reject direct-resolution/replay attempts.
+- [x] Cover multi-card/all-top/all-graveyard movement, stale/wrong/duplicate choices,
+  human approval, AI delivery, partial layouts, save/copy, and scry regression behavior.
+- [ ] Retire the remaining initial-request/lease approval compatibility records when general
+  decision/access migration is implemented; safely copy their leases and executable proposals.
 
 #### AW-07: Library search and search-and-move
 
-**Implementation:** AI request/preview/choice execution is connected. It supports filters,
-admin eligibility, fallback candidates, multiple selections up to the approved amount
-(request limit 100), reveal/shuffle/tapped options, and hand/battlefield/library-top/
-library-bottom destinations. Admin review UI exists, but no dedicated human-player search
-dialog was found; human numbered-choice SEARCH options are disabled.
+**Implementation:** Humans and AI request searches through shared actions. Administrators can
+also offer a search from the game-page interaction menu. Requested searches require two
+approvals: approve the bounded, one-use access lease before candidates are exposed, then
+approve the submitted selection before cards move. Administrator offers authorize the first
+stage directly but still require selection approval. The shared `SEARCH_IN_DECK` action stores
+the library snapshot, candidate groups, fallback limit, options, selection, and message links.
+Validation rejects stale libraries, expired/revoked/used leases, duplicate or ineligible choices,
+excess fallback choices, and nonpermanents sent to the battlefield. Humans use the persistent
+selection dialog; AI use the same selection/review lifecycle through the orchestrator.
+Supported destinations remain hand, battlefield, library top, and library bottom.
 
-**Messaging/queue: Using legacy queue.** Separate access grants, lease previews, and
-`SEARCH_CHOICE` decisions drive AI execution; public reveal events are not shared actions.
+**Messaging/queue: Fully shared for current search requests and selections.** Lease requests,
+authorization prompts, submitted selections, retry/dismissal decisions, and information-only
+results use `GameAction` and threaded `GameMessage` records. The shared administration queue
+contains separate lease and selection review controls. Human requests no longer create legacy
+interaction decisions; AI `SEARCH_REQUEST` and both `SEARCH_CHOICE`/`SEARCH_ACTION_CHOICE`
+use shared actions, not legacy decision/access queue entries. `TRY_AGAIN` preserves the lease
+and selection for revision; `DISMISS` revokes an active lease without moving cards.
 
-- [ ] Add human search selection and enable human SEARCH choices through the same backend
-  eligibility/destination validation; finish the additional destinations specified in task 6.
-- [ ] Persist eligible candidates, selections, approval, reveal/result messages, and partial
-  search state in the shared lifecycle, including save/copy remapping and stale-preview checks.
+- [x] Add an administrator search form and a persistent human selection dialog, with candidate,
+  fallback-limit, stale-library, destination, reveal, shuffle, and tapped validation.
+- [x] Persist search candidates, selections, results, and linked messages in the shared action
+  lifecycle. Submitted selections remain pending without moving cards; the human game view
+  reloads authoritative zones after administrator execution.
+- [x] Migrate human request approval and AI lease/selection approval off the legacy queues,
+  retaining both approvals and adding shared administration controls for eligibility, maximum
+  amount, lease duration, selection approval, revision, and dismissal.
+- [ ] Review and implement the additional search destinations specified in task 6; current
+  support is hand, battlefield, library top, and library bottom.
+- [x] Cover human/controller seat authorization, initial candidate privacy, AI and human shared
+  submissions, no movement before review, revision, dismissal, replay, expired/revoked leases,
+  cross-seat privacy, and 100-card selection reviews.
+- [ ] Add asynchronous AI delivery regression coverage and safe save-as/copy remapping for
+  pending search requests, lease-backed searches, and submitted selections. These pending
+  stages currently block copying rather than silently losing their authorization or approval.
 
 #### AW-08: Create and copy tokens
 
@@ -526,6 +574,26 @@ and casting's separate public payment event.** No unified standalone life-change
   outcomes as specified in task 13; preserve existing poison/commander-damage controls.
 - [ ] Record affected player, source, amount, chosen outcome, approval, and results in shared
   messages/actions; do not conflate mandatory life loss with optional sacrifice.
+- [ ] Migrate standalone life changes, including direct life controls, to the shared
+  action/message lifecycle rather than local edits or legacy `SET_LIFE` requests.
+  - [ ] Let a human player request a positive amount of life gained or lost in a dialog,
+    with an exclusive increase/decrease choice. Send the request to the administrator.
+  - [ ] Let the administrator allow or dismiss each request. On approval, issue and consume
+    a one-use lease for the requested player, direction, and amount and apply it immediately;
+    dismissal must not change life.
+  - [ ] Let the administrator choose a player, positive amount, and exactly one of increase
+    or decrease when creating a life-change action. Provide a **May gain / pay life** checkbox.
+  - [ ] When checked, prompt the player with **Accept** and **Decline**; apply the change
+    only on acceptance. When unchecked, apply the change and send an information-only
+    message with no player decision.
+  - [ ] Support human and AI recipients, shared prompt/reply/result delivery, and failed
+    AI-delivery retry. Preserve peace-time restrictions on life loss.
+  - [ ] Validate seat authorization, amount, direction, game and action versions, and lease
+    scope, expiry, revocation, and consumption server-side. Prevent duplicate execution.
+  - [ ] Preserve pending requests, decisions, leases, and linked messages across save/load
+    and copy, or explicitly reject copies that cannot yet be made safe.
+  - [ ] Test requests, approval and dismissal, both directions, optional acceptance and
+    decline, mandatory notification, authorization, stale state, and replay.
 
 #### AW-19: Shuffle and edit hand
 
@@ -568,6 +636,8 @@ dedicated shared action lifecycle.
 
 - [x] Notify the affected player of added colours/amounts and the available pool through
   shared information messages, without requesting a response.
+- [x] Repair shared `CardTypeUtils` basic-land constants/model accessors and `ManaPayment`
+  imports/list iteration, preserving the Plains/Island/Swamp/Mountain/Forest mana-colour mapping.
 - [ ] Finish retained source-generated surplus and supported mana abilities, including
   Treasure tap/sacrifice/colour selection, through shared backend payment/pool methods (task 14).
 - [ ] Link applicable mana-ability choices, source costs, and results to shared actions;
@@ -604,11 +674,11 @@ actions.** See AW-17/AW-18 for the actual partial implementations and exceptions
 ### 6. Replace and extend the scry-surveil-search UI with a shared stack workflow
 
 - Generalize the scry component for configurable two- and three-zone layouts.
-- Add configurable labels, card ordering, and search behavior without changing ordinary card areas.
-- Preserve scry behavior for up to five staggered cards.
-- Implement persistent human surveil notifications and dialogs.
-- Show top-of-deck and graveyard zones for surveil.
-- Require every inspected card to be assigned before confirmation.
+- [x] Add configurable labels, card ordering, and search behavior without changing ordinary card areas.
+- [x] Preserve scry behavior for up to five staggered cards.
+- [x] Implement persistent human surveil notifications and dialogs.
+- [x] Show top-of-deck and graveyard zones for surveil.
+- [x] Require every inspected card to be assigned before confirmation.
 - Implement persistent human search notifications and dialogs.
 - Add admin-selected search target areas for:
   - battlefield
@@ -653,6 +723,11 @@ actions.** See AW-17/AW-18 for the actual partial implementations and exceptions
   - [x] Preserve per-player maximum-hand-size settings, pending cleanup selections, and explicit
     cleanup-denial waivers in named saves, Latest, and snapshots.
   - [x] Copy administrator-authorized AI scry actions without leases and remap inspected cards and messages.
+  - [x] Copy pending human and administrator-authorized AI surveil actions without leases,
+    including partial stack/top/graveyard layouts and shared threads, in named saves, Latest,
+    and snapshots; preserve independent completion and allow unchanged ordinary saves.
+  - [ ] Copy lease-backed surveil actions together with grants and executable approval
+    decisions; unsafe compatibility copies remain explicitly blocked as for leased scries.
   - [ ] Copy lease-based AI scry actions with their lease and executable approval proposals; unsafe copies remain blocked.
   - [ ] Copy pending administrator and player decisions, AI scries, leases, and access requests
     with their payloads and references.
@@ -737,6 +812,55 @@ actions.** See AW-17/AW-18 for the actual partial implementations and exceptions
 - [x] Preserve actual commander location and shared card identity through saves, snapshots,
   and hydration instead of recreating a duplicate Command Zone card.
 - [x] Verify wide/narrow row dimensions, one-card fit, drag/drop, and save preservation.
+
+### Command Zone height alignment and commander-tax label
+
+- [x] Align each player's Command Zone header and card strip vertically with the adjacent
+  expanded Hand, as illustrated in
+  [the layout mockup](tasks/new_alignment%20commandzone%20with%20hand.png). Keep the existing
+  single-card width and responsive row layout; preserve drag/drop and card selection.
+- [x] Replace the Command Zone's omitted search field with a read-only `Tax: N` line, occupying
+  the same height and spacing as the Hand search field. Display the player's commander's
+  current instance-specific tax, including zero, even when the commander is in another zone.
+  Do not add a search field or manual card-add control to the Command Zone.
+- [x] Use existing theme colours for the label and strip in both light and dark modes; the
+  mockup's dark colours are illustrative rather than a fixed palette.
+- [x] Test vertical alignment, live tax updates, empty Command Zones, and narrow layouts.
+
+### Frontend notification cleanup
+
+- [x] Move Message a player above Saved active game in administration. Lay out all six
+  floating-mana inputs in one row when space permits, using half-width number fields and
+  responsive wrapping. Show one expiration checkbox for the selected player alongside
+  Add mana and inform player and Refresh pools, preserving per-player settings and rollback.
+- [x] Hide the Floating mana line when the player has no positive floating-mana amounts.
+- [x] Keep empty commander-return polling quiet, show genuine loading failures, and clear
+  recovered polling errors independently of commander-action failures.
+- [x] Keep the game footer above interaction menus and overlays, constrain it to the viewport
+  width, and position game notifications above the footer so they remain usable.
+- [x] Theme the document background and scrollbar colour scheme in dark mode, including
+  exposed areas when expanded player panels overflow and the game page is scrolled.
+- [x] Place game/action/message prompts and administration toasts in a shared bottom-right
+  stack. Newly appearing notifications sit above existing notifications without being
+  reordered by routine polling.
+- [x] Keep fresh/empty sessions quiet for expected missing/inactive/unauthorized notification
+  responses when there is no outstanding work. Continue reporting unexpected network/server
+  exceptions and failed loads with outstanding actions, messages, or decisions.
+- [x] Replace inline discard/hand-size warnings with bottom-right notifications that open
+  the selection/review dialog. Remove the Refresh discards button; retain automatic polling,
+  post-action refreshes, administrator review, and maximum-hand-size configuration.
+- [x] Publish action prompts through PrimeNG `MessageService` and one application-wide toast
+  host, rather than displaying separately styled notification buttons. Use red `error`,
+  yellow `warn` for hand-size warnings, `info` for ordinary messages/decisions, and green
+  `success` for confirmed action results. Support both light and dark themes.
+- [x] Clicking an actionable toast, including its surrounding surface, opens the existing
+  action dialog. Keep outstanding choices sticky and non-dismissible; remove their toasts
+  when the action/session disappears. Preserve individual error dismissal, administrator
+  toasts, polling deduplication, and newest-above-oldest ordering.
+- [x] Give every frontend component its own directory, including the app shell, home,
+  AI message queue, orchestrator decisions, deck detail viewer, card box, action notification
+  components, and searchable card stack. Move companion templates/styles/tests and update
+  imports without changing the component selectors or dialog workflows.
 
 ### Commander casting, return decisions, and instance-specific tax
 

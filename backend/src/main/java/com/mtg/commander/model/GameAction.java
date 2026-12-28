@@ -65,6 +65,27 @@ public class GameAction {
     @Column(name = "bottom_ids", nullable = false, columnDefinition = "text")
     private String bottomIds = "";
 
+    @Column(name = "graveyard_ids", nullable = false, columnDefinition = "text")
+    private String graveyardIds = "";
+
+    @Column(name = "search_spec", columnDefinition = "text")
+    private String searchSpec;
+
+    @Column(name = "search_primary_ids", nullable = false, columnDefinition = "text")
+    private String searchPrimaryIds = "";
+
+    @Column(name = "search_fallback_ids", nullable = false, columnDefinition = "text")
+    private String searchFallbackIds = "";
+
+    @Column(name = "search_fallback_limit", nullable = false)
+    private int searchFallbackLimit;
+
+    @Column(name = "search_request_id")
+    private Long searchRequestId;
+
+    @Column(name = "search_requester_seat")
+    private Integer searchRequesterSeat;
+
     @Column(name = "message_id")
     private Long legacyQueueMessageId;
 
@@ -100,6 +121,12 @@ public class GameAction {
 
     @Column(name = "return_to_command_zone")
     private Boolean returnToCommandZone;
+
+    @Column(name = "draw_may_be_declined", nullable = false)
+    private boolean drawMayBeDeclined;
+
+    @Column(name = "draw_result_acknowledged", nullable = false)
+    private boolean drawResultAcknowledged;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;

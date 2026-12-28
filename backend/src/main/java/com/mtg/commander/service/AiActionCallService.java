@@ -14,6 +14,7 @@ import com.mtg.commander.dto.OrchestratorDtos.ProposeTokenRequest;
 import com.mtg.commander.model.AccessScope;
 import com.mtg.commander.model.AccessRequest;
 import com.mtg.commander.model.GameSession;
+import com.mtg.commander.model.GameAction;
 import com.mtg.commander.model.PlayerGameState;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -88,6 +89,16 @@ public class AiActionCallService {
                 + "use only an action in YOUR PENDING SCRY ACTIONS. Include every inspected card exactly once, "
                 + "in desired order. The administrator already authorized this scry, so this completes it. "
                 + "Send this action alone.\n"
+                + "SURVEIL_CHOICE data: {\"actionId\":123,\"version\":0,\"keepOnTop\":[123],\"graveyard\":[124]}; "
+                + "use only an action in YOUR PENDING SURVEIL ACTIONS. Include every inspected card exactly once "
+                + "in chosen order. The administrator already authorized this surveil, so this completes it. "
+                + "Send this action alone.\n"
+                + "DRAW_CHOICE data: {\"actionId\":123,\"version\":0,\"draw\":true}; use only an action in "
+                + "YOUR PENDING DRAW OFFERS. Set draw to false to decline. Send this action alone.\n"
+                + "SEARCH_ACTION_CHOICE data: {\"actionId\":123,\"version\":0,\"cardIds\":[123]}; use only an "
+                + "action in YOUR PENDING SEARCH ACTIONS. Select up to the permitted amount from the listed "
+                + "eligible candidates. Submit the selection for a separate administrator approval; no cards move yet. "
+                + "Send this action alone.\n"
                 + "DISCARD_CHOICE data: {\"actionId\":123,\"version\":0,\"cardIds\":[123]}; use only an action "
                 + "in YOUR PENDING DISCARD ACTIONS. Choose between minimum and maximum different hand cards. "
                 + "This submits a choice; no cards move until administrator approval. Send this action alone.\n"
@@ -99,8 +110,9 @@ public class AiActionCallService {
                 + "\"sourceCardName\":\"source\",\"reason\":\"why\",\"search\":{"
                 + "\"mode\":\"FILTERED\",\"textFilter\":\"draw\",\"types\":[\"Creature\"],"
                 + "\"searchFirstHalf\":true,\"destination\":\"HAND\",\"reveal\":true,"
-                + "\"shuffle\":true,\"tapped\":false}}. Mode is FILTERED or SECTION; "
-                + "SECTION requires empty textFilter and types. For FILTERED, searchFirstHalf selects the fallback section. "
+                + "\"shuffle\":true,\"tapped\":false}}. Mode is ALL, FILTERED or SECTION; "
+                + "ALL searches the entire library without filters. SECTION requires empty textFilter and types. "
+                + "For FILTERED, searchFirstHalf selects the fallback section. "
                 + "types may be an array or a comma-separated string. "
                 + "Destinations: HAND, BATTLEFIELD, LIBRARY_TOP, LIBRARY_BOTTOM. "
                 + "If shuffled, library-top/bottom selections are placed after shuffling.\n"
@@ -168,7 +180,8 @@ public class AiActionCallService {
             String type = text(action, "type", 40);
             JsonNode data = action.path("data");
             if (actions.size() != 1 && ("USE_DRAW_LEASE".equals(type) || "MULLIGAN_REQUEST".equals(type)
-                    || "PREVIEW_LIBRARY".equals(type) || "SCRY_CHOICE".equals(type) || "DISCARD_CHOICE".equals(type)
+                    || "PREVIEW_LIBRARY".equals(type) || "SCRY_CHOICE".equals(type) || "SURVEIL_CHOICE".equals(type)
+                    || "DRAW_CHOICE".equals(type) || "DISCARD_CHOICE".equals(type)
                     || "COMMANDER_RETURN".equals(type))) {
                 throw invalid(type + " must be sent alone because it changes the game or reveals a new hand.");
             }
@@ -315,6 +328,29 @@ public class AiActionCallService {
                         cardIds(data, "keepOnTop"), cardIds(data, "bottom"));
                 yield "Scry completed; the library now has the chosen top and bottom order.";
             }
+            case "SURVEIL_CHOICE" -> {
+                requireFields(data, Set.of("actionId", "version", "keepOnTop", "graveyard"));
+                scries.aiChoice(seat, longInteger(data, "actionId"), nonnegativeInteger(data, "version"),
+                        cardIds(data, "keepOnTop"), cardIds(data, "graveyard"), GameAction.Type.SURVEIL);
+                yield "Surveil completed; cards were kept on top or moved to the graveyard in the chosen order.";
+            }
+            case "DRAW_CHOICE" -> {
+                requireFields(data, Set.of("actionId", "version", "draw"));
+                if (!data.path("draw").isBoolean()) {
+                    throw invalid("draw must be true or false.");
+                }
+                DrawActionService.View result = leases.drawChoice(seat, longInteger(data, "actionId"),
+                        nonnegativeInteger(data, "version"), data.path("draw").booleanValue());
+                if (GameAction.State.COMPLETED.name().equals(result.state())) {
+                    String cards = result.drawnCards().isEmpty() ? ""
+                            : " Cards drawn: ||" + String.join(", ", result.drawnCards().stream()
+                                    .map(DrawActionService.Card::name).toList()) + "||.";
+                    yield "Accepted the draw offer and drew " + result.amount() + " card(s)." + cards;
+                }
+                yield data.path("draw").booleanValue()
+                        ? "The draw offer expired before resolution; no cards were drawn."
+                        : "Declined the draw offer.";
+            }
             case "DISCARD_CHOICE" -> {
                 requireFields(data, Set.of("actionId", "version", "cardIds"));
                 discards.select(activeGames.getActiveGame().getSlotKey(), seat, longInteger(data, "actionId"),
@@ -331,17 +367,26 @@ public class AiActionCallService {
                                 data.path("returnToCommandZone").booleanValue(), null));
                 yield "Commander return choice completed.";
             }
+            case "SEARCH_ACTION_CHOICE" -> {
+                requireFields(data, Set.of("actionId", "version", "cardIds"));
+                leases.chooseSearchAction(seat, longInteger(data, "actionId"),
+                        nonnegativeInteger(data, "version"), cardIds(data, "cardIds"));
+                yield "Search selection awaits administrator approval.";
+            }
             case "SEARCH_CHOICE" -> {
                 requireFields(data, Set.of("leaseId", "cardIds"));
-                yield "Search choice proposal " + proposals.proposeSearchChoice(seat, longInteger(data, "leaseId"),
-                        cardIds(data, "cardIds")).decisionId() + " awaits administrator review.";
+                yield "Shared search action " + leases.submitSearchChoice(seat, longInteger(data, "leaseId"),
+                        cardIds(data, "cardIds")).getId() + " awaits administrator review.";
             }
             case "USE_DRAW_LEASE" -> {
                 requireFields(data, Set.of("leaseId", "amount"));
                 long leaseId = longInteger(data, "leaseId");
                 int amount = integer(data, "amount");
                 AiLeaseService.ResolutionResult result = leases.resolveDraw(leaseId, seat, amount);
-                yield "Approved draw lease " + result.leaseId() + " moved " + result.cardsMoved() + " card(s).";
+                String drawn = result.drawnCardNames().isEmpty() ? ""
+                        : " Drawn cards: ||" + String.join(", ", result.drawnCardNames()) + "||.";
+                yield "Approved draw lease " + result.leaseId() + " moved " + result.cardsMoved() + " card(s)."
+                        + drawn;
             }
             case "MULLIGAN_REQUEST" -> {
                 requireFields(data, Set.of());

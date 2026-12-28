@@ -358,22 +358,6 @@ public class ActionProposalService {
                 "Library choice submitted for admin review", response.createdAt());
     }
 
-    @Transactional
-    public ActionProposalResponse proposeSearchChoice(int playerSeat, long leaseId, List<Long> cardIds) {
-        AiLeaseService.SearchChoice choice = leases.validateSearchChoice(leaseId, playerSeat, cardIds);
-        String cards = choice.cards().stream().map(card -> card.instanceId() + ": " + card.name())
-                .collect(java.util.stream.Collectors.joining(", "));
-        CreateDecisionResponse response = orchestratorService.createSearchDecision(new CreateDecisionRequest(
-                playerSeat, DecisionQueueItem.TYPE_PLAYER_ACTION, "Search player " + choice.targetSeat()
-                + "'s library; destination: " + choice.options().destination()
-                + "; reveal: " + choice.options().reveal() + "; shuffle: " + choice.options().shuffle()
-                + "; tapped: " + choice.options().tapped() + "; selected in order: " + cards));
-        setActionPayload(response.decisionId(), Map.of("action", "SEARCH_CHOICE", "leaseId", leaseId,
-                "use", choice.use(), "cards", cardIds));
-        return new ActionProposalResponse(response.decisionId(), "PENDING_ADMIN_REVIEW",
-                "Search choice submitted for admin review", response.createdAt());
-    }
-
     /**
      * Approve an action proposal (called by admin).
      */
@@ -446,16 +430,6 @@ public class ActionProposalService {
                     leases.executeLibraryChoice(leaseId, player.getPlayerId(), use, keep, other);
                 } catch (IOException | IllegalArgumentException exception) {
                     throw new IllegalStateException("The stored library choice is invalid.", exception);
-                }
-            }
-            case "SEARCH_CHOICE" -> {
-                try {
-                    long leaseId = payload.required("leaseId").longValue();
-                    int use = payload.required("use").intValue();
-                    List<Long> cards = objectMapper.readerForListOf(Long.class).readValue(payload.required("cards"));
-                    leases.executeSearchChoice(leaseId, player.getPlayerId(), use, cards);
-                } catch (IOException | IllegalArgumentException exception) {
-                    throw new IllegalStateException("The stored search choice is invalid.", exception);
                 }
             }
             case "ADD_COUNTERS" -> battlefield.addCountersToCard(game.getSlotKey(),

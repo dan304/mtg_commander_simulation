@@ -87,11 +87,6 @@ public class OrchestratorService {
         return response;
     }
 
-    @Transactional
-    CreateDecisionResponse createSearchDecision(CreateDecisionRequest request) {
-        return createDecision(request, null, 30000);
-    }
-
     private CreateDecisionResponse createDecision(CreateDecisionRequest request, String expectedSlotKey, int maxReasonLength) {
         GameSession game = activeGames.getActiveGame();
         if (expectedSlotKey != null && !expectedSlotKey.equals(game.getSlotKey())) {

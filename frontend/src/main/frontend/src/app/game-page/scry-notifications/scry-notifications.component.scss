@@ -1,0 +1,28 @@
+.scry-notifications {
+  display: contents;
+}
+
+.scry-toast {
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.scry-toast span {
+  display: block;
+  margin-top: 4px;
+}
+
+.scry-dialog {
+  width: min(800px, 100%);
+}
+
+.scry-confirm {
+  background: #188548;
+}
+
+.scry-error {
+  padding: 8px;
+  border-radius: 4px;
+  background: #fff3f3;
+  color: #a00000;
+}

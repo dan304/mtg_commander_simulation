@@ -36,7 +36,7 @@ public class LibrarySearchService {
 
     public Spec validate(Spec spec) {
         if (spec == null || spec.mode() == null || spec.destination() == null
-                || !Set.of("FILTERED", "SECTION").contains(spec.mode())
+                || !Set.of("ALL", "FILTERED", "SECTION").contains(spec.mode())
                 || !Set.of("HAND", "BATTLEFIELD", "LIBRARY_TOP", "LIBRARY_BOTTOM").contains(spec.destination())
                 || spec.searchFirstHalf() == null || spec.reveal() == null || spec.shuffle() == null
                 || spec.tapped() == null || (spec.tapped() && !"BATTLEFIELD".equals(spec.destination()))) {
@@ -47,8 +47,8 @@ public class LibrarySearchService {
         if (text.length() > 255 || names.size() > 30 || names.stream().anyMatch(value ->
                 value == null || value.isBlank() || value.length() > 100)
                 || ("FILTERED".equals(spec.mode()) && text.isEmpty() && names.isEmpty())
-                || ("SECTION".equals(spec.mode()) && (!text.isEmpty() || !names.isEmpty()))) {
-            throw invalid("A filtered search needs text and/or card types; a section search cannot have filters.");
+        || (!"FILTERED".equals(spec.mode()) && (!text.isEmpty() || !names.isEmpty()))) {
+            throw invalid("Choose ALL, FILTERED with filters, or SECTION without filters.");
         }
         return new Spec(spec.mode(), text, names.stream().map(String::trim).toList(), spec.searchFirstHalf(),
                 spec.destination(), spec.reveal(), spec.shuffle(), spec.tapped());
@@ -81,10 +81,13 @@ public class LibrarySearchService {
     }
 
     public Candidates candidates(List<GameCardInstance> library, Spec spec, Eligibility eligibility, int maxAmount) {
+        List<GameCardInstance> eligible = library.stream().filter(card -> matchesEligibility(card, eligibility)).toList();
+        if ("ALL".equals(spec.mode())) {
+            return new Candidates(eligible, List.of(), 0);
+        }
         int split = Math.min(library.size(), Math.max(40, (library.size() + 1) / 2));
         List<GameCardInstance> section = spec.searchFirstHalf()
                 ? library.subList(0, split) : library.subList(split, library.size());
-        List<GameCardInstance> eligible = library.stream().filter(card -> matchesEligibility(card, eligibility)).toList();
         if ("SECTION".equals(spec.mode())) {
             return new Candidates(section.stream().filter(card -> matchesEligibility(card, eligibility)).toList(),
                     List.of(), 0);

@@ -7,8 +7,8 @@ import { providePrimeNG } from 'primeng/config';
 import { DialogModule } from 'primeng/dialog';
 import { PasswordModule } from 'primeng/password';
 
-import { AppComponent } from './app.component';
-import { HomeComponent } from './home.component';
+import { AppComponent } from './app-shell/app.component';
+import { HomeComponent } from './home/home.component';
 import { GamePageComponent } from './game-page/game-page.component';
 import { DatabaseOverviewComponent } from './database-overview/database-overview.component';
 import { CardAreaPreviewComponent } from './card-area-preview/card-area-preview.component';
@@ -23,6 +23,8 @@ import { EndpointsOverviewModule } from './endpoints-overview/endpoints-overview
 import { EndpointsOverviewComponent } from './endpoints-overview/endpoints-overview.component';
 import { ActiveGameAdministrationComponent } from './active-game-administration/active-game-administration.component';
 import { ActiveGameAdministrationModule } from './active-game-administration/active-game-administration.module';
+import { GameToastsModule } from './shared/game-toasts/game-toasts.module';
+import { MessageService } from 'primeng/api';
 
 const routes: Routes = [
   { path: '', component: HomeComponent },
@@ -42,6 +44,7 @@ const routes: Routes = [
   ],
   imports: [
     BrowserModule,
+    GameToastsModule,
     FormsModule,
     DialogModule,
     PasswordModule,
@@ -55,6 +58,7 @@ const routes: Routes = [
     RouterModule.forRoot(routes)
   ],
   providers: [
+    MessageService,
     provideHttpClient(withInterceptorsFromDi()),
     providePrimeNG({
       theme: {

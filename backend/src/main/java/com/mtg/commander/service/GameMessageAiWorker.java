@@ -93,6 +93,47 @@ public class GameMessageAiWorker {
         }
     }
 
+    @Async("aiMessageExecutor")
+    public void inform(long messageId, long gameId, int seat, String model, String prompt) {
+        boolean completed = false;
+        try {
+            ollama.generate(model, prompt);
+            completed = Boolean.TRUE.equals(transactions.execute(status -> {
+                GameSession game = activeGames.activeGameForUpdate()
+                        .orElseThrow(() -> new IllegalStateException("There is no active game."));
+                if (!Long.valueOf(gameId).equals(game.getId())) {
+                    throw new IllegalStateException("The active game changed while the AI was receiving information.");
+                }
+                GameMessage message = repository.findForUpdate(messageId, gameId).orElse(null);
+                if (message == null || message.getAiResponseStatus() != GameMessage.AiResponseStatus.PENDING
+                        || message.getStatus() != GameMessage.Status.SENT || message.isResponseRequired()) {
+                    LOG.info("Discarded stale AI information delivery for message {}", messageId);
+                    return false;
+                }
+                if (message.getSender() != GameMessage.Participant.ADMIN
+                        || message.getRecipient() != GameMessage.Participant.player(seat)
+                        || seats.listSeats().stream().noneMatch(entry -> entry.seat() == seat && !entry.human())) {
+                    throw new IllegalStateException("The target seat is no longer AI-controlled.");
+                }
+                message.setAiResponseStatus(GameMessage.AiResponseStatus.COMPLETED);
+                return true;
+            }));
+        } catch (Exception exception) {
+            LOG.error("AI information delivery for message {} failed", messageId, exception);
+            String reason = exception instanceof ResponseStatusException
+                    ? ((ResponseStatusException) exception).getReason() : exception.getMessage();
+            fail(messageId, gameId, reason == null || reason.isBlank()
+                    ? "AI information delivery failed. Check the server logs." : reason);
+        }
+        if (completed) {
+            try {
+                conversations.triggerSummarizationIfNeeded(gameId, seat);
+            } catch (RuntimeException exception) {
+                LOG.error("Could not check the conversation summary for game {} seat {}", gameId, seat, exception);
+            }
+        }
+    }
+
     public void fail(long messageId, long gameId, String reason) {
         transactions.executeWithoutResult(status -> {
             GameMessage message = repository.findForUpdate(messageId, gameId).orElse(null);

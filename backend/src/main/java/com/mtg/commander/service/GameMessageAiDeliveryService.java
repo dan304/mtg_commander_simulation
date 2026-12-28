@@ -72,7 +72,7 @@ public class GameMessageAiDeliveryService {
             GameSession game = activeGame(slotKey);
             GameMessage message = repository.findForUpdate(id, game.getId())
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Message not found."));
-            if (!message.isResponseRequired() || message.getSender() != GameMessage.Participant.ADMIN
+            if (message.getSender() != GameMessage.Participant.ADMIN
                     || message.getStatus() != GameMessage.Status.SENT
                     || (retry ? message.getAiResponseStatus() != GameMessage.AiResponseStatus.FAILED
                         : message.getAiResponseStatus() != null)) {
@@ -100,8 +100,13 @@ public class GameMessageAiDeliveryService {
         }
         if (delivery.model() != null) {
             try {
-                worker.process(delivery.message().getId(), delivery.gameId(), delivery.seat(),
-                        delivery.model(), delivery.prompt());
+                if (delivery.message().isResponseRequired()) {
+                    worker.process(delivery.message().getId(), delivery.gameId(), delivery.seat(),
+                            delivery.model(), delivery.prompt());
+                } else {
+                    worker.inform(delivery.message().getId(), delivery.gameId(), delivery.seat(),
+                            delivery.model(), delivery.prompt());
+                }
             } catch (TaskRejectedException exception) {
                 worker.fail(delivery.message().getId(), delivery.gameId(),
                         "The AI message queue is full. Retry the response.");

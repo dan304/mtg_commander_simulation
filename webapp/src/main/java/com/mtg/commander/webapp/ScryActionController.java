@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/admin/actions/scry")
+@RequestMapping("/api/admin/actions")
 public class ScryActionController {
     private final ScryActionService scries;
     private final GameActionRepository actions;
@@ -26,10 +26,20 @@ public class ScryActionController {
         this.access = access;
     }
 
-    @PostMapping
+    @PostMapping("/scry")
     public HumanScryService.View start(@RequestBody HumanScryService.Start request) {
         access.authorizeAdminMutation("start a scry");
-        HumanScryService.View result = scries.start(request);
+        return start(request, GameAction.Type.SCRY);
+    }
+
+    @PostMapping("/surveil")
+    public HumanScryService.View startSurveil(@RequestBody HumanScryService.Start request) {
+        access.authorizeAdminMutation("start a surveil");
+        return start(request, GameAction.Type.SURVEIL);
+    }
+
+    private HumanScryService.View start(HumanScryService.Start request, GameAction.Type type) {
+        HumanScryService.View result = scries.start(request, type);
         GameAction action = actions.findById(result.id()).orElseThrow();
         delivery.deliverExisting(request.slotKey(), action.getGameMessageId());
         return result;

@@ -1,5 +1,5 @@
 import { Component, HostListener, OnDestroy, OnInit, ViewChild } from '@angular/core';
-import { EMPTY, Subject, Subscription, catchError, forkJoin, map, merge, of, switchMap, timer } from 'rxjs';
+import { EMPTY, Observable, Subject, Subscription, catchError, forkJoin, map, merge, of, switchMap, timer } from 'rxjs';
 import { ActiveSessionService, ActiveSessionState } from '../../services/ActiveSessionService';
 import { SharedService } from '../shared.service';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -21,10 +21,13 @@ import type { TokenStackActionEvent } from '../shared/card-detail-viewer/card-de
 import type { NewSaveConfiguration } from './game-header-footer/game-header-footer.component';
 import { GameMenuService } from '../game-menu.service';
 import { ActiveGameAdministrationApiService } from '../../services/ActiveGameAdministrationApiService';
-import { ScryNotificationsComponent } from './scry-notifications.component';
+import { ScryNotificationsComponent } from './scry-notifications/scry-notifications.component';
+import { DrawActionApiService, DrawActionView } from '../../services/DrawActionApiService';
+import { SearchActionApiService, SearchActionResult } from '../../services/SearchActionApiService';
 import { PlayerControlService, PlayerInteractionAction, PlayerInteractionRequest, PlayerInteractionResult } from '../../services/PlayerControlService';
+import { isExpectedEmptyNotificationError } from '../shared/game-notification.directive';
 
-type PlayerInteraction = 'draw' | 'poison' | 'commander-damage' | 'life' | 'hand' | 'scry' | 'surveil';
+type PlayerInteraction = 'draw' | 'poison' | 'commander-damage' | 'life' | 'hand' | 'scry' | 'surveil' | 'search';
 type TopCardDestination = 'top' | 'bottom' | 'graveyard';
 
 interface PendingCardMove extends CardDragStartedEvent {
@@ -39,7 +42,8 @@ interface PendingCardMove extends CardDragStartedEvent {
   standalone: false
 })
 export class GamePageComponent implements OnInit, OnDestroy {
-  @ViewChild(ScryNotificationsComponent) scryNotifications?: ScryNotificationsComponent;
+  @ViewChild('scryNotifications') scryNotifications?: ScryNotificationsComponent;
+  @ViewChild('surveilNotifications') surveilNotifications?: ScryNotificationsComponent;
   title: string = 'Commander Game';
   selectedCard: Card | null = null;
   battlefieldCards: Card[] = [];
@@ -54,7 +58,17 @@ export class GamePageComponent implements OnInit, OnDestroy {
   loadedSlot = '';
   gameStateVersion = 0;
   gameStateError = '';
-  gameStateStatus = '';
+  private gameStateStatusText = '';
+  gameStateStatusSeverity: 'info' | 'success' = 'info';
+
+  get gameStateStatus(): string {
+    return this.gameStateStatusText;
+  }
+
+  set gameStateStatus(value: string) {
+    this.gameStateStatusText = value;
+    this.gameStateStatusSeverity = 'info';
+  }
   isSavingGame = false;
   isLoadingGame = false;
   serverStateChanged = false;
@@ -70,6 +84,15 @@ export class GamePageComponent implements OnInit, OnDestroy {
   activeInteraction: PlayerInteraction | null = null;
   interactionAmount = 1;
   interactionError = '';
+  drawMayBeDeclined = false;
+  searchMode: 'ALL' | 'FILTERED' | 'SECTION' = 'ALL';
+  searchTextFilter = '';
+  searchTypesText = '';
+  searchFirstHalf = true;
+  searchDestination: 'HAND' | 'BATTLEFIELD' | 'LIBRARY_TOP' | 'LIBRARY_BOTTOM' = 'HAND';
+  searchReveal = false;
+  searchShuffle = true;
+  searchTapped = false;
   startingScry = false;
   submittingInteraction = false;
   handDraft: Card[] = [];
@@ -89,6 +112,7 @@ export class GamePageComponent implements OnInit, OnDestroy {
   commanderChoice: CommanderReturn | null = null;
   commanderBusy = false;
   commanderError = '';
+  commanderPollError = '';
   private readonly commanderRefresh = new Subject<void>();
   private readonly hiddenCommanderChoices = new Set<number>();
   private savedBoard = '';
@@ -104,7 +128,9 @@ export class GamePageComponent implements OnInit, OnDestroy {
     readonly gameMenu: GameMenuService,
     private readonly adminApi: ActiveGameAdministrationApiService,
     readonly playerControl: PlayerControlService,
-    private readonly sessions: ActiveSessionService
+    private readonly sessions: ActiveSessionService,
+    private readonly drawActions: DrawActionApiService,
+    private readonly searchActions: SearchActionApiService
   ) {}
 
   toggleExpanded(player: Player): void {
@@ -155,8 +181,13 @@ export class GamePageComponent implements OnInit, OnDestroy {
         const seats = this.players.filter(player => player.humanPlayer && this.playerControl.canUseSeat(player.playerId));
         return (seats.length ? forkJoin(seats.map(player => this.gameStateApi.pendingCommanderReturns(slot, player.playerId)))
           .pipe(map(results => results.flat())) : of([])).pipe(catchError(error => {
-          this.commanderError = this.getRequestError(error, 'Could not load commander return choices.');
-          if ([401, 403, 404, 409].includes(error.status)) {
+          if (slot !== this.scrySlotKey || key !== this.interactionKey || !this.interactionsAvailable) {
+            return EMPTY;
+          }
+          this.commanderPollError = isExpectedEmptyNotificationError(error,
+            this.commanderReturns.length > 0 || !!this.commanderChoice)
+            ? '' : this.getRequestError(error, 'Could not load commander return choices.');
+          if ([401, 403, 404, 409].includes(error?.status)) {
             this.commanderChoice = null;
             this.commanderReturns = [];
           }
@@ -165,6 +196,7 @@ export class GamePageComponent implements OnInit, OnDestroy {
       })
     ).subscribe(actions => {
       if (this.commanderBusy) { return; }
+      this.commanderPollError = '';
       this.commanderReturns = actions;
       if (this.commanderChoice) {
         this.commanderChoice = actions.find(action => action.id === this.commanderChoice?.id) ?? null;
@@ -472,6 +504,7 @@ export class GamePageComponent implements OnInit, OnDestroy {
     if (this.interactionKey !== (state.interactionKey ?? null)) {
       this.commanderChoice = null;
       this.commanderReturns = [];
+      this.commanderPollError = '';
       this.hiddenCommanderChoices.clear();
     }
     this.canConfirmSession = this.isLoadingGame || this.isSavingGame;
@@ -534,6 +567,10 @@ export class GamePageComponent implements OnInit, OnDestroy {
   onDiscardChanged(): void {
     this.serverStateChanged = true;
     this.gameStateError = 'Discard or hand limit updated. Reload the saved game before changing the board.';
+  }
+
+  onDrawChanged(): void {
+    this.refreshActiveBoard();
   }
 
   private markActiveSlot(slotKey: string | null): void {
@@ -994,6 +1031,15 @@ export class GamePageComponent implements OnInit, OnDestroy {
         ? player.poisonCounters
         : 1;
     this.interactionError = '';
+    this.drawMayBeDeclined = false;
+    this.searchMode = 'ALL';
+    this.searchTextFilter = '';
+    this.searchTypesText = '';
+    this.searchFirstHalf = true;
+    this.searchDestination = 'HAND';
+    this.searchReveal = false;
+    this.searchShuffle = true;
+    this.searchTapped = false;
     this.selectedDeckCard = player.deck[0] ?? null;
     this.interactionPreviewCards = [];
     this.interactionCardDestinations = [];
@@ -1008,7 +1054,7 @@ export class GamePageComponent implements OnInit, OnDestroy {
         player.commanderDamageByPlayerId[this.commanderDamageSourcePlayerId] ?? 0;
     }
 
-    if ((interaction === 'scry' && !player.humanPlayer) || interaction === 'surveil') {
+    if (interaction === 'scry' && !player.humanPlayer) {
       this.refreshTopCardPreview();
     }
   }
@@ -1022,6 +1068,7 @@ export class GamePageComponent implements OnInit, OnDestroy {
     case 'hand': return 'Edit Hand';
     case 'scry': return 'Scry';
     case 'surveil': return 'Surveil';
+    case 'search': return 'Search in Deck';
     default: return 'Player Interaction';
     }
   }
@@ -1041,7 +1088,7 @@ export class GamePageComponent implements OnInit, OnDestroy {
 
   floatingManaText(player: Player): string {
     return Object.entries(player.floatingMana).filter(([, amount]) => amount > 0)
-      .map(([colour, amount]) => `${colour}: ${amount}`).join(', ') || 'Empty';
+      .map(([colour, amount]) => `${colour}: ${amount}`).join(', ');
   }
 
   selectCommander(player: Player): void {
@@ -1066,40 +1113,28 @@ export class GamePageComponent implements OnInit, OnDestroy {
       this.interactionError = 'This player seat is not available.';
       return;
     }
+    if (this.activeInteraction === 'draw') {
+      this.submitDraw(player);
+      return;
+    }
+    if (this.activeInteraction === 'surveil') {
+      this.sendSurveil(player);
+      return;
+    }
+    if (this.activeInteraction === 'search') {
+      this.sendSearch(player);
+      return;
+    }
     if (this.playerControl.needsPlayerWorkflow(player.playerId)) {
       const actions: Record<PlayerInteraction, PlayerInteractionAction> = {
         draw: 'DRAW', poison: 'SET_POISON', 'commander-damage': 'SET_COMMANDER_DAMAGE',
-        life: 'SET_LIFE', hand: 'EDIT_HAND', scry: 'SCRY', surveil: 'SURVEIL'
+        life: 'SET_LIFE', hand: 'EDIT_HAND', scry: 'SCRY', surveil: 'SURVEIL', search: 'SEARCH_IN_DECK'
       };
       this.sendPlayerInteraction(player, actions[this.activeInteraction]);
       return;
     }
 
     switch (this.activeInteraction) {
-    case 'draw': {
-      const amount = this.getInteractionAmount(1, 999);
-      if (amount === null) {
-        return;
-      }
-      const drawCount = Math.min(amount, player.deck.length);
-      if (drawCount === 0) {
-        this.interactionError = 'There are no cards left in this player’s deck.';
-        return;
-      }
-      for (let i = 0; i < drawCount; i++) {
-        const card = player.deck.shift();
-        if (card) {
-          player.hand.push(card);
-        }
-      }
-      this.refreshPlayableCardHints();
-      if (drawCount < amount) {
-        this.interactionError = `Only ${drawCount} card(s) were available in the deck.`;
-        return;
-      }
-      this.closeInteraction();
-      return;
-    }
     case 'poison': {
       const amount = this.getInteractionAmount(0, 999);
       if (amount === null) {
@@ -1142,14 +1177,60 @@ export class GamePageComponent implements OnInit, OnDestroy {
         this.closeInteraction();
       }
       return;
-    case 'surveil':
-      if (this.applyTopCardAction(player, this.activeInteraction)) {
-        this.closeInteraction();
-      }
-      return;
     case 'hand':
       return;
     }
+  }
+
+  private submitDraw(player: Player): void {
+    if (this.submittingInteraction) {return;}
+    if (!this.scrySlotKey) {
+      this.interactionError = 'Load a saved active game before requesting a draw.';
+      return;
+    }
+    if (player.deck.some(card => card.gameInstanceId === null)) {
+      this.interactionError = 'Save the game before requesting a draw.';
+      return;
+    }
+    const amount = this.getInteractionAmount(1, 999);
+    if (amount === null) {return;}
+    const request = {
+      slotKey: this.loadedSlot,
+      gameVersion: this.gameStateVersion,
+      seat: player.playerId,
+      amount,
+      mayDraw: this.playerControl.admin() && this.drawMayBeDeclined
+    };
+    this.submittingInteraction = true;
+    this.interactionError = '';
+    const request$: Observable<DrawActionView | void> = this.playerControl.admin()
+      ? this.drawActions.startAdmin(request)
+      : this.playerControl.playerSeat() === player.playerId
+        ? this.drawActions.requestLease({ slotKey: request.slotKey, seat: request.seat, amount })
+        : this.drawActions.drawDirectly({ ...request, mayDraw: false });
+    request$.subscribe({
+      next: result => {
+        this.submittingInteraction = false;
+        if (this.loadedSlot !== request.slotKey) {return;}
+        this.closeInteraction();
+        if (this.playerControl.admin()) {
+          this.gameStateStatus = request.mayDraw ? 'Draw offer sent to the player.'
+            : 'Draw action completed.';
+        } else if (this.playerControl.playerSeat() === player.playerId) {
+          this.gameStateStatus = 'Draw lease request sent to the administrator.';
+        } else {
+          this.gameStateStatus = 'Draw action completed.';
+        }
+        if (result && result.state === 'COMPLETED') {
+          this.gameStateStatusSeverity = 'success';
+          this.refreshActiveBoard();
+        }
+      },
+      error: error => {
+        this.submittingInteraction = false;
+        this.interactionError = this.getRequestError(error, 'Could not submit the draw action.');
+      }
+    });
   }
 
   private sendHumanScry(player: Player): void {
@@ -1174,6 +1255,31 @@ export class GamePageComponent implements OnInit, OnDestroy {
         this.startingScry = false;
         if (this.loadedSlot === slot && this.interactionPlayer === player) {
           this.interactionError = this.getRequestError(error, 'Could not send the scry action.');
+        }
+      }
+    });
+  }
+
+  private sendSurveil(player: Player): void {
+    const amount = this.getInteractionAmount(1, 999);
+    if (amount === null || this.startingScry) { return; }
+    if (!this.surveilNotifications || !this.scrySlotKey) {
+      this.interactionError = 'Load a saved active game before starting a surveil.';
+      return;
+    }
+    const slot = this.loadedSlot;
+    this.startingScry = true;
+    this.surveilNotifications.start(player, amount, this.gameStateVersion).subscribe({
+      next: () => {
+        this.startingScry = false;
+        if (this.loadedSlot === slot && this.interactionPlayer === player && this.activeInteraction === 'surveil') {
+          this.closeInteraction();
+        }
+      },
+      error: error => {
+        this.startingScry = false;
+        if (this.loadedSlot === slot && this.interactionPlayer === player) {
+          this.interactionError = this.getRequestError(error, 'Could not send the surveil action.');
         }
       }
     });
@@ -1205,6 +1311,67 @@ export class GamePageComponent implements OnInit, OnDestroy {
     }
     player.deck = result.libraryIds.map(id => cards.get(id)!);
     this.gameStateVersion = result.gameVersion;
+    this.gameStateStatus = 'Scry completed.';
+    this.gameStateStatusSeverity = 'success';
+  }
+
+  onSurveilCompleted(result: {
+    slotKey: string; seat: number; previousGameVersion: number; gameVersion: number;
+    libraryIds: number[]; graveyardIds?: number[];
+  }): void {
+    if (result.slotKey !== this.loadedSlot) { return; }
+    const player = this.players.find(candidate => candidate.playerId === result.seat);
+    const cards = new Map([...(player?.deck ?? []), ...(player?.graveyard ?? [])]
+      .map(card => [card.gameInstanceId, card]));
+    const ids = [...result.libraryIds, ...(result.graveyardIds ?? [])];
+    if (!player || !result.graveyardIds || ids.length !== cards.size || new Set(ids).size !== ids.length
+        || ids.some(id => !cards.has(id)) || this.gameStateVersion !== result.previousGameVersion) {
+      this.serverStateChanged = true;
+      this.gameStateError = 'Surveil completed, but the local game changed. Reload the game before saving.';
+      return;
+    }
+    player.deck = result.libraryIds.map(id => cards.get(id)!);
+    player.graveyard = result.graveyardIds.map(id => cards.get(id)!);
+    this.gameStateVersion = result.gameVersion;
+    this.gameStateStatus = 'Surveil completed.';
+    this.gameStateStatusSeverity = 'success';
+    this.refreshPlayableCardHints();
+  }
+
+  onSearchCompleted(result: SearchActionResult & { slotKey: string }): void {
+    if (result.slotKey !== this.loadedSlot) {return;}
+    const player = this.players.find(candidate => candidate.playerId === result.seat);
+    const currentCards = [
+      ...(player?.deck ?? []), ...(player?.hand ?? []),
+      ...(player?.battlefield ?? []), ...(player?.lands ?? [])
+    ];
+    const cards = new Map<number, Card>();
+    for (const card of currentCards) {
+      if (card.gameInstanceId === null || cards.has(card.gameInstanceId)) {
+        this.serverStateChanged = true;
+        this.gameStateError = 'Search completed, but local card identities are incomplete. Reload the game before saving.';
+        return;
+      }
+      cards.set(card.gameInstanceId, card);
+    }
+    const zones = [result.libraryIds, result.handIds, result.battlefieldIds, result.landIds];
+    const ids = zones.flat();
+    if (!player || this.gameStateVersion !== result.previousGameVersion
+        || ids.length !== cards.size || new Set(ids).size !== ids.length
+        || ids.some(id => !cards.has(id))) {
+      this.serverStateChanged = true;
+      this.gameStateError = 'Search completed, but the local game changed. Reload it before saving.';
+      return;
+    }
+    player.deck = result.libraryIds.map(id => cards.get(id)!);
+    player.hand = result.handIds.map(id => cards.get(id)!);
+    player.battlefield = result.battlefieldIds.map(id => cards.get(id)!);
+    player.lands = result.landIds.map(id => cards.get(id)!);
+    this.gameStateVersion = result.gameVersion;
+    this.gameStateStatus = 'Search completed.';
+    this.gameStateStatusSeverity = 'success';
+    this.refreshBattlefieldCards();
+    this.refreshPlayableCardHints();
   }
 
   refreshTopCardPreview(): void {
@@ -1318,6 +1485,9 @@ export class GamePageComponent implements OnInit, OnDestroy {
       request.newHandIds = newHandIds;
       request.newLibraryIds = newLibraryIds;
     }
+    if (action === 'SEARCH_IN_DECK') {
+      request.searchOptions = this.searchOptions();
+    }
     this.submittingInteraction = true;
     this.interactionError = '';
     const snapshot = {
@@ -1331,19 +1501,102 @@ export class GamePageComponent implements OnInit, OnDestroy {
         if (this.loadedSlot !== request.slotKey) {return;}
         this.closeInteraction();
         if (result.status === 'PENDING') {
-          this.gameStateStatus = 'Action sent for administrator approval.';
+          this.gameStateStatus = action === 'SEARCH_IN_DECK'
+            ? 'Search request sent for administrator approval.'
+            : 'Action sent for administrator approval.';
+        } else if (action === 'SEARCH_IN_DECK') {
+          this.gameStateStatus = 'Search action sent to the player.';
         } else if (this.reconcileInteraction(player, request, result, snapshot)) {
           this.gameStateStatus = 'Action completed.';
+          this.gameStateStatusSeverity = 'success';
         } else {
           this.serverStateChanged = true;
           this.gameStateStatus = 'Action completed. Reload the game to see the saved changes before saving.';
           this.gameStateError = 'The saved game changed. Reload it before making further changes or saving.';
         }
+
       },
       error: error => {
         this.submittingInteraction = false;
         this.interactionError = this.getRequestError(error, 'Could not submit the player action.');
         if (action === 'SHUFFLE') {this.gameStateError = this.interactionError;}
+      }
+    });
+  }
+
+  private searchOptions(): NonNullable<PlayerInteractionRequest['searchOptions']> {
+    return {
+      mode: this.searchMode,
+      textFilter: this.searchMode === 'FILTERED' ? this.searchTextFilter.trim() : '',
+      types: this.searchMode === 'FILTERED'
+        ? this.searchTypesText.split(',').map(type => type.trim()).filter(Boolean) : [],
+      searchFirstHalf: this.searchFirstHalf,
+      destination: this.searchDestination,
+      reveal: this.searchReveal,
+      shuffle: this.searchShuffle,
+      tapped: this.searchDestination === 'BATTLEFIELD' && this.searchTapped
+    };
+  }
+
+  private sendSearch(player: Player): void {
+    if (this.submittingInteraction) {return;}
+    if (!this.scrySlotKey) {
+      this.interactionError = 'Load a saved active game before starting a search.';
+      return;
+    }
+    if (player.deck.some(card => card.gameInstanceId === null)) {
+      this.interactionError = 'Save the game before requesting a search.';
+      return;
+    }
+    if (this.getInteractionAmount(1, 999) === null) {return;}
+    if (this.searchMode === 'FILTERED' && !this.searchTextFilter.trim()
+        && !this.searchTypesText.split(',').some(type => type.trim())) {
+      this.interactionError = 'Enter a card-text filter or at least one card type.';
+      return;
+    }
+    if (this.playerControl.admin()) {
+      const request = {
+        slotKey: this.loadedSlot,
+        gameVersion: this.gameStateVersion,
+        seat: player.playerId,
+        amount: this.interactionAmount,
+        options: this.searchOptions(),
+        libraryIds: player.deck.map(card => card.gameInstanceId)
+          .filter((id): id is number => id !== null)
+      };
+      this.submittingInteraction = true;
+      this.searchActions.startAdmin(request).subscribe({
+        next: () => {
+          this.submittingInteraction = false;
+          if (this.loadedSlot === request.slotKey) {
+            this.closeInteraction();
+            this.gameStateStatus = 'Search action sent to the player.';
+          }
+        },
+        error: error => {
+          this.submittingInteraction = false;
+          this.interactionError = this.getRequestError(error, 'Could not start the search action.');
+        }
+      });
+      return;
+    }
+    const request = {
+      slotKey: this.loadedSlot, gameVersion: this.gameStateVersion, seat: player.playerId,
+      amount: this.interactionAmount, options: this.searchOptions(),
+      libraryIds: player.deck.map(card => card.gameInstanceId).filter((id): id is number => id !== null)
+    };
+    this.submittingInteraction = true;
+    this.searchActions.request(request).subscribe({
+      next: () => {
+        this.submittingInteraction = false;
+        if (this.loadedSlot === request.slotKey) {
+          this.closeInteraction();
+          this.gameStateStatus = 'Search lease request sent to the administrator.';
+        }
+      },
+      error: error => {
+        this.submittingInteraction = false;
+        this.interactionError = this.getRequestError(error, 'Could not request the search lease.');
       }
     });
   }

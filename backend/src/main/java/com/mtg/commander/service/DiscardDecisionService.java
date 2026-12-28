@@ -25,27 +25,18 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 
 @Service
-public class DiscardDecisionService {
+public class DiscardDecisionService extends GameActionService {
     private static final List<GameAction.State> PENDING = List.of(GameAction.State.PROPOSED,
             GameAction.State.RESPONDED);
-    private final ActiveGameService activeGames;
-    private final GameActionRepository actions;
-    private final GameMessageService messages;
     private final GameMessageRepository messageRecords;
-    private final EntityManager entityManager;
-    private final Clock clock;
     private final ApplicationEventPublisher events;
     private final CommanderReturnService commanders;
 
     public DiscardDecisionService(ActiveGameService activeGames, GameActionRepository actions,
             GameMessageService messages, GameMessageRepository messageRecords, EntityManager entityManager, Clock clock,
             ApplicationEventPublisher events, CommanderReturnService commanders) {
-        this.activeGames = activeGames;
-        this.actions = actions;
-        this.messages = messages;
+        super(activeGames, actions, messages, entityManager, clock);
         this.messageRecords = messageRecords;
-        this.entityManager = entityManager;
-        this.clock = clock;
         this.events = events;
         this.commanders = commanders;
     }
@@ -67,7 +58,7 @@ public class DiscardDecisionService {
                 || request.reason() == null || request.reason().isBlank() || request.reason().length() > 3500) {
             throw bad("A player, valid discard range and reason are required.");
         }
-        GameSession game = lockGame(request.slotKey());
+        GameSession game = lockActiveGame(request.slotKey());
         if (game.getVersion() != request.gameVersion()) {
             throw conflict("The game changed. Reload it before requesting a discard.");
         }
@@ -86,21 +77,15 @@ public class DiscardDecisionService {
             String reason, Integer cleanupTurn) {
         String amount = minimum == maximum ? Integer.toString(minimum)
                 : minimum + " to " + maximum;
-        GameMessage message = messages.send(game.getSlotKey(), GameMessage.Participant.ADMIN,
-                GameMessage.Participant.player(player.getPlayerId()),
-                "Choose " + amount + " card(s) to discard. " + reason.trim(), null);
-        GameAction action = new GameAction();
-        action.setGameSessionId(game.getId());
-        action.setPlayerSeat(player.getPlayerId());
-        action.setType(GameAction.Type.DISCARD);
-        action.setState(GameAction.State.PROPOSED);
-        action.setMinimumAmount(minimum);
-        action.setAmount(maximum);
-        action.setPreviewIds(encode(ids(player.getHand())));
-        action.setGameMessageId(message.getId());
-        action.setCreatedAt(clock.instant());
-        action.setCleanupTurn(cleanupTurn);
-        actions.saveAndFlush(action);
+        GameMessage message = sendActionMessage(game, player.getPlayerId(),
+                "Choose " + amount + " card(s) to discard. " + reason.trim());
+        GameAction action = createAction(game, player, GameAction.Type.DISCARD, GameAction.State.PROPOSED,
+                maximum, created -> {
+                    created.setMinimumAmount(minimum);
+                    created.setPreviewIds(encode(ids(player.getHand())));
+                    created.setGameMessageId(message.getId());
+                    created.setCleanupTurn(cleanupTurn);
+                });
         if (cleanupTurn != null) {
             events.publishEvent(new Requested(game.getSlotKey(), message.getId()));
         }
@@ -187,7 +172,7 @@ public class DiscardDecisionService {
         if (limit == null || (limit.maximum() != null && (limit.maximum() < 0 || limit.maximum() > 999))) {
             throw bad("Maximum hand size must be 0 to 999, or null for no maximum.");
         }
-        GameSession game = lockGame(slotKey);
+        GameSession game = lockActiveGame(slotKey);
         player(game, seat).setMaximumHandSize(limit.maximum());
         ensureCleanup(game);
         entityManager.lock(game, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
@@ -197,7 +182,7 @@ public class DiscardDecisionService {
 
     @Transactional
     public View resend(String slotKey, int seat, long id, Resolution resolution) {
-        GameSession game = lockGame(slotKey);
+        GameSession game = lockActiveGame(slotKey);
         GameAction action = find(game, seat, id);
         if (resolution == null || resolution.version() != action.getVersion()) {
             throw conflict("The discard changed.");
@@ -225,9 +210,8 @@ public class DiscardDecisionService {
         if (action.getAmount() > player(game, seat).getHand().size()) {
             throw conflict("The discard exceeds the current hand. Deny it and request a new discard.");
         }
-        GameMessage prompt = messages.send(slotKey, GameMessage.Participant.ADMIN,
-                GameMessage.Participant.player(seat), "Choose " + action.getMinimumAmount() + " to "
-                        + action.getAmount() + " card(s) to discard. Administrator requested a new choice. " + reason,
+        GameMessage prompt = sendActionMessage(slotKey, seat, "Choose " + action.getMinimumAmount() + " to "
+                + action.getAmount() + " card(s) to discard. Administrator requested a new choice. " + reason,
                 action.getResponseMessageId());
         messageRecords.findForUpdate(action.getGameMessageId(), game.getId()).orElseThrow()
                 .setStatus(GameMessage.Status.ANSWERED);
@@ -259,7 +243,7 @@ public class DiscardDecisionService {
 
     @Transactional
     public View select(String slotKey, int seat, long id, Selection selection) {
-        GameSession game = lockGame(slotKey);
+        GameSession game = lockActiveGame(slotKey);
         GameAction action = find(game, seat, id);
         if (selection == null || selection.version() != action.getVersion()
                 || action.getState() != GameAction.State.PROPOSED) {
@@ -277,7 +261,7 @@ public class DiscardDecisionService {
                 || !new HashSet<>(ids(player.getHand())).containsAll(selected)) {
             throw bad("Choose distinct cards from the current hand within the requested range.");
         }
-        GameMessage reply = messages.replyToAdminPrompt(game.getSlotKey(), seat,
+        GameMessage reply = replyToActionMessage(game.getSlotKey(), seat,
                 "Selected " + selected.size() + " card(s) to discard; administrator approval is required.",
                 action.getGameMessageId());
         action.setResponseMessageId(reply.getId());
@@ -289,7 +273,7 @@ public class DiscardDecisionService {
 
     @Transactional
     public View resolve(String slotKey, int seat, long id, Resolution resolution, boolean approve) {
-        GameSession game = lockGame(slotKey);
+        GameSession game = lockActiveGame(slotKey);
         GameAction action = find(game, seat, id);
         if (resolution == null || resolution.version() != action.getVersion()
                 || (approve && action.getState() != GameAction.State.RESPONDED)) {
@@ -339,19 +323,10 @@ public class DiscardDecisionService {
             }
         }
         action.setResolutionReason(reason);
-        messages.send(game.getSlotKey(), GameMessage.Participant.ADMIN, GameMessage.Participant.player(seat),
-                approve ? "Discard approved." : "Discard denied: " + reason, action.getResponseMessageId());
+        sendActionMessage(game.getSlotKey(), seat, approve ? "Discard approved." : "Discard denied: " + reason,
+                action.getResponseMessageId());
         actions.flush();
         return view(game, action);
-    }
-
-    private GameSession lockGame(String slotKey) {
-        GameSession game = activeGames.getActiveGame();
-        entityManager.refresh(game, LockModeType.PESSIMISTIC_WRITE);
-        if (!game.isActiveGame() || !Objects.equals(game.getSlotKey(), slotKey)) {
-            throw conflict("The active game has changed.");
-        }
-        return game;
     }
 
     private GameAction find(GameSession game, int seat, long id) {

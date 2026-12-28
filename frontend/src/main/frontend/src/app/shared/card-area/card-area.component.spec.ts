@@ -2,12 +2,12 @@ import { Card } from '../../../entities/Card';
 import { CardAreaComponent } from './card-area.component';
 import { Counter } from '../../../entities/Counter';
 import { CounterType } from '../../../entities/CounterType';
-import { CardBoxComponent } from './card-box.component';
+import { CardBoxComponent } from '../card-box/card-box.component';
 import { CommonModule } from '@angular/common';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { of, Subject, throwError } from 'rxjs';
-import { CardArtPreviewCacheService } from '../card-art-preview-cache.service';
+import { CardArtPreviewCacheService } from '../card-art/card-art-preview-cache.service';
 
 describe('CardAreaComponent exile visibility', () => {
   it('marks foretold cards face down and clears both flags when revealed', () => {

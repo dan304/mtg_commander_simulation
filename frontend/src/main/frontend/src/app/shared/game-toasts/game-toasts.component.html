@@ -1,0 +1,26 @@
+<div class="game-notifications" aria-label="Game notifications">
+  <p-toast position="bottom-right" [baseZIndex]="2100">
+    <ng-template #headless let-message let-close="closeFn">
+      <article class="action-toast" [ngClass]="'action-toast-' + (message.severity ?? 'info')"
+        [style.order]="order(message)" [attr.role]="message.severity === 'error' ? 'alert' : 'status'"
+        (click)="openAction($event)">
+        <i aria-hidden="true" class="pi"
+          [ngClass]="message.severity === 'error' ? 'pi-times-circle' : message.severity === 'warn'
+            ? 'pi-exclamation-triangle' : message.severity === 'success' ? 'pi-check-circle' : 'pi-info-circle'"></i>
+        <div class="toast-content">
+          @if (message.data?.template) {
+            <ng-container [ngTemplateOutlet]="message.data.template"></ng-container>
+          } @else {
+            <strong>{{message.summary}}</strong>
+            <p>{{message.detail}}</p>
+          }
+        </div>
+        @if (message.closable !== false) {
+          <button type="button" class="toast-close" aria-label="Dismiss notification" (click)="close($event)">
+            <i class="pi pi-times" aria-hidden="true"></i>
+          </button>
+        }
+      </article>
+    </ng-template>
+  </p-toast>
+</div>

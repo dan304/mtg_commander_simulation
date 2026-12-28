@@ -1,5 +1,7 @@
 package com.mtg.commander.model;
 
+import com.mtg.commander.util.CardTypeUtils;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
@@ -23,7 +25,6 @@ public final class ManaPayment {
     private static final Pattern TAP_ABILITY = Pattern.compile(
             "(?im)^\\s*\\{T}:\\s*Add ([^\\r\\n.]+)(?:\\.([^\\r\\n]*))?");
     private static final Pattern SYMBOL = Pattern.compile("\\{([WUBRGC])}");
-    private static final String[] BASIC_TYPES = {"Plains", "Island", "Swamp", "Mountain", "Forest"};
 
     private ManaPayment() {
     }
@@ -247,8 +248,8 @@ public final class ManaPayment {
         List<Option> options = new ArrayList<>();
         if (isLand(card) && card.getTypeLine() != null) {
             String landTypes = card.getTypeLine().split("//")[0];
-            for (int i = 0; i < BASIC_TYPES.length; i++) {
-                if (Pattern.compile("(?i)\\b" + BASIC_TYPES[i] + "\\b").matcher(landTypes).find()) {
+            for (int i = 0; i < CardTypeUtils.BASIC_TYPES.size(); i++) {
+                if (Pattern.compile("(?i)\\b" + CardTypeUtils.BASIC_TYPES.get(i) + "\\b").matcher(landTypes).find()) {
                     options.add(single(COLOURS.charAt(i), 0));
                 }
             }

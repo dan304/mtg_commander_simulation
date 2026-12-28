@@ -18,6 +18,10 @@ import { ActiveSessionService, ActiveSessionState } from '../../services/ActiveS
 import { GamePageModule } from './game-page.module';
 import { DiscardDecisionApiService } from '../../services/DiscardDecisionApiService';
 import { AdminAuthService } from '../../services/AdminAuthService';
+import { ScryNotificationsComponent } from './scry-notifications/scry-notifications.component';
+import { DrawActionApiService, DrawActionView } from '../../services/DrawActionApiService';
+import { SearchActionApiService, SearchActionView } from '../../services/SearchActionApiService';
+import { MessageService } from 'primeng/api';
 
 describe('GamePageComponent game loading', () => {
   const slots = [
@@ -27,6 +31,8 @@ describe('GamePageComponent game loading', () => {
   let api: jasmine.SpyObj<GameStateApiService>;
   let shared: jasmine.SpyObj<SharedService>;
   let adminApi: jasmine.SpyObj<ActiveGameAdministrationApiService>;
+  let drawActions: jasmine.SpyObj<DrawActionApiService>;
+  let searchActions: jasmine.SpyObj<SearchActionApiService>;
   let component: GamePageComponent;
   let control: jasmine.SpyObj<PlayerControlService>;
   let sessionChanges: Subject<ActiveSessionState>;
@@ -46,12 +52,32 @@ describe('GamePageComponent game loading', () => {
     shared.getSaveSlots.and.returnValue(of(slots));
     adminApi = jasmine.createSpyObj('ActiveGameAdministrationApiService', ['deleteAllQueueItems']);
     adminApi.deleteAllQueueItems.and.returnValue(of(undefined));
+    drawActions = jasmine.createSpyObj('DrawActionApiService', [
+      'startAdmin', 'requestLease', 'drawDirectly', 'pending', 'decide', 'acknowledge'
+    ]);
+    drawActions.startAdmin.and.returnValue(of({ state: 'LEASED' } as DrawActionView));
+    drawActions.requestLease.and.returnValue(of(undefined));
+    drawActions.drawDirectly.and.returnValue(of({ state: 'COMPLETED' } as DrawActionView));
+    drawActions.pending.and.returnValue(of([]));
+    drawActions.decide.and.returnValue(of({ state: 'COMPLETED' } as DrawActionView));
+    drawActions.acknowledge.and.returnValue(of(undefined));
+    searchActions = jasmine.createSpyObj<SearchActionApiService>('SearchActionApiService', ['startAdmin', 'request']);
+    searchActions.startAdmin.and.returnValue(of({
+      id: 8, slotKey: 'old', seat: 1, amount: 2, version: 0,
+      options: {
+        mode: 'FILTERED', textFilter: 'draw', types: ['Creature', 'Wizard'], searchFirstHalf: true,
+        destination: 'BATTLEFIELD', reveal: true, shuffle: true, tapped: true
+      },
+      primary: [], fallback: [], selectedCards: [], fallbackCandidateIds: [], fallbackLimit: 0,
+      selected: [], stale: false, state: 'LEASED'
+    } satisfies SearchActionView));
     control = jasmine.createSpyObj('PlayerControlService', [
       'canUseSeat', 'needsPlayerWorkflow', 'submitInteraction', 'isControlled'
     ]);
     control.canUseSeat.and.returnValue(true);
     control.needsPlayerWorkflow.and.returnValue(false);
     control.isControlled.and.returnValue(false);
+    Object.assign(control, { admin: () => false, playerSeat: () => 1 });
     api.load.and.callFake(slot => of({ slotKey: slot } as GameStateDto));
     api.hydrate.and.callFake(dto => ({
       slotKey: dto.slotKey, turnNumber: 1, currentPhase: Phase.UPKEEP, currentPlayer: 1, version: 1,
@@ -61,10 +87,106 @@ describe('GamePageComponent game loading', () => {
       { read: { darkMode: false, cardArtSide: null, adminControlledSeats: null }, setCardArtSide: undefined });
     sessionChanges = new Subject<ActiveSessionState>();
     component = new GamePageComponent(api, shared, new GameMenuService(preferences), adminApi, control,
-      { changes: sessionChanges } as ActiveSessionService);
+      { changes: sessionChanges } as ActiveSessionService, drawActions, searchActions);
   });
 
   afterEach(() => component.ngOnDestroy());
+
+  it('keeps empty commander-choice polling quiet and clears recovered errors without hiding action errors', fakeAsync(() => {
+    spyOn(component, 'init');
+    component.loadedSlot = 'old';
+    component.saveSlots = [{ ...slots[0], activeGame: true }];
+    const player = new Player('Human', 1);
+    player.humanPlayer = true;
+    component.players = [player];
+    api.pendingCommanderReturns.and.returnValues(
+      of([]), throwError(() => ({ status: 404 })), throwError(() => ({ status: 500 })), of([])
+    );
+    component.ngOnInit();
+    tick(0);
+    expect(component.commanderPollError).toBe('');
+    tick(5000);
+    expect(component.commanderPollError).toBe('');
+    tick(5000);
+    expect(component.commanderPollError).toContain('Could not load commander return choices.');
+    component.commanderError = 'Could not answer the commander choice.';
+    tick(5000);
+    expect(component.commanderPollError).toBe('');
+    expect(component.commanderError).toBe('Could not answer the commander choice.');
+  }));
+
+  it('reports commander-choice polling failures with outstanding choices and retains them on network failure', fakeAsync(() => {
+    spyOn(component, 'init');
+    component.loadedSlot = 'old';
+    component.saveSlots = [{ ...slots[0], activeGame: true }];
+    const player = new Player('Human', 1);
+    player.humanPlayer = true;
+    component.players = [player];
+    const choice = {
+      id: 1, slotKey: 'old', seat: 1, commanderId: 10, name: 'Commander',
+      destinationZone: 'GRAVEYARD', commanderTax: 0, version: 0, state: 'PROPOSED'
+    };
+    api.pendingCommanderReturns.and.returnValues(
+      of([choice]), throwError(() => ({ status: 0 })), throwError(() => ({ status: 404 }))
+    );
+    component.ngOnInit();
+    tick(0);
+    expect(component.commanderChoice).toEqual(choice);
+    tick(5000);
+    expect(component.commanderPollError).toContain('Could not load commander return choices.');
+    expect(component.commanderReturns).toEqual([choice]);
+    tick(5000);
+    expect(component.commanderPollError).toContain('Could not load commander return choices.');
+    expect(component.commanderReturns).toEqual([]);
+    expect(component.commanderChoice).toBeNull();
+  }));
+
+  it('starts a persisted surveil instead of using the legacy human interaction or local moves', () => {
+    const player = new Player('Human', 1);
+    const card = new Card('Inspect', '', '', []);
+    card.gameInstanceId = 7;
+    player.deck = [card];
+    component.players = [player];
+    component.loadedSlot = 'old';
+    component.saveSlots = [{ ...slots[0], activeGame: true }];
+    component.gameStateVersion = 2;
+    control.needsPlayerWorkflow.and.returnValue(true);
+    const notifications = jasmine.createSpyObj<ScryNotificationsComponent>('surveil', ['start']);
+    notifications.start.and.returnValue(of({
+      id: 3, slotKey: 'old', seat: 1, amount: 1, version: 0, cards: [], stack: [7],
+      top: [], bottom: [], graveyard: [], stale: false
+    }));
+    component.surveilNotifications = notifications;
+    component.openInteraction(player, 'surveil');
+    component.applyInteraction();
+    expect(notifications.start).toHaveBeenCalledWith(player, 1, 2);
+    expect(control.submitInteraction).not.toHaveBeenCalled();
+    expect(player.deck).toEqual([card]);
+    expect(player.graveyard).toEqual([]);
+  });
+
+  it('applies surveil results to both zones without replacing card instances and rejects stale results', () => {
+    const player = new Player('Human', 1);
+    const keep = new Card('Keep', '', '', []), discard = new Card('Graveyard', '', '', []);
+    keep.gameInstanceId = 1;
+    discard.gameInstanceId = 2;
+    player.deck = [discard, keep];
+    component.players = [player];
+    component.loadedSlot = 'old';
+    component.gameStateVersion = 4;
+    component.onSurveilCompleted({
+      slotKey: 'old', seat: 1, previousGameVersion: 4, gameVersion: 5, libraryIds: [1], graveyardIds: [2]
+    });
+    expect(player.deck[0]).toBe(keep);
+    expect(player.graveyard[0]).toBe(discard);
+    expect(component.gameStateVersion).toBe(5);
+    component.onSurveilCompleted({
+      slotKey: 'old', seat: 1, previousGameVersion: 4, gameVersion: 6, libraryIds: [2], graveyardIds: [1]
+    });
+    expect(component.serverStateChanged).toBeTrue();
+    expect(player.deck[0]).toBe(keep);
+    expect(component.gameStateVersion).toBe(5);
+  });
 
   it('keeps the selected card side when the game page initializes', () => {
     component.gameMenu.toggleCardArtSide();
@@ -72,7 +194,7 @@ describe('GamePageComponent game loading', () => {
     expect(component.gameMenu.cardArtSide()).toBeTrue();
   });
 
-  it('submits a controlled player draw without mutating the hand before approval', () => {
+  it('requests a draw lease for the authenticated human without mutating local card zones', () => {
     component.loadedSlot = 'old';
     component.saveSlots = [{ ...slots[0], activeGame: true }];
     component.gameStateVersion = 2;
@@ -81,19 +203,15 @@ describe('GamePageComponent game loading', () => {
     card.gameInstanceId = 11;
     player.deck = [card];
     component.players = [player];
-    control.needsPlayerWorkflow.and.returnValue(true);
-    control.submitInteraction.and.returnValue(of({ status: 'PENDING', decisionId: 7, gameVersion: null, playerState: null }));
-
     component.openInteraction(player, 'draw');
     component.interactionAmount = 1;
     component.applyInteraction();
 
-    expect(control.submitInteraction).toHaveBeenCalledWith(jasmine.objectContaining({
-      seat: 1, action: 'DRAW', amount: 1, slotKey: 'old', libraryIds: [11], handIds: []
-    }));
+    expect(drawActions.requestLease).toHaveBeenCalledWith({ seat: 1, amount: 1, slotKey: 'old' });
+    expect(control.submitInteraction).not.toHaveBeenCalled();
     expect(player.deck).toEqual([card]);
     expect(player.hand).toEqual([]);
-    expect(component.gameStateStatus).toContain('approval');
+    expect(component.gameStateStatus).toContain('lease request');
   });
 
   it('does not open another seat interaction for an authenticated player', () => {
@@ -122,7 +240,7 @@ describe('GamePageComponent game loading', () => {
     }));
   });
 
-  it('applies an immediately completed draw without overwriting other board edits', () => {
+  it('sends an administrator draw offer with the optional player choice enabled', () => {
     component.loadedSlot = 'old';
     component.saveSlots = [{ ...slots[0], activeGame: true }];
     component.gameStateVersion = 2;
@@ -130,42 +248,75 @@ describe('GamePageComponent game loading', () => {
     const card = new Card('Top', '', '', []);
     card.gameInstanceId = 11;
     player.deck = [card];
-    player.lifePoints = 35;
     component.players = [player];
-    control.needsPlayerWorkflow.and.returnValue(true);
-    control.submitInteraction.and.returnValue(of({
-      status: 'COMPLETED', decisionId: 7, gameVersion: 3,
-      playerState: { seat: 1, life: 40, poison: 0, commanderDamage: {}, libraryIds: [], handIds: [11], graveyardIds: [] }
-    }));
+    Object.assign(control, { admin: () => true, playerSeat: () => null });
     component.openInteraction(player, 'draw');
+    component.drawMayBeDeclined = true;
     component.interactionAmount = 1;
     component.applyInteraction();
-    expect(player.deck).toEqual([]);
-    expect(player.hand).toEqual([card]);
-    expect(player.lifePoints).toBe(35);
-    expect(component.gameStateVersion).toBe(3);
-    expect(component.serverStateChanged).toBeFalse();
+    expect(drawActions.startAdmin).toHaveBeenCalledWith({
+      slotKey: 'old', gameVersion: 2, seat: 1, amount: 1, mayDraw: true
+    });
+    expect(player.deck).toEqual([card]);
+    expect(player.hand).toEqual([]);
+    expect(component.gameStateStatus).toContain('offer sent');
   });
 
-  it('requires reload rather than overwrite an in-flight local card edit', () => {
+  it('submits search settings through the interaction endpoint and starts the shared action', () => {
     component.loadedSlot = 'old';
     component.saveSlots = [{ ...slots[0], activeGame: true }];
     component.gameStateVersion = 2;
     const player = new Player('Human', 1);
-    const card = new Card('Top', '', '', []);
-    card.gameInstanceId = 11;
+    const card = new Card('Library card', '', '', []);
+    card.gameInstanceId = 21;
     player.deck = [card];
     component.players = [player];
-    const response = new Subject<import('../../services/PlayerControlService').PlayerInteractionResult>();
-    control.needsPlayerWorkflow.and.returnValue(true);
-    control.submitInteraction.and.returnValue(response);
-    component.openInteraction(player, 'draw');
+    Object.assign(control, { admin: () => true, playerSeat: () => null });
+
+    component.openInteraction(player, 'search');
+    component.interactionAmount = 2;
+    component.searchMode = 'FILTERED';
+    component.searchTextFilter = 'draw';
+    component.searchTypesText = 'Creature, Wizard';
+    component.searchDestination = 'BATTLEFIELD';
+    component.searchReveal = true;
+    component.searchTapped = true;
     component.applyInteraction();
-    player.deck = [];
-    response.next({ status: 'COMPLETED', decisionId: 7, gameVersion: 3,
-      playerState: { seat: 1, life: 40, poison: 0, commanderDamage: {}, libraryIds: [], handIds: [11], graveyardIds: [] } });
-    expect(component.serverStateChanged).toBeTrue();
-    expect(component.gameStateVersion).toBe(2);
+
+    const request = searchActions.startAdmin.calls.mostRecent().args[0];
+    expect(request.seat).toBe(1);
+    expect(request.libraryIds).toEqual([21]);
+    expect(request.amount).toBe(2);
+    expect(request.options).toEqual({
+      mode: 'FILTERED', textFilter: 'draw', types: ['Creature', 'Wizard'], searchFirstHalf: true,
+      destination: 'BATTLEFIELD', reveal: true, shuffle: true, tapped: true
+    });
+    expect(component.gameStateStatus).toContain('Search action sent');
+  });
+
+  it('reconciles all search destination zones while retaining existing card objects', () => {
+    const player = new Player('Human', 1);
+    const selected = new Card('Selected', '', '', []);
+    const kept = new Card('Kept', '', '', []);
+    const existing = new Card('Existing hand', '', '', []);
+    selected.gameInstanceId = 31;
+    kept.gameInstanceId = 32;
+    existing.gameInstanceId = 33;
+    player.deck = [selected, kept];
+    player.hand = [existing];
+    component.players = [player];
+    component.loadedSlot = 'old';
+    component.gameStateVersion = 4;
+
+    component.onSearchCompleted({
+      slotKey: 'old', previousGameVersion: 4, gameVersion: 5, seat: 1,
+      libraryIds: [32], handIds: [31, 33], battlefieldIds: [], landIds: []
+    });
+
+    expect(player.deck).toEqual([kept]);
+    expect(player.hand).toEqual([selected, existing]);
+    expect(component.gameStateVersion).toBe(5);
+    expect(component.serverStateChanged).toBeFalse();
   });
 
   it('updates the scry library without accepting an unrelated newer game version', () => {
@@ -388,14 +539,16 @@ describe('GamePageComponent game loading', () => {
     expect(component.serverStateChanged).toBeFalse();
   });
 
-  it('keeps each player row width while placing a one-card Command Zone alongside the hand', fakeAsync(() => {
+  it('aligns Command Zone headers, tax labels and strips with the hand in both themes', fakeAsync(() => {
     TestBed.configureTestingModule({
       imports: [GamePageModule],
       providers: [
+        MessageService,
         provideHttpClient(), provideHttpClientTesting(),
         { provide: GameStateApiService, useValue: api }, { provide: SharedService, useValue: shared },
         { provide: GameMenuService, useValue: component.gameMenu },
         { provide: ActiveGameAdministrationApiService, useValue: adminApi },
+        { provide: DrawActionApiService, useValue: drawActions },
         { provide: PlayerControlService, useValue: control },
         { provide: ActiveSessionService, useValue: { changes: sessionChanges } },
         { provide: AdminAuthService, useValue: { isAdminAuthenticated: false, isAdminAuthenticated$: of(false) } },
@@ -403,18 +556,37 @@ describe('GamePageComponent game loading', () => {
       ]
     });
     const fixture = TestBed.createComponent(GamePageComponent);
+    const themeHost = document.createElement('app-root');
+    document.body.append(themeHost);
+    themeHost.append(fixture.nativeElement);
     fixture.nativeElement.style.width = '1200px';
     fixture.detectChanges();
     tick(0);
+    expect(fixture.nativeElement.textContent).not.toContain('Floating mana:');
+    fixture.componentInstance.players[0].floatingMana = { U: 2 };
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Floating mana: U: 2');
+    fixture.componentInstance.players[0].floatingMana = { U: 0 };
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).not.toContain('Floating mana:');
     fixture.componentInstance.players.forEach(player => {
       const commander = new Card(`Commander ${player.playerId}`, '', '', ['Creature']);
       commander.isCommander = true;
+      commander.commanderManaTax = player.playerId * 2;
+      player.humanPlayer = true;
       player.commander = commander;
       player.commandZone = [commander];
+      const handCard = new Card(`Hand card ${player.playerId}`, '', '', ['Creature']);
+      handCard.tapped = player.playerId === 1;
+      player.hand = [handCard];
     });
     fixture.detectChanges();
     const rows = fixture.nativeElement.querySelectorAll('.hand-command-row') as NodeListOf<HTMLElement>;
     expect(rows.length).toBe(4);
+    for (const row of rows) {
+      row.querySelector<HTMLButtonElement>('.hand-area .area-toggle')!.click();
+    }
+    fixture.detectChanges();
     for (const row of rows) {
       const hand = row.querySelector<HTMLElement>('.hand-area')!;
       const command = row.querySelector<HTMLElement>('.command-zone-area')!;
@@ -429,6 +601,46 @@ describe('GamePageComponent game loading', () => {
       expect(command.querySelector('app-card-box')).not.toBeNull();
       expect(strip.scrollWidth).toBeLessThanOrEqual(strip.clientWidth + 1);
     }
+    let lightTaxColour = '';
+    for (const dark of [false, true]) {
+      themeHost.classList.toggle('dark-mode', dark);
+      fixture.detectChanges();
+      expect(getComputedStyle(document.body).backgroundColor)
+        .toBe(dark ? 'rgb(25, 30, 34)' : 'rgb(240, 247, 252)');
+      expect(getComputedStyle(document.documentElement).colorScheme).toBe(dark ? 'dark' : 'normal');
+      rows.forEach((row, index) => {
+        const hand = row.querySelector<HTMLElement>('.hand-area')!;
+        const command = row.querySelector<HTMLElement>('.command-zone-area')!;
+        const tax = command.querySelector<HTMLElement>('.commander-tax')!;
+        const search = hand.querySelector<HTMLElement>('.card-search')!;
+        expect(tax.textContent).toContain(`Tax: ${(index + 1) * 2}`);
+        expect(command.querySelector('.area-toggle')!.getBoundingClientRect().top)
+          .toBeCloseTo(hand.querySelector('.area-toggle')!.getBoundingClientRect().top, 1);
+        expect(tax.getBoundingClientRect().top).toBeCloseTo(search.getBoundingClientRect().top, 1);
+        expect(tax.getBoundingClientRect().height).toBeCloseTo(search.getBoundingClientRect().height, 1);
+        const handStrip = hand.querySelector<HTMLElement>('.card-strip')!;
+        const commandStrip = command.querySelector<HTMLElement>('.card-strip')!;
+        expect(commandStrip.getBoundingClientRect().top).toBeCloseTo(handStrip.getBoundingClientRect().top, 1);
+        expect(commandStrip.getBoundingClientRect().bottom).toBeCloseTo(handStrip.getBoundingClientRect().bottom, 1);
+        expect(getComputedStyle(tax).color).toBe(getComputedStyle(search).color);
+        if (index === 0) {
+          if (dark) {
+            expect(getComputedStyle(tax).color).not.toBe(lightTaxColour);
+          } else {
+            lightTaxColour = getComputedStyle(tax).color;
+          }
+        }
+      });
+    }
+    const firstPlayer = fixture.componentInstance.players[0];
+    firstPlayer.commander!.commanderManaTax = 8;
+    firstPlayer.commandZone = [];
+    fixture.detectChanges();
+    expect(rows[0].querySelector('.commander-tax')!.textContent).toContain('Tax: 8');
+    expect(rows[0].querySelector('.command-zone-area app-card-box')).toBeNull();
+    firstPlayer.commander!.commanderManaTax = 0;
+    fixture.detectChanges();
+    expect(rows[0].querySelector('.commander-tax')!.textContent).toContain('Tax: 0');
     fixture.nativeElement.style.width = '360px';
     fixture.detectChanges();
     for (const row of rows) {
@@ -437,7 +649,27 @@ describe('GamePageComponent game loading', () => {
       expect(hand.getBoundingClientRect().width + command.getBoundingClientRect().width + 8)
         .toBeLessThanOrEqual(row.getBoundingClientRect().width + 1);
     }
+    const footer = fixture.nativeElement.querySelector('.game-footer') as HTMLElement;
+    expect(footer.getBoundingClientRect().height).toBe(60);
+    expect(footer.getBoundingClientRect().left).toBe(0);
+    expect(footer.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth);
+    const overlay = document.createElement('div');
+    overlay.className = 'game-dialog-backdrop';
+    themeHost.append(overlay);
+    const notifications = document.createElement('div');
+    notifications.className = 'game-notifications';
+    themeHost.append(notifications);
+    expect(getComputedStyle(notifications).bottom).toBe('76px');
+    const menuButton = fixture.nativeElement.querySelector('.interaction-menu-button') as HTMLButtonElement;
+    menuButton.style.position = 'fixed';
+    menuButton.style.bottom = '0';
+    menuButton.style.left = '0';
+    window.scrollTo(document.documentElement.scrollWidth, document.documentElement.scrollHeight);
+    expect(footer.contains(document.elementFromPoint(10, window.innerHeight - 10))).toBeTrue();
+    expect(getComputedStyle(document.body).backgroundColor).toBe('rgb(25, 30, 34)');
+    window.scrollTo(0, 0);
     fixture.destroy();
+    themeHost.remove();
   }));
 
   it('casts the commander through saved backend state and rejects direct commander returns and other cards in that zone', () => {

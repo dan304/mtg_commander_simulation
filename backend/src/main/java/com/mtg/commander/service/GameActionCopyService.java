@@ -31,7 +31,8 @@ public class GameActionCopyService {
     void validatePendingScryLibraries(GameSession session, Map<Integer, GameStateDto.PlayerStateDto> statesBySeat,
             GameRulesDto rules) {
         for (PlayerGameState player : session.getPlayers()) {
-            if (actions.hasPendingScry(session.getId(), player.getPlayerId())) {
+            if (actions.hasPendingLibraryAction(session.getId(), player.getPlayerId())
+                    || actions.hasPendingDraw(session.getId(), player.getPlayerId())) {
                 GameStateDto.PlayerStateDto submitted = statesBySeat.get(player.getPlayerId());
                 List<Long> existing = player.getDeck().stream().map(GameCardInstance::getId).toList();
                 List<Long> replacement = submitted == null || submitted.deck() == null ? List.of()
@@ -39,8 +40,8 @@ public class GameActionCopyService {
                                 .filter((GameStateDto.CardInstanceDto card) ->
                                         !rules.manaRule().equals("HEARTSTONE") || !GameStateService.isLandCard(card))
                                 .map(GameStateDto.CardInstanceDto::gameInstanceId).toList();
-                if (submitted == null || !submitted.humanPlayer() || !existing.equals(replacement)) {
-                    throw conflict("The library cannot change while this player has a pending scry.");
+                if (submitted == null || !existing.equals(replacement)) {
+                    throw conflict("The library cannot change while this player has a pending library or draw action.");
                 }
             }
         }
@@ -79,21 +80,27 @@ public class GameActionCopyService {
                     && action.getCommanderId() != null) {
                 continue;
             }
-            boolean scry = action.getType() == GameAction.Type.SCRY && action.getLeaseId() == null
+            boolean scry = (action.getType() == GameAction.Type.SCRY || action.getType() == GameAction.Type.SURVEIL)
+                    && action.getLeaseId() == null
                     && (action.getLegacyQueueMessageId() != null || action.getGameMessageId() != null);
+            boolean draw = action.getType() == GameAction.Type.DRAW && action.getLeaseId() == null
+                    && action.getGameMessageId() != null && action.getState() == GameAction.State.LEASED;
+            boolean search = action.getType() == GameAction.Type.SEARCH_IN_DECK && action.getLeaseId() == null
+                    && action.getGameMessageId() != null && action.getState() == GameAction.State.LEASED;
             boolean discard = action.getType() == GameAction.Type.DISCARD && action.getGameMessageId() != null;
-            if (!scry && !discard) {
+            if (!scry && !draw && !search && !discard) {
                 throw conflict("This pending action cannot yet be copied safely.");
             }
             GameStateDto.PlayerStateDto submitted = state.players().stream()
                     .filter(entry -> entry.playerId() == action.getPlayerSeat()).findFirst()
                     .orElseThrow(() -> conflict("The pending action's player is missing."));
-            List<GameCardInstance> original = scry ? player(source, action.getPlayerSeat()).getDeck()
+            List<GameCardInstance> original = scry || draw || search ? player(source, action.getPlayerSeat()).getDeck()
                     : player(source, action.getPlayerSeat()).getHand();
-            List<GameStateDto.CardInstanceDto> submittedCards = scry ? submitted.deck() : submitted.hand();
+            List<GameStateDto.CardInstanceDto> submittedCards = scry || draw || search
+                    ? submitted.deck() : submitted.hand();
             if (submittedCards == null || !original.stream().map(GameCardInstance::getId).toList().equals(submittedCards.stream()
                             .map(GameStateDto.CardInstanceDto::gameInstanceId).toList())) {
-                throw conflict(scry ? "The library changed while a scry was pending."
+                throw conflict(scry || draw || search ? "The library changed while a library action was pending."
                         : "The hand changed while a discard was pending.");
             }
         }
@@ -134,18 +141,23 @@ public class GameActionCopyService {
                     || (original.getState() == GameAction.State.DISMISSED && !original.isCleanupWaived())) {
                 continue;
             }
-            boolean scry = original.getType() == GameAction.Type.SCRY && original.getLeaseId() == null
+            boolean scry = (original.getType() == GameAction.Type.SCRY || original.getType() == GameAction.Type.SURVEIL)
+                    && original.getLeaseId() == null
                     && (original.getLegacyQueueMessageId() != null || original.getGameMessageId() != null);
+            boolean draw = original.getType() == GameAction.Type.DRAW && original.getLeaseId() == null
+                    && original.getGameMessageId() != null && original.getState() == GameAction.State.LEASED;
+            boolean search = original.getType() == GameAction.Type.SEARCH_IN_DECK && original.getLeaseId() == null
+                    && original.getGameMessageId() != null && original.getState() == GameAction.State.LEASED;
             boolean discard = original.getType() == GameAction.Type.DISCARD && original.getGameMessageId() != null;
             boolean commander = original.getType() == GameAction.Type.COMMANDER_RETURN
                     && original.getGameMessageId() != null && original.getCommanderId() != null;
-            if (!scry && !discard && !commander) {
+            if (!scry && !draw && !search && !discard && !commander) {
                 throw conflict("This pending action cannot yet be copied safely.");
             }
             PlayerGameState from = player(source, original.getPlayerSeat());
             PlayerGameState to = player(target, original.getPlayerSeat());
-            List<GameCardInstance> oldCards = scry ? from.getDeck() : from.getHand();
-            List<GameCardInstance> newCards = scry ? to.getDeck() : to.getHand();
+            List<GameCardInstance> oldCards = scry || draw || search ? from.getDeck() : from.getHand();
+            List<GameCardInstance> newCards = scry || draw || search ? to.getDeck() : to.getHand();
             if (!commander && oldCards.size() != newCards.size()) {
                 throw conflict("The pending action's cards changed.");
             }
@@ -170,6 +182,7 @@ public class GameActionCopyService {
             copy.setStackIds(original.isCleanupWaived() ? "" : remap(original.getStackIds(), cards));
             copy.setCleanupTurn(original.getCleanupTurn());
             copy.setCleanupWaived(original.isCleanupWaived());
+            copy.setDrawMayBeDeclined(original.isDrawMayBeDeclined());
             if (commander) {
                 Long copiedId = cardIds.get(original.getCommanderId());
                 copy.setCommanderId(copiedId == null ? original.getCommanderId() : copiedId);
@@ -182,6 +195,11 @@ public class GameActionCopyService {
             }
             copy.setTopIds(remap(original.getTopIds(), cards));
             copy.setBottomIds(remap(original.getBottomIds(), cards));
+            copy.setGraveyardIds(remap(original.getGraveyardIds(), cards));
+            copy.setSearchSpec(original.getSearchSpec());
+            copy.setSearchPrimaryIds(remap(original.getSearchPrimaryIds(), cards));
+            copy.setSearchFallbackIds(remap(original.getSearchFallbackIds(), cards));
+            copy.setSearchFallbackLimit(original.getSearchFallbackLimit());
             if (scry && original.getLegacyQueueMessageId() != null) {
                 AiAdminQueueItem oldMessage = queue.findByIdAndGameSessionId(
                         original.getLegacyQueueMessageId(), source.getId())

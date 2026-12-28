@@ -5,7 +5,7 @@ import { MessageService } from 'primeng/api';
 import { AdminMessageTemplate } from '../../entities/AdminMessageTemplate';
 import { ActiveGameAdministrationApiService, ActiveGameSummary, FloatingManaState } from '../../services/ActiveGameAdministrationApiService';
 import { PlayerSeat, PlayerSeatApiService } from '../../services/PlayerSeatApiService';
-import { AiMessageQueueComponent } from './ai-message-queue.component';
+import { AiMessageQueueComponent } from './ai-message-queue/ai-message-queue.component';
 import { AdminAuthService } from '../../services/AdminAuthService';
 import { AiConversationSummary } from '../../entities/AiConversationSummary';
 import { GameSession } from '../../entities/GameSession';

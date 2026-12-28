@@ -2,8 +2,8 @@ import { Component, EventEmitter, Input, OnDestroy, Output, ViewChild, ElementRe
 import { Subscription, switchMap, tap, timer } from 'rxjs';
 import { Card } from '../../../entities/Card';
 import { tokenStack } from '../../../entities/TokenStacks';
-import { cardArtPreviewPosition } from '../card-art';
-import { CardArtPreviewCacheService } from '../card-art-preview-cache.service';
+import { cardArtPreviewPosition } from '../card-art/card-art';
+import { CardArtPreviewCacheService } from '../card-art/card-art-preview-cache.service';
 import type { PlayCardSubmission } from '../card-play-dialog/card-play-dialog.component';
 
 export type CardAreaKey = 'hand' | 'battlefield' | 'graveyard' | 'exiled' | 'lands' | 'commandZone';
@@ -46,6 +46,7 @@ export class CardAreaComponent implements OnDestroy {
 
   @Input() areaTitle = 'Cards';
   @Input() compact = false;
+  @Input() commanderTax = 0;
   @Input() areaKey: CardAreaKey = 'hand';
   @Input() playerId = 0;
   @Input() playerName = '';

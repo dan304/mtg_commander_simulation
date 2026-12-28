@@ -1,6 +1,7 @@
 package com.mtg.commander.webapp;
 
 import com.mtg.commander.service.HumanScryService;
+import com.mtg.commander.model.GameAction;
 import com.mtg.commander.service.PlayerSeatService;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -52,6 +53,50 @@ public class HumanScryController {
             @RequestParam int seat, @RequestBody HumanScryService.Layout layout) {
         requireSeat(seat, false);
         return scries.complete(slotKey, seat, id, layout);
+    }
+
+    @PostMapping("/player/surveil")
+    public HumanScryService.View startSurveil(@RequestBody HumanScryService.Start request) {
+        if (request == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A surveil request is required.");
+        }
+        requireSurveilSeat(request.seat(), false);
+        if (!access.authenticatedAsHumanAdmin() && access.authenticatedPlayerSeat() != null) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Submit a surveil interaction for administrator approval before choosing cards.");
+        }
+        return scries.startSurveil(request);
+    }
+
+    @GetMapping("/player/surveil")
+    public List<HumanScryService.View> pendingSurveil(@RequestParam String slotKey, @RequestParam int seat) {
+        requireSurveilSeat(seat, true);
+        return scries.pending(slotKey, seat, GameAction.Type.SURVEIL);
+    }
+
+    @PutMapping("/player/surveil/{id}")
+    public HumanScryService.View updateSurveil(@PathVariable long id, @RequestParam String slotKey,
+            @RequestParam int seat, @RequestBody HumanScryService.Layout layout) {
+        requireSurveilSeat(seat, false);
+        return scries.update(slotKey, seat, id, layout, GameAction.Type.SURVEIL);
+    }
+
+    @PostMapping("/player/surveil/{id}/complete")
+    public HumanScryService.Result completeSurveil(@PathVariable long id, @RequestParam String slotKey,
+            @RequestParam int seat, @RequestBody HumanScryService.Layout layout) {
+        requireSurveilSeat(seat, false);
+        return scries.complete(slotKey, seat, id, layout, GameAction.Type.SURVEIL);
+    }
+
+    private void requireSurveilSeat(int seat, boolean readOnly) {
+        if (access.authenticatedAsHumanAdmin() || access.authenticatedPlayerSeat() != null) {
+            requireSeat(seat, readOnly);
+            return;
+        }
+        access.authorizeSeat(seat, "use surveil");
+        if (seats.listSeats().stream().noneMatch(entry -> entry.seat() == seat && entry.human())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The target is not an available human seat.");
+        }
     }
 
     private void requireSeat(int seat, boolean readOnly) {

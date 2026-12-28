@@ -1,0 +1,228 @@
+<section class="queue" aria-labelledby="queue-heading">
+  <div class="queue-heading">
+    <h2 id="queue-heading">Moves &amp; decisions</h2>
+    <div class="queue-actions">
+      <button type="button" (click)="refresh()" aria-label="Refresh queue"><i class="fa-solid fa-rotate" aria-hidden="true"></i></button>
+      <button type="button" class="delete-all-button" (click)="confirmDeleteAll()" 
+              aria-label="Delete legacy queue messages" title="Delete legacy queue messages">
+        <i class="fa-solid fa-trash" aria-hidden="true"></i>
+      </button>
+    </div>
+  </div>
+  <p class="hint">Saved replies appear in future prompts for their recipients; they do not trigger a response. Access decisions are sent only with the arrow button.</p>
+  <p *ngIf="queue">Active save: {{queue.slotKey}}</p>
+  @if (loadError) { <p *gameNotification="'error'" role="alert">{{loadError}}</p> }
+  @if (deleteError) { <p *gameNotification="'error'" role="alert">{{deleteError}}</p> }
+  <section aria-labelledby="search-review-heading" *ngIf="searchReviews.length">
+    <h3 id="search-review-heading">Shared search decisions</h3>
+    <article class="message" *ngFor="let review of searchReviews">
+      <h4>Player {{review.action.seat}} — {{review.action.state === 'PROPOSED' ? 'Search lease request' : 'Search selection'}}</h4>
+      <p>Source: {{review.sourceCardName}}. {{review.reason}}</p>
+      <p>Options: {{review.action.options | json}}</p>
+      <p *ngIf="review.expiresAt">Expires: {{review.expiresAt | date:'short'}}</p>
+      <ng-container *ngIf="review.action.state === 'PROPOSED'">
+        <label>Approved maximum
+          <input type="number" min="1" [max]="review.action.amount"
+            [(ngModel)]="searchDraft(review).amount">
+        </label>
+        <label>Lease duration (minutes)
+          <input type="number" min="1" max="60" [(ngModel)]="searchDraft(review).minutes">
+        </label>
+        <label>Eligible card instances (leave empty to allow all candidates matching the search options)
+          <select multiple [(ngModel)]="searchDraft(review).cardIds">
+            <option *ngFor="let card of review.library" [ngValue]="card.id">{{card.name}} (#{{card.id}})</option>
+          </select>
+        </label>
+      </ng-container>
+      <ng-container *ngIf="review.action.state === 'RESPONDED'">
+        <p>No cards move before this selection is approved.</p>
+        <ol><li *ngFor="let card of review.action.selectedCards">{{card.name}} (#{{card.id}})</li></ol>
+        <p *ngIf="review.action.stale" role="alert">The library or lease changed; approval is blocked.</p>
+      </ng-container>
+      <label>Decision reason
+        <input maxlength="500" [(ngModel)]="searchDraft(review).reason">
+      </label>
+      <button type="button" [disabled]="searchPending.has(review.action.id) || review.action.stale"
+        (click)="reviewSearch(review, 'APPROVE')">Approve</button>
+      <button type="button" *ngIf="review.action.state === 'RESPONDED'"
+        [disabled]="searchPending.has(review.action.id)" (click)="reviewSearch(review, 'TRY_AGAIN')">Try again</button>
+      <button type="button" [disabled]="searchPending.has(review.action.id)"
+        (click)="reviewSearch(review, 'DISMISS')">Dismiss</button>
+      @if (searchErrors[review.action.id]) {
+        <p *gameNotification="'error'" role="alert">{{searchErrors[review.action.id]}}</p>
+      }
+    </article>
+  </section>
+  <section aria-labelledby="text-threads-heading">
+    <h3 id="text-threads-heading">Text conversations</h3>
+    <p class="hint">Messages to AI-controlled players request a response; human players receive them in their conversations.</p>
+    <label for="text-seat">Player</label>
+    <select id="text-seat" [(ngModel)]="newSeat">
+      <option [ngValue]="null">Select a player</option>
+      <option *ngFor="let seat of seats" [ngValue]="seat.seat">Player {{seat.seat}}</option>
+    </select>
+    <label for="new-thread-text">New conversation</label>
+    <textarea id="new-thread-text" maxlength="4000" [(ngModel)]="newText"></textarea>
+    <button type="button" [disabled]="textBusy || newSeat === null || !newText.trim() || !queue"
+            (click)="sendText(newSeat, newText, null)">Send new message</button>
+    @if (textError) { <p *gameNotification="'error'" role="alert">{{textError}}</p> }
+    <article class="message" *ngFor="let thread of threads">
+      <div *ngFor="let text of thread; let isRoot = first"
+           [class.text-thread-root]="isRoot" [class.text-thread-reply]="!isRoot">
+        <small>{{text.sender}} &rarr; {{text.recipient}} &middot; {{text.sentAt | date:'short'}} &middot; {{text.status}}</small>
+        <div class="message-body">
+          <ng-container *ngFor="let segment of messageSegments(text.text)">
+            <span *ngIf="!segment.spoiler">{{segment.text}}</span>
+            <details *ngIf="segment.spoiler" class="spoiler-tag">
+              <summary>Show spoiler</summary>{{segment.text}}
+            </details>
+          </ng-container>
+        </div>
+        <p *ngIf="text.responseRequired === false">Information only; no response required.</p>
+        <p *ngIf="text.aiResponseStatus === 'PENDING'" role="status">Waiting for AI response...</p>
+        <div *ngIf="text.aiResponseStatus === 'FAILED'" role="alert">
+          <p>AI response failed: {{text.aiResponseError}}</p>
+          <button type="button" [disabled]="textBusy || text.status !== 'SENT'" (click)="retryText(text)">Retry AI response</button>
+        </div>
+        <details *ngIf="text.sender !== 'ADMIN'">
+          <summary>Reply</summary>
+          <label [attr.for]="'text-reply-' + text.id">Reply to {{text.sender}}</label>
+          <textarea [id]="'text-reply-' + text.id" maxlength="4000" [(ngModel)]="textDrafts[text.id]"></textarea>
+          <button type="button" [disabled]="textBusy || !textDrafts[text.id]?.trim()"
+                  (click)="sendText(playerSeat(text), textDrafts[text.id], text.id)">Send reply</button>
+        </details>
+      </div>
+    </article>
+  </section>
+  <p *ngIf="queue && queue.items.length === 0">No moves or decisions received.</p>
+  <div class="message-list" aria-label="AI message queue">
+    <article class="message" [class.access-request]="item.kind === 'ACCESS_REQUEST'"
+             *ngFor="let item of queue?.items; trackBy: trackItem">
+      <header>
+        <button *ngIf="item.kind !== 'ACCESS_REQUEST'" type="button" class="status-button" (click)="acknowledge(item)"
+                [disabled]="item.acknowledged || pending.has(item.id) || item.status === 'PENDING'"
+                [attr.aria-label]="item.acknowledged ? 'Acknowledged' : item.status === 'PENDING' ? 'Waiting for player response' : 'Acknowledge outstanding message'"
+                [title]="item.acknowledged ? 'Acknowledged or replied to' : item.status === 'PENDING' ? 'Waiting for a player response' : 'Outstanding: click to acknowledge'">
+          <i class="fa-solid"
+             [ngClass]="item.acknowledged ? 'fa-circle-check acknowledged' : item.status === 'PENDING' ? 'fa-spinner fa-spin pending' : 'fa-triangle-exclamation outstanding'"
+             aria-hidden="true"></i>
+        </button>
+        <strong>Player {{item.senderSeat}} &middot; {{item.kind === 'MOVE' ? 'Move' : item.kind === 'DECISION' ? 'Decision' : 'Access request'}}
+          | Turn {{item.accessRequest?.turnNumber ?? item.turnNumber}}</strong>
+        <span *ngIf="item.status === 'PENDING'" class="status-badge pending">Waiting...</span>
+        <span *ngIf="item.status === 'FAILED'" class="status-badge failed">Failed</span>
+      </header>
+      <small>{{item.createdAt | date:'short'}}</small>
+
+      <ng-container *ngIf="item.accessRequest as request">
+        <p><strong>{{request.scope}}</strong> &middot; Player {{request.targetSeat}} &middot; requested amount {{request.requestedAmount}}</p>
+        <p>Source: {{request.sourceCardName}}<br>Reason: {{request.reason}}</p>
+        <p *ngIf="request.cardFilter">Filter: {{request.cardFilter}}</p>
+        <p>Status: {{request.status}} &middot; Expires {{request.expiresAt | date:'short'}}</p>
+        <div class="access-review" *ngIf="request.status === 'PENDING'">
+          <div class="access-actions">
+            <button *ngIf="request.scope !== 'SEARCH_AND_MOVE'" type="button" class="allow" [attr.aria-pressed]="accessDraft(item).decision === 'allow'"
+                    [disabled]="pending.has(item.id)" (click)="chooseAccess(item, 'allow')">Allow</button>
+            <button type="button" class="deny" [attr.aria-pressed]="accessDraft(item).decision === 'deny'"
+                    [disabled]="pending.has(item.id)" (click)="chooseAccess(item, 'deny')">Deny</button>
+            <label [attr.for]="'access-amount-' + item.id">Amount</label>
+            <input [id]="'access-amount-' + item.id" type="number" min="1" max="99" step="1"
+                   [disabled]="pending.has(item.id)" [(ngModel)]="accessDraft(item).amount">
+          </div>
+          <small *ngIf="request.scope === 'SEARCH_AND_MOVE'">Approve searches in
+            <a routerLink="/endpoints-overview">Endpoints Overview</a> to review search options and eligibility.</small>
+          <small *ngIf="request.scope !== 'HAND_VIEW'">Allow grants one use for 10 minutes, limited to this action and amount.</small>
+          <small *ngIf="request.scope === 'HAND_VIEW'">Allow grants one view of the entire hand for 10 minutes; amount does not limit the view.</small>
+          <label [attr.for]="'access-reason-' + item.id">Reason (optional)</label>
+          <input [id]="'access-reason-' + item.id" type="text" maxlength="500"
+                 [disabled]="pending.has(item.id)" [(ngModel)]="accessDraft(item).reason">
+          <button type="button" class="send-access" (click)="submitAccess(item)"
+                  [disabled]="pending.has(item.id) || !accessDraft(item).decision"
+                  aria-label="Send access decision" title="Send access decision">
+            <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+          </button>
+        </div>
+      </ng-container>
+
+      <!-- Admin Message Section -->
+      <div class="admin-message-section" *ngIf="item.move as move">
+        <div class="message-header">
+          <em>Admin sent:</em>
+          <button type="button" class="toggle-button" 
+                  (click)="toggleAdminMessage(item.id)"
+                  [attr.aria-label]="isExpanded(item.id, 'admin') ? 'Collapse admin message' : 'Expand admin message'"
+                  [title]="isExpanded(item.id, 'admin') ? 'Collapse to 2 lines' : 'Expand to show full message'">
+            <i class="fa-solid" 
+               [ngClass]="isExpanded(item.id, 'admin') ? 'fa-compress-alt' : 'fa-expand-alt'"
+               aria-hidden="true"></i>
+          </button>
+        </div>
+        <textarea class="admin-message-textarea" 
+                  [class.expanded]="isExpanded(item.id, 'admin')"
+                  rows="2" 
+                  readonly>{{item.adminMessage ?? move.comment}}</textarea>
+      </div>
+
+      <!-- AI Response Section -->
+      <div class="ai-response-section" *ngIf="item.status === 'COMPLETED' && item.move as move">
+        <div class="response-header">
+          <strong>{{item.kind === 'DECISION' ? 'Player Response:' : 'AI Response:'}}</strong>
+          <button type="button" class="toggle-button" 
+                  (click)="toggleAiResponse(item.id)"
+                  [attr.aria-label]="isExpanded(item.id, 'ai') ? 'Collapse AI response' : 'Expand AI response'"
+                  [title]="isExpanded(item.id, 'ai') ? 'Collapse to 2 lines' : 'Expand to show full response'">
+            <i class="fa-solid" 
+               [ngClass]="isExpanded(item.id, 'ai') ? 'fa-compress-alt' : 'fa-expand-alt'"
+               aria-hidden="true"></i>
+          </button>
+        </div>
+        <div class="ai-response-box" [class.expanded]="isExpanded(item.id, 'ai')">
+          <ul *ngIf="move.cards.length">
+            <li *ngFor="let card of move.cards">
+              {{card.cardName}}<span *ngIf="card.targets.length"> &rarr; {{card.targets.join(', ')}}</span>
+            </li>
+          </ul>
+          <textarea class="ai-response-textarea" 
+                    [class.expanded]="isExpanded(item.id, 'ai')"
+                    rows="2" 
+                    readonly>{{move.comment}}</textarea>
+        </div>
+      </div>
+
+      <!-- Status Messages -->
+          <p *ngIf="item.status === 'PENDING'" class="waiting-text"><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i>
+            {{item.kind === 'DECISION' ? 'Waiting for player response...' : 'Waiting for AI response...'}}
+          </p>
+      <p *ngIf="item.status === 'FAILED'" role="alert">
+        AI response failed<span *ngIf="item.errorMessage">: {{item.errorMessage}}</span>.
+        Check the AI service and send the message again.
+      </p>
+
+      <ng-container *ngIf="item.decision as decision">
+        <p><strong>Choice:</strong> {{decision.choice}}</p>
+        <p><strong>Reasoning:</strong> {{decision.reasoning}}</p>
+      </ng-container>
+
+      <div class="reply" *ngFor="let reply of item.replies">
+        <small>Admin &rarr; Player {{reply.recipientSeats.join(', ')}} &middot; {{reply.createdAt | date:'short'}}</small>
+        <p>{{reply.message}}</p>
+        <small>Saved for future prompts</small>
+      </div>
+
+      <details *ngIf="item.kind !== 'ACCESS_REQUEST' && item.status !== 'PENDING'">
+        <summary>Reply / inform players</summary>
+        <fieldset>
+          <legend>Intended AI recipients</legend>
+          <label *ngFor="let seat of aiSeats">
+            <input type="checkbox" [disabled]="pending.has(item.id)" [checked]="draft(item).recipients.includes(seat.seat)"
+                   (change)="setRecipient(item, seat.seat, $event)"> Player {{seat.seat}}
+          </label>
+        </fieldset>
+        <label [attr.for]="'reply-' + item.id">Reply</label>
+        <textarea [id]="'reply-' + item.id" rows="3" maxlength="4000" [disabled]="pending.has(item.id)" [(ngModel)]="draft(item).message"></textarea>
+        <button type="button" (click)="saveReply(item)" [disabled]="pending.has(item.id)">Save reply</button>
+      </details>
+      @if (errors[item.id]) { <p *gameNotification="'error'" role="alert">{{errors[item.id]}}</p> }
+    </article>
+  </div>
+</section>

@@ -3,7 +3,7 @@ import { Card } from '../../../entities/Card';
 import { Counter } from '../../../entities/Counter';
 import { CounterType } from '../../../entities/CounterType';
 import { tokenStack } from '../../../entities/TokenStacks';
-import { cardArtUrl } from '../card-art';
+import { cardArtUrl } from '../card-art/card-art';
 
 type CardManagementDialog = 'counters' | 'attachments';
 

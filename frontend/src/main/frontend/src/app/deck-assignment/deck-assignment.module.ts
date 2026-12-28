@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import { HeaderFooterModule } from '../shared/header-footer/header-footer.module';
 import { DeckAssignmentPageComponent } from './deck-assignment-page.component';
-import { DeckDetailViewerComponent } from './deck-detail-viewer.component';
+import { DeckDetailViewerComponent } from './deck-detail-viewer/deck-detail-viewer.component';
 
 @NgModule({
   declarations: [

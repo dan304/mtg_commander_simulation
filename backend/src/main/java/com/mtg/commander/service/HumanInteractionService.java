@@ -1,5 +1,6 @@
 package com.mtg.commander.service;
 
+import com.mtg.commander.model.AccessRequest;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mtg.commander.dto.OrchestratorDtos.CreateDecisionRequest;
@@ -7,6 +8,7 @@ import com.mtg.commander.dto.OrchestratorDtos.CreateDecisionResponse;
 import com.mtg.commander.model.DecisionQueueItem;
 import com.mtg.commander.model.GameCardInstance;
 import com.mtg.commander.model.GameSession;
+import com.mtg.commander.model.GameAction;
 import com.mtg.commander.model.PlayerGameState;
 import com.mtg.commander.repository.DecisionQueueRepository;
 import com.mtg.commander.repository.GameActionRepository;
@@ -32,37 +34,49 @@ public class HumanInteractionService {
     public record Request(String slotKey, Long gameVersion, Integer seat, String action, Integer amount,
                           Integer commanderSourceSeat, List<Long> libraryIds, List<Long> handIds,
                           List<Long> keepOnTop, List<Long> toGraveyard,
-                          List<Long> newHandIds, List<Long> newLibraryIds) {}
+                          List<Long> newHandIds, List<Long> newLibraryIds,
+                          LibrarySearchService.Spec searchOptions) {
+        public Request(String slotKey, Long gameVersion, Integer seat, String action, Integer amount,
+                Integer commanderSourceSeat, List<Long> libraryIds, List<Long> handIds,
+                List<Long> keepOnTop, List<Long> toGraveyard, List<Long> newHandIds, List<Long> newLibraryIds) {
+            this(slotKey, gameVersion, seat, action, amount, commanderSourceSeat, libraryIds, handIds,
+                    keepOnTop, toGraveyard, newHandIds, newLibraryIds, null);
+        }
+    }
     public record PlayerState(int seat, int life, int poison, Map<Integer, Integer> commanderDamage,
                               List<Long> libraryIds, List<Long> handIds, List<Long> graveyardIds) {}
     public record Result(String status, long decisionId, Long gameVersion, PlayerState playerState) {}
     public enum Actor { ADMIN, AUTHENTICATED_PLAYER, SHARED_DEVICE }
 
     private static final Set<String> ACTIONS = Set.of("DRAW", "SET_LIFE", "SET_POISON",
-            "SET_COMMANDER_DAMAGE", "SCRY", "SURVEIL", "SHUFFLE", "EDIT_HAND");
+            "SET_COMMANDER_DAMAGE", "SCRY", "SURVEIL", "SEARCH_IN_DECK", "SHUFFLE", "EDIT_HAND");
     private final ActiveGameService activeGames;
     private final PlayerSeatService seats;
     private final GameActionRepository scries;
     private final DecisionQueueRepository decisions;
     private final OrchestratorService orchestrator;
     private final HumanScryService humanScry;
+    private final DrawActionService draws;
     private final ObjectMapper mapper;
     private final EntityManager entityManager;
     private final CommanderReturnService commanders;
+    private final SearchActionService searches;
 
     public HumanInteractionService(ActiveGameService activeGames, PlayerSeatService seats,
             GameActionRepository scries, DecisionQueueRepository decisions, OrchestratorService orchestrator,
-            HumanScryService humanScry, ObjectMapper mapper, EntityManager entityManager,
-            CommanderReturnService commanders) {
+            HumanScryService humanScry, DrawActionService draws, ObjectMapper mapper, EntityManager entityManager,
+            CommanderReturnService commanders, SearchActionService searches) {
         this.activeGames = activeGames;
         this.seats = seats;
         this.scries = scries;
         this.decisions = decisions;
         this.orchestrator = orchestrator;
         this.humanScry = humanScry;
+        this.draws = draws;
         this.mapper = mapper;
         this.entityManager = entityManager;
         this.commanders = commanders;
+        this.searches = searches;
     }
 
     @Transactional
@@ -73,6 +87,18 @@ public class HumanInteractionService {
         GameSession game = lock(request);
         seats.validateInteractionSeat(request.seat(), actor == Actor.ADMIN);
         PlayerGameState player = validate(game, request);
+        if ("SEARCH_IN_DECK".equals(request.action())) {
+            if (actor == Actor.ADMIN) {
+                SearchActionService.View action = searches.start(new SearchActionService.Start(request.slotKey(),
+                        request.gameVersion(), request.seat(), request.amount(), request.searchOptions(),
+                        request.libraryIds()));
+                return new Result("ACTION_STARTED", action.id(), game.getVersion(), null);
+            }
+            AccessRequest proposed = searches.request(new SearchActionService.Request(
+                    request.slotKey(), request.seat(), request.seat(), request.amount(), "Human search request",
+                    "Search the library using the requested options.", request.searchOptions()));
+            return new Result("PENDING", proposed.getId(), null, null);
+        }
         CreateDecisionResponse created = orchestrator.createDecision(new CreateDecisionRequest(request.seat(),
                 DecisionQueueItem.TYPE_PLAYER_ACTION, describe(request)), request.slotKey());
         DecisionQueueItem decision = decisions.findByIdAndGameSessionId(created.decisionId(), game.getId()).orElseThrow();
@@ -82,13 +108,15 @@ public class HumanInteractionService {
             throw new IllegalStateException("Could not store interaction.", exception);
         }
 
-        if (actor == Actor.AUTHENTICATED_PLAYER || (actor == Actor.ADMIN && !skipApproval)) {
+        if (actor == Actor.AUTHENTICATED_PLAYER
+                || (actor == Actor.ADMIN && !skipApproval && !"SEARCH_IN_DECK".equals(request.action()))) {
             return new Result("PENDING", created.decisionId(), null, null);
         }
         execute(game, player, request);
         orchestrator.resolveDirectAction(created.decisionId());
         entityManager.flush();
-        return new Result("COMPLETED", created.decisionId(), game.getVersion(), state(player));
+        String status = "SEARCH_IN_DECK".equals(request.action()) ? "ACTION_STARTED" : "COMPLETED";
+        return new Result(status, created.decisionId(), game.getVersion(), state(player));
     }
 
     private static String describe(Request request) {
@@ -103,6 +131,9 @@ public class HumanInteractionService {
         }
         if ("SURVEIL".equals(request.action())) {
             text += "; keep " + request.keepOnTop() + "; graveyard " + request.toGraveyard();
+        }
+        if ("SEARCH_IN_DECK".equals(request.action()) && request.searchOptions() != null) {
+            text += "; search options " + request.searchOptions();
         }
         if ("EDIT_HAND".equals(request.action())) {
             text += "; resulting hand " + request.newHandIds() + "; resulting library " + request.newLibraryIds();
@@ -147,9 +178,9 @@ public class HumanInteractionService {
             throw bad("The seat must be human.");
         }
         String action = request.action();
-        if (Set.of("DRAW", "SCRY", "SURVEIL", "SHUFFLE", "EDIT_HAND").contains(action)) {
-            if (scries.hasPendingScry(game.getId(), request.seat())) {
-                throw conflict("The library has a pending scry.");
+        if (Set.of("DRAW", "SCRY", "SURVEIL", "SEARCH_IN_DECK", "SHUFFLE", "EDIT_HAND").contains(action)) {
+            if (scries.hasPendingLibraryAction(game.getId(), request.seat())) {
+                throw conflict("The library has a pending action.");
             }
             if (request.libraryIds() == null || !ids(player.getDeck()).equals(request.libraryIds())) {
                 throw conflict("The library snapshot changed.");
@@ -159,12 +190,15 @@ public class HumanInteractionService {
                 && (request.handIds() == null || !ids(player.getHand()).equals(request.handIds()))) {
             throw conflict("The hand snapshot changed.");
         }
-        if (Set.of("DRAW", "SCRY", "SURVEIL").contains(action)) {
+        if (Set.of("DRAW", "SCRY", "SURVEIL", "SEARCH_IN_DECK").contains(action)) {
             if (request.amount() == null || request.amount() < 1 || request.amount() > 999
-                    || player.getDeck().isEmpty()
+                    || (!"SEARCH_IN_DECK".equals(action) && player.getDeck().isEmpty())
                     || ("DRAW".equals(action) && request.amount() > player.getDeck().size())) {
                 throw bad("Invalid quantity or empty library.");
             }
+        }
+        if ("SEARCH_IN_DECK".equals(action)) {
+            searches.validateOptions(request.searchOptions());
         }
         if (Set.of("SET_LIFE", "SET_POISON", "SET_COMMANDER_DAMAGE").contains(action)
                 && (request.amount() == null || request.amount() < ("SET_LIFE".equals(action) ? -999999 : 0)
@@ -181,7 +215,7 @@ public class HumanInteractionService {
                 && game.getTurnNumber() <= game.getPeaceTimeTurns() && request.amount() < player.getLifePoints()) {
             throw conflict("Life loss is blocked by peace time.");
         }
-        if ("SURVEIL".equals(action)) {
+        if ("SURVEIL".equals(action) && (request.keepOnTop() != null || request.toGraveyard() != null)) {
             List<Long> preview = request.libraryIds().subList(0, Math.min(request.amount(), request.libraryIds().size()));
             requirePartition(preview, request.keepOnTop(), request.toGraveyard());
         }
@@ -219,14 +253,12 @@ public class HumanInteractionService {
                 return;
             }
             case "DRAW" -> {
-                List<GameCardInstance> drawn = new ArrayList<>(player.getDeck().subList(0, request.amount()));
-                List<GameCardInstance> remaining = new ArrayList<>(player.getDeck().subList(
-                        request.amount(), player.getDeck().size()));
-                player.getDeck().clear();
-                entityManager.flush();
-                player.getDeck().addAll(remaining);
-                player.getHand().addAll(drawn);
+                draws.start(new DrawActionService.Start(request.slotKey(), request.gameVersion(), request.seat(),
+                        request.amount(), false));
+                return;
             }
+            case "SEARCH_IN_DECK" -> throw conflict(
+                    "Search requests must be submitted through the shared search action workflow.");
             case "SHUFFLE" -> {
                 List<GameCardInstance> shuffled = new ArrayList<>(player.getDeck());
                 Collections.shuffle(shuffled);
@@ -235,14 +267,15 @@ public class HumanInteractionService {
                 player.getDeck().addAll(shuffled);
             }
             case "SURVEIL" -> {
-                Map<Long, GameCardInstance> cards = byId(player.getDeck());
-                List<GameCardInstance> remaining = new ArrayList<>(player.getDeck().subList(
-                        Math.min(request.amount(), player.getDeck().size()), player.getDeck().size()));
-                player.getDeck().clear();
-                entityManager.flush();
-                request.keepOnTop().forEach(id -> player.getDeck().add(cards.get(id)));
-                player.getDeck().addAll(remaining);
-                request.toGraveyard().forEach(id -> player.getGraveyard().add(cards.get(id)));
+                HumanScryService.View started = humanScry.startSurveil(new HumanScryService.Start(request.slotKey(),
+                        request.gameVersion(), request.seat(), request.amount(), request.libraryIds()));
+                if (request.keepOnTop() != null || request.toGraveyard() != null) {
+                    humanScry.complete(request.slotKey(), request.seat(), started.id(),
+                            new HumanScryService.Layout(started.version(), List.of(), request.keepOnTop(),
+                                    List.of(), request.toGraveyard()), GameAction.Type.SURVEIL);
+                    commanders.observeSavedMoves(game, commanderZones, request.action());
+                }
+                return;
             }
             case "EDIT_HAND" -> {
                 Map<Long, GameCardInstance> cards = byId(player.getDeck());

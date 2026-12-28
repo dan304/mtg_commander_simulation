@@ -290,6 +290,26 @@ visible for manual review and do not execute actions. Model replies are not give
 
 ### AI scry and surveil
 
+Surveil now uses the same persisted action/layout service as scry. Start an authorized action
+for either player type with `POST /api/admin/actions/surveil`, using the same request fields
+as scry below. For AI seats, the shared message worker automatically includes inspected cards
+and the usual seat-specific context/summary under `YOUR PENDING SURVEIL ACTIONS`. Return a
+single `SURVEIL_CHOICE` with `actionId`, `version`, `keepOnTop`, and `graveyard`. Every inspected
+instance must appear exactly once; all-top and all-graveyard choices are valid. Confirmation
+keeps the uninspected library tail unchanged and appends selected cards to the existing
+graveyard in the chosen order. No bottom-of-library destination is accepted for surveil.
+
+Human players receive the persistent searchable stack dialog with Top and Graveyard zones;
+each arrangement is saved before confirmation and can be reopened after Show-field/refresh.
+Protected-human starts go through the existing `/api/player/interactions` approval policy
+with action `SURVEIL` and no preselected partition; approval opens the shared layout rather
+than moving cards. Shared-device starts use `POST /api/player/surveil`. Pending/layout/
+completion endpoints are `GET /api/player/surveil`, `PUT /api/player/surveil/{id}`, and
+`POST /api/player/surveil/{id}/complete`, scoped by `slotKey`/`seat`. Layouts contain `version`,
+`stack`, `top`, an empty `bottom`, and `graveyard`; completion returns both `libraryIds` and
+`graveyardIds`. Human-seat authorization and CSRF protect mutations. Named saves, Latest,
+and snapshots preserve non-lease layouts and remap their cards/shared message threads.
+
 An administrator can start a shared scry for either player type with
 `POST /api/admin/actions/scry`, using `slotKey`, `gameVersion`, `seat`, `amount`, and the complete
 saved `libraryIds` list. Administrator session authentication and CSRF protection are required.
@@ -312,13 +332,13 @@ batch. It submits the complete batch as `LIBRARY_CHOICE`, specifying top order a
 The server checks the requester, game, lease, batch membership and original library order again before
 moving cards. If the preview becomes stale, revoke the lease and grant a new request. An exhausted,
 revoked or expired lease cannot be used. The direct resolution endpoint remains blocked.
-For scry, `PREVIEW_LIBRARY` creates a shared action linked to the lease and use number, and
-`LIBRARY_CHOICE` persists its proposed top/bottom ordering before administrator review. Approval
-uses the same shared scry application code as human completion. Rejection persists the reason and
+For both scry and surveil, `PREVIEW_LIBRARY` creates a shared action linked to the lease and use
+number, and `LIBRARY_CHOICE` persists its proposed top/bottom or top/graveyard ordering before
+administrator review. Approval uses the same shared application code as human completion. Rejection persists the reason and
 `TRY_AGAIN` state, and the AI can submit a corrected choice while the lease remains valid.
 Expired or revoked lease-backed scries are excluded from pending-library locks. Their copied
 leases and executable approval decisions remain unsupported, so saves that would lose those links
-are explicitly blocked. Surveil remains on its existing implementation.
+are explicitly blocked. The same compatibility-copy limitation applies to leased surveil.
 
 ### AI library searches
 

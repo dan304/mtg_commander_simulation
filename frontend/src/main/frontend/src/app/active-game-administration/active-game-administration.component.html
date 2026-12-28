@@ -1,8 +1,12 @@
 <main class="administration">
   <h1>Active Game Administration</h1>
+  <div>
+    <app-discard-notifications *ngIf="isAdminAuthenticated && administrationReady && game"
+      [slotKey]="game.slotKey" [seats]="seatConfigurations"
+      (stateChanged)="queueComponent?.refresh(); refreshGame()"></app-discard-notifications>
+  </div>
   
   @if (!isAdminAuthenticated) {
-    <p-toast></p-toast>
     <div class="workspace">
       <section class="queue-placeholder" aria-labelledby="queue-locked-heading">
         <p id="queue-locked-heading"><i class="fa-solid fa-lock" aria-hidden="true"></i> Queue is only visible to Admin</p>
@@ -16,7 +20,6 @@
       </div>
     </div>
   } @else {
-  <p-toast></p-toast>
   <div class="workspace">
     <app-ai-message-queue class="message-queue" *ngIf="administrationReady"
                           [aiSeats]="aiSeats" [seats]="seatConfigurations"></app-ai-message-queue>
@@ -24,6 +27,34 @@
       <p id="queue-loading-heading"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Loading queue…</p>
     </section>
     <div class="main-content">
+  <section class="panel" aria-labelledby="message-heading">
+    <h2 id="message-heading">Message a player</h2>
+    @if (loadError) {
+      <p *gameNotification="'error'" role="alert">{{loadError}}
+        <button type="button" (click)="loadAdministration()">Retry</button>
+      </p>
+    }
+    <p *ngIf="!loadError && seatConfigurations.length === 0">No seats are configured. Configure them in Deck Assignment.</p>
+    <label for="template">Message template</label>
+    <select id="template" [(ngModel)]="selectedTemplateId" (ngModelChange)="selectTemplate()">
+      <option [ngValue]="null">Select a template</option>
+      <option *ngFor="let template of templates" [ngValue]="template.id">{{template.title}}</option>
+    </select>
+    <p class="hint">Selecting a template replaces the current draft. Replace placeholders in braces before sending.</p>
+    <label for="target-seat">Target player</label>
+    <select id="target-seat" [(ngModel)]="targetSeat" (ngModelChange)="markDraftEdited()">
+      <option [ngValue]="null">Select a player</option>
+      <option *ngFor="let seat of seatConfigurations" [ngValue]="seat.seat">Player {{seat.seat}} ({{seat.human ? 'human' : 'AI'}})</option>
+    </select>
+    <p class="hint">Human messages appear for PIN-authenticated players or administrators controlling that seat.</p>
+    <label for="message">Message</label>
+    <textarea id="message" rows="10" [(ngModel)]="message" (ngModelChange)="markDraftEdited()"></textarea>
+    <button type="button" (click)="send()" [disabled]="sending || targetSeat === null || !message.trim()">
+      {{sending ? 'Sending...' : 'Send'}}
+    </button>
+    @if (sendStatus) { <p *gameNotification="'success'; dismissible: true" role="status">{{sendStatus}}</p> }
+    @if (sendError) { <p *gameNotification="'error'" role="alert">{{sendError}}</p> }
+  </section>
   <section class="panel" aria-labelledby="game-heading">
     <h2 id="game-heading">Saved active game</h2>
     <p>Information reflects the saved game, not unsaved changes in the game page.</p>
@@ -33,7 +64,7 @@
         &middot; <strong>Current player:</strong> {{current.currentPlayerId ?? 'Unknown'}}
         &middot; <strong>Version:</strong> {{current.version}}</p>
     </div>
-    <p *ngIf="gameError" role="alert">{{gameError}}</p>
+    @if (gameError) { <p *gameNotification="'error'" role="alert">{{gameError}}</p> }
     
     <!-- Save slot management dropdown -->
     <div class="save-slot-management">
@@ -118,19 +149,13 @@
       [aiSeats]="aiSeats" [seats]="seatConfigurations" [queue]="queueComponent?.queue ?? null"
       (queueRefresh)="queueComponent?.refresh()"></app-orchestrator-decisions>
 
-  <section class="panel" aria-labelledby="floating-mana-heading">
+  <section class="panel floating-mana-panel" aria-labelledby="floating-mana-heading">
     <h2 id="floating-mana-heading">Floating mana</h2>
     <p>Saved, per-player mana pools. C means colourless. Checked pools expire after successful End Turn cleanup.
       Unchecked pools retain their mana. Spell payments use floating mana first, then available tap sources.</p>
     @for (seat of seatConfigurations; track seat.seat) {
       @if (manaState && manaState.pools[seat.seat]) {
         <p>Player {{seat.seat}} ({{seat.human ? 'Human' : 'AI'}}): {{floatingManaText(seat.seat)}}</p>
-        <label>
-          <input #expiresCheckbox type="checkbox" [checked]="manaState.floatingManaExpires[seat.seat]"
-                 (change)="setFloatingManaExpires(seat.seat, expiresCheckbox)"
-                 [disabled]="manaBusy || !activeInteractionKey" />
-          Player {{seat.seat}}: floating mana expires at End Turn
-        </label>
       }
     }
     <label for="mana-seat">Player</label>
@@ -142,43 +167,33 @@
         }
       }
     </select>
-    @for (colour of manaColours; track colour) {
-      <label [attr.for]="'mana-' + colour">{{colour === 'C' ? 'C (colourless)' : colour}}</label>
-      <input [id]="'mana-' + colour" type="number" min="0" max="2147483647" step="1"
-             [(ngModel)]="manaAmounts[colour]" [disabled]="manaBusy" />
-    }
-    <button type="button" (click)="addFloatingMana()" [disabled]="manaBusy || !manaState || manaSeat === null || !activeInteractionKey">
-      {{manaBusy ? 'Saving...' : 'Add mana and inform player'}}
-    </button>
-    <button type="button" (click)="refreshGame()" [disabled]="manaBusy">Refresh pools</button>
-    @if (manaError) { <p role="alert">{{manaError}}</p> }
-    @if (manaStatus) { <p role="status">{{manaStatus}}</p> }
+    <div class="mana-colours">
+      @for (colour of manaColours; track colour) {
+        <div class="mana-colour">
+          <label [attr.for]="'mana-' + colour">{{colour === 'C' ? 'C (colourless)' : colour}}</label>
+          <input [id]="'mana-' + colour" type="number" min="0" max="2147483647" step="1"
+                 [(ngModel)]="manaAmounts[colour]" [disabled]="manaBusy" />
+        </div>
+      }
+    </div>
+    <div class="mana-actions">
+      @if (manaSeat !== null && manaState && manaState.pools[manaSeat]) {
+        <label class="mana-expiration">
+          <input #expiresCheckbox type="checkbox" [checked]="manaState.floatingManaExpires[manaSeat]"
+                 (change)="setFloatingManaExpires(manaSeat, expiresCheckbox)"
+                 [disabled]="manaBusy || !activeInteractionKey" />
+          Player {{manaSeat}}: floating mana expires at End Turn
+        </label>
+      }
+      <button type="button" (click)="addFloatingMana()" [disabled]="manaBusy || !manaState || manaSeat === null || !activeInteractionKey">
+        {{manaBusy ? 'Saving...' : 'Add mana and inform player'}}
+      </button>
+      <button type="button" (click)="refreshGame()" [disabled]="manaBusy">Refresh pools</button>
+    </div>
+    @if (manaError) { <p *gameNotification="'error'" role="alert">{{manaError}}</p> }
+    @if (manaStatus) { <p *gameNotification="'success'; dismissible: true" role="status">{{manaStatus}}</p> }
   </section>
 
-  <section class="panel" aria-labelledby="message-heading">
-    <h2 id="message-heading">Message a player</h2>
-    <p *ngIf="loadError" role="alert">{{loadError}} <button type="button" (click)="loadAdministration()">Retry</button></p>
-    <p *ngIf="!loadError && seatConfigurations.length === 0">No seats are configured. Configure them in Deck Assignment.</p>
-    <label for="template">Message template</label>
-    <select id="template" [(ngModel)]="selectedTemplateId" (ngModelChange)="selectTemplate()">
-      <option [ngValue]="null">Select a template</option>
-      <option *ngFor="let template of templates" [ngValue]="template.id">{{template.title}}</option>
-    </select>
-    <p class="hint">Selecting a template replaces the current draft. Replace placeholders in braces before sending.</p>
-    <label for="target-seat">Target player</label>
-    <select id="target-seat" [(ngModel)]="targetSeat" (ngModelChange)="markDraftEdited()">
-      <option [ngValue]="null">Select a player</option>
-      <option *ngFor="let seat of seatConfigurations" [ngValue]="seat.seat">Player {{seat.seat}} ({{seat.human ? 'human' : 'AI'}})</option>
-    </select>
-    <p class="hint">Human messages appear for PIN-authenticated players or administrators controlling that seat.</p>
-    <label for="message">Message</label>
-    <textarea id="message" rows="10" [(ngModel)]="message" (ngModelChange)="markDraftEdited()"></textarea>
-    <button type="button" (click)="send()" [disabled]="sending || targetSeat === null || !message.trim()">
-      {{sending ? 'Sending...' : 'Send'}}
-    </button>
-    <p *ngIf="sendStatus" role="status">{{sendStatus}}</p>
-    <p *ngIf="sendError" role="alert">{{sendError}}</p>
-  </section>
     </div>
   </div>
   

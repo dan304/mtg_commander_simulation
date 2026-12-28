@@ -12,7 +12,7 @@ export interface AdminControlSettings {
 }
 
 export type PlayerInteractionAction = 'DRAW' | 'SET_LIFE' | 'SET_POISON' | 'SET_COMMANDER_DAMAGE'
-  | 'SCRY' | 'SURVEIL' | 'SHUFFLE' | 'EDIT_HAND';
+  | 'SCRY' | 'SURVEIL' | 'SEARCH_IN_DECK' | 'SHUFFLE' | 'EDIT_HAND';
 
 export interface PlayerInteractionRequest {
   slotKey: string;
@@ -27,10 +27,20 @@ export interface PlayerInteractionRequest {
   toGraveyard?: number[];
   newHandIds?: number[];
   newLibraryIds?: number[];
+  searchOptions?: {
+    mode: 'ALL' | 'FILTERED' | 'SECTION';
+    textFilter: string;
+    types: string[];
+    searchFirstHalf: boolean;
+    destination: 'HAND' | 'BATTLEFIELD' | 'LIBRARY_TOP' | 'LIBRARY_BOTTOM';
+    reveal: boolean;
+    shuffle: boolean;
+    tapped: boolean;
+  };
 }
 
 export interface PlayerInteractionResult {
-  status: 'PENDING' | 'COMPLETED';
+  status: 'PENDING' | 'COMPLETED' | 'ACTION_STARTED';
   decisionId: number;
   gameVersion: number | null;
   playerState: {

@@ -38,8 +38,14 @@ import com.mtg.commander.service.AiActionCallService;
 import com.mtg.commander.service.AiLeaseService;
 import com.mtg.commander.service.OrchestratorService;
 import com.mtg.commander.service.LibrarySearchService;
+import com.mtg.commander.service.SearchActionService;
+import com.mtg.commander.repository.GameActionRepository;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -96,6 +102,119 @@ class PlayableCardsIntegrationTest {
     @Autowired OrchestratorService orchestrator;
     @Autowired CardTypeRepository cardTypes;
     @Autowired com.mtg.commander.service.AiMemoryService memory;
+    @Autowired SearchActionService searchActions;
+    @Autowired GameActionRepository gameActions;
+    @Autowired PlayerSearchActionController playerSearchController;
+    @Autowired SearchActionController searchController;
+
+    private void authenticateAs(String principal, String role) {
+        SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
+                principal, null, List.of(new SimpleGrantedAuthority(role))));
+    }
+
+    @AfterEach
+    void clearAuthentication() {
+        SecurityContextHolder.clearContext();
+    }
+
+    private SearchActionService.Completion reviewSearch(long actionId, String outcome, String reason) {
+        com.mtg.commander.model.GameAction action = gameActions.findById(actionId).orElseThrow();
+        return searchActions.review(actionId, new SearchActionService.Review(
+                activeGames.getActiveGame().getSlotKey(), action.getVersion(), outcome, reason,
+                null, null, List.of(), List.of()));
+    }
+
+    @Test
+    void humanSearchUsesSharedRequestsAndTwoApprovalsWithRetry() throws Exception {
+        PlayerGameState player = player(40);
+        GameCardInstance secret = card("Private search card", "", "Creature", "");
+        secret.setOwner(player);
+        player.getDeck().add(secret);
+        long gameId = persist(player);
+        activeGames.activate(games.findById(gameId).orElseThrow());
+        seats.setHuman(1, true);
+        seats.enablePin(1);
+        authenticateAs("player-seat-1", "ROLE_PLAYER_SEAT_1");
+        String slot = activeGames.getActiveGame().getSlotKey();
+        LibrarySearchService.Spec options = new LibrarySearchService.Spec(
+                "ALL", "", List.of(), true, "HAND", false, false, false);
+        playerSearchController.request(new SearchActionService.Request(
+                slot, 1, 1, 1, "Search spell", "Find a card", options));
+        assertThat(orchestrator.getAllPendingDecisions()).isEmpty();
+        SearchActionService.AdminView requested = searchActions.reviews(slot).get(0);
+        assertThat(requested.action().state()).isEqualTo("PROPOSED");
+        assertThat(requested.action().primary()).isEmpty();
+        assertThat(requested.action().fallback()).isEmpty();
+        assertThat(searchActions.pendingForHuman(slot, 1)).isEmpty();
+        SearchActionService.Review grant = new SearchActionService.Review(
+                slot, requested.action().version(), "APPROVE", "", 1, 10, List.of(), List.of());
+        assertThatThrownBy(() -> searchController.review(requested.action().id(), grant))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        assertThatThrownBy(() -> playerSearchController.pending(slot, 2))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        authenticateAs("admin", "ROLE_HUMAN");
+        searchController.review(requested.action().id(), grant);
+        authenticateAs("player-seat-1", "ROLE_PLAYER_SEAT_1");
+        SearchActionService.View leased = searchActions.pendingForHuman(slot, 1).get(0);
+        long selectedId = leased.primary().get(0).id();
+        playerSearchController.update(leased.id(), slot, 1,
+                new SearchActionService.Selection(leased.version(), List.of(selectedId)));
+        SearchActionService.View saved = searchActions.pendingForHuman(slot, 1).get(0);
+        playerSearchController.complete(saved.id(), slot, 1,
+                new PlayerSearchActionController.Completion(saved.version()));
+        assertThat(games.findById(gameId).orElseThrow().getPlayerById(1).getHand()).isEmpty();
+        assertThat(searchActions.pendingForHuman(slot, 1).get(0).state()).isEqualTo("RESPONDED");
+        assertThatThrownBy(() -> searchActions.complete(slot, 1, saved.id(),
+                gameActions.findById(saved.id()).orElseThrow().getVersion()))
+                .isInstanceOf(ResponseStatusException.class);
+        reviewSearch(saved.id(), "TRY_AGAIN", "Please confirm this selection");
+        SearchActionService.View retry = searchActions.pendingForHuman(slot, 1).get(0);
+        assertThat(retry.state()).isEqualTo("TRY_AGAIN");
+        assertThat(retry.selected()).containsExactly(selectedId);
+        searchActions.complete(slot, 1, retry.id(), retry.version());
+        reviewSearch(saved.id(), "APPROVE", "");
+        assertThat(games.findById(gameId).orElseThrow().getPlayerById(1).getHand())
+                .extracting(GameCardInstance::getId).containsExactly(selectedId);
+        assertThat(searchActions.pendingForHuman(slot, 1)).isEmpty();
+        assertThat(orchestrator.getAllPendingDecisions()).isEmpty();
+        assertThat(entityManager.createQuery(
+                "select count(q) from AiAdminQueueItem q where q.gameSessionId = :game", Long.class)
+                .setParameter("game", gameId).getSingleResult()).isZero();
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void sharedSearchDismissalNeverMovesCards(boolean selectionSubmitted) {
+        PlayerGameState player = player(40);
+        GameCardInstance secret = card("Unmoved search card", "", "Creature", "");
+        secret.setOwner(player);
+        player.getDeck().add(secret);
+        long gameId = persist(player);
+        activeGames.activate(games.findById(gameId).orElseThrow());
+        String slot = activeGames.getActiveGame().getSlotKey();
+        AccessRequest request = searchActions.request(new SearchActionService.Request(slot, 1, 1, 1,
+                "Search spell", "Find a card", new LibrarySearchService.Spec(
+                        "ALL", "", List.of(), true, "HAND", false, false, false)));
+        SearchActionService.View action = searchActions.reviews(slot).get(0).action();
+        AccessLease lease = null;
+        if (selectionSubmitted) {
+            lease = accessRecords.approve(request.getId(), "admin", List.of(
+                    new AccessRecordService.GrantDefinition(AccessScope.SEARCH_AND_MOVE, 1, 1, "LIBRARY", null,
+                            Duration.ofMinutes(10), 1, List.of(), List.of()))).get(0);
+            action = searchActions.pendingForAi(gameId, 1).get(0);
+            aiLeases.submitSearchChoice(1, lease.getId(), List.of(action.primary().get(0).id()));
+        }
+        reviewSearch(action.id(), "DISMISS", "Search not permitted");
+        assertThat(gameActions.findById(action.id()).orElseThrow().getState())
+                .isEqualTo(com.mtg.commander.model.GameAction.State.DISMISSED);
+        if (lease != null) {
+            assertThat(lease.getStatus()).isEqualTo(com.mtg.commander.model.AccessLeaseStatus.REVOKED);
+            assertThat(lease.getUsesConsumed()).isZero();
+        }
+        assertThat(games.findById(gameId).orElseThrow().getPlayerById(1).getHand()).isEmpty();
+        assertThat(searchActions.reviews(slot)).isEmpty();
+        assertThat(orchestrator.getAllPendingDecisions()).isEmpty();
+    }
 
     @ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"HAND", "BATTLEFIELD", "LIBRARY_TOP", "LIBRARY_BOTTOM"})
@@ -140,10 +259,13 @@ class PlayableCardsIntegrationTest {
         long relicId = preview.fallback().get(0).instanceId();
         actionCalls.process(1, "{\"message\":\"Choose\",\"actions\":[{\"type\":\"SEARCH_CHOICE\","
                 + "\"data\":{\"leaseId\":" + lease.getId() + ",\"cardIds\":[" + relicId + "," + legendId + "]}}]}");
-        long proposal = orchestrator.getAllPendingDecisions().stream().filter(DecisionView::actionProposal)
-                .findFirst().orElseThrow().id();
+        assertThat(orchestrator.getAllPendingDecisions()).isEmpty();
+        assertThat(entityManager.createQuery(
+                "select count(q) from AiAdminQueueItem q where q.gameSessionId = :game", Long.class)
+                .setParameter("game", id).getSingleResult()).isZero();
+        long proposal = searchActions.reviews(activeGames.getActiveGame().getSlotKey()).get(0).action().id();
         assertThat(games.findById(id).orElseThrow().getPlayerById(1).getDeck()).hasSize(4);
-        proposals.approveActionProposal(proposal);
+        reviewSearch(proposal, "APPROVE", "");
         entityManager.flush();
         entityManager.clear();
         PlayerGameState saved = games.findById(id).orElseThrow().getPlayerById(1);
@@ -160,7 +282,7 @@ class PlayableCardsIntegrationTest {
         }
         assertThat(publicEvents.recent(id)).extracting(event -> event.description())
                 .anySatisfy(text -> assertThat(text).contains("Legend"));
-        assertThatThrownBy(() -> proposals.approveActionProposal(proposal)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> reviewSearch(proposal, "APPROVE", "")).isInstanceOf(ResponseStatusException.class);
     }
 
     @Test
@@ -218,15 +340,15 @@ class PlayableCardsIntegrationTest {
         AiLeaseService.SearchPreview preview = aiLeases.searchPreviews(id, 1).get(0);
         assertThat(preview.primary()).hasSize(2);
         long cardId = preview.primary().get(1).instanceId();
-        long proposal = proposals.proposeSearchChoice(1, lease.getId(), List.of(cardId)).decisionId();
-        proposals.rejectActionProposal(proposal, "Not permitted");
+        long proposal = aiLeases.submitSearchChoice(1, lease.getId(), List.of(cardId)).getId();
+        reviewSearch(proposal, "TRY_AGAIN", "Not permitted");
         entityManager.flush();
         entityManager.clear();
         PlayerGameState saved = games.findById(id).orElseThrow().getPlayerById(1);
         assertThat(saved.getDeck()).hasSize(2);
         assertThat(saved.getHand()).isEmpty();
-        long secondProposal = proposals.proposeSearchChoice(1, lease.getId(), List.of(cardId)).decisionId();
-        proposals.approveActionProposal(secondProposal);
+        long secondProposal = aiLeases.submitSearchChoice(1, lease.getId(), List.of(cardId)).getId();
+        reviewSearch(secondProposal, "APPROVE", "");
         entityManager.flush();
         entityManager.clear();
         assertThat(games.findById(id).orElseThrow().getPlayerById(1).getHand())
@@ -252,13 +374,12 @@ class PlayableCardsIntegrationTest {
                         Duration.ofMinutes(10), 1, List.of(), List.of()))).get(0);
         aiLeases.previewLibrary(lease.getId(), 1);
         PlayerGameState saved = games.findById(id).orElseThrow().getPlayerById(1);
-        long proposal = proposals.proposeSearchChoice(1, lease.getId(), List.of(saved.getDeck().get(0).getId()))
-                .decisionId();
+        long proposal = aiLeases.submitSearchChoice(1, lease.getId(), List.of(saved.getDeck().get(0).getId())).getId();
         saved.getDeck().remove(1);
         entityManager.flush();
         assertThat(aiLeases.searchPreviews(id, 1).get(0).stale()).isTrue();
         assertThat(aiLeases.searchPreviews(id, 1).get(0).primary()).isEmpty();
-        assertThatThrownBy(() -> proposals.approveActionProposal(proposal)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> reviewSearch(proposal, "APPROVE", "")).isInstanceOf(ResponseStatusException.class);
         assertThat(saved.getHand()).isEmpty();
     }
 
@@ -287,9 +408,9 @@ class PlayableCardsIntegrationTest {
         aiLeases.previewLibrary(lease.getId(), 1);
         assertThat(aiLeases.searchPreviews(id, 2)).isEmpty();
         AiLeaseService.SearchPreview preview = aiLeases.searchPreviews(id, 1).get(0);
-        long proposal = proposals.proposeSearchChoice(1, lease.getId(),
-                List.of(preview.primary().get(0).instanceId())).decisionId();
-        proposals.approveActionProposal(proposal);
+        long proposal = aiLeases.submitSearchChoice(1, lease.getId(),
+                List.of(preview.primary().get(0).instanceId())).getId();
+        reviewSearch(proposal, "APPROVE", "");
         entityManager.flush();
         entityManager.clear();
         GameSession saved = games.findById(id).orElseThrow();
@@ -314,8 +435,8 @@ class PlayableCardsIntegrationTest {
                 new AccessRecordService.GrantDefinition(AccessScope.SEARCH_AND_MOVE, 1, 1, "LIBRARY", null,
                         Duration.ofMinutes(10), 1, List.of(), List.of()))).get(0);
         aiLeases.previewLibrary(lease.getId(), 1);
-        long proposal = proposals.proposeSearchChoice(1, lease.getId(),
-                List.of(games.findById(id).orElseThrow().getPlayerById(1).getDeck().get(0).getId())).decisionId();
+        long proposal = aiLeases.submitSearchChoice(1, lease.getId(),
+                List.of(games.findById(id).orElseThrow().getPlayerById(1).getDeck().get(0).getId())).getId();
         if ("revoked".equals(state)) {
             accessRecords.revoke(lease.getId());
         } else {
@@ -323,7 +444,7 @@ class PlayableCardsIntegrationTest {
             entityManager.flush();
         }
         assertThat(aiLeases.searchPreviews(id, 1)).isEmpty();
-        assertThatThrownBy(() -> proposals.approveActionProposal(proposal)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> reviewSearch(proposal, "APPROVE", "")).isInstanceOf(ResponseStatusException.class);
         assertThat(games.findById(id).orElseThrow().getPlayerById(1).getHand()).isEmpty();
     }
 
@@ -348,9 +469,11 @@ class PlayableCardsIntegrationTest {
         List<Long> choices = aiLeases.searchPreviews(id, 1).get(0).primary().stream()
                 .map(card -> card.instanceId()).toList();
         assertThat(choices).hasSize(100);
-        long proposal = proposals.proposeSearchChoice(1, lease.getId(), choices).decisionId();
-        assertThat(orchestrator.getAllPendingDecisions().get(0).decisionReason().length()).isGreaterThan(4000);
-        proposals.approveActionProposal(proposal);
+        long proposal = aiLeases.submitSearchChoice(1, lease.getId(), choices).getId();
+        assertThat(searchActions.reviews(activeGames.getActiveGame().getSlotKey()).get(0)
+                .action().selectedCards()).hasSize(100);
+        assertThat(orchestrator.getAllPendingDecisions()).isEmpty();
+        reviewSearch(proposal, "APPROVE", "");
         entityManager.flush();
         entityManager.clear();
         assertThat(games.findById(id).orElseThrow().getPlayerById(1).getHand()).hasSize(100);

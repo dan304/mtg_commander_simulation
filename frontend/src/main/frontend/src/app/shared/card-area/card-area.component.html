@@ -20,6 +20,8 @@
         [attr.aria-label]="'Search ' + areaTitle + ' cards by name'"
         placeholder="Search cards by name"
         (input)="updateSearch($event)">
+      } @else if (areaKey === 'commandZone') {
+        <div class="commander-tax" role="status" aria-label="Commander tax">Tax: {{commanderTax}}</div>
       }
         <div
           #cardStrip

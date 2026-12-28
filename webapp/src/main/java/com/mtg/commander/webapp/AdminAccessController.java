@@ -6,6 +6,7 @@ import com.mtg.commander.model.AccessRequest;
 import com.mtg.commander.model.AccessRequestStatus;
 import com.mtg.commander.model.AccessScope;
 import com.mtg.commander.service.AccessRecordService;
+import com.mtg.commander.service.DrawActionService;
 import com.mtg.commander.service.LibrarySearchService;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -29,9 +30,11 @@ public class AdminAccessController {
     private static final String HUMAN = "human";
 
     private final AccessRecordService accessRecords;
+    private final DrawActionService draws;
 
-    public AdminAccessController(AccessRecordService accessRecords) {
+    public AdminAccessController(AccessRecordService accessRecords, DrawActionService draws) {
         this.accessRecords = accessRecords;
+        this.draws = draws;
     }
 
     public record RequestView(Long id, int requesterSeat, int targetSeat, AccessScope scope, String sourceCardName,
@@ -81,6 +84,13 @@ public class AdminAccessController {
     public void decideFromQueue(@PathVariable long id, @RequestBody QueueDecisionBody body) {
         if (body == null || body.approve() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "approve must be true or false.");
+        }
+        if (body.approve() && draws.isHumanDrawRequest(id)) {
+            if (body.amount() == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "An approved draw amount is required.");
+            }
+            draws.approveHumanLeaseRequest(id, body.amount(), body.reason());
+            return;
         }
         accessRecords.decideFromQueue(id, body.approve(), body.amount(), body.reason());
     }

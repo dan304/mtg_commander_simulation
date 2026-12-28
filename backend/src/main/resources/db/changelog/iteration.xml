@@ -1495,4 +1495,45 @@
             </column>
         </addColumn>
     </changeSet>
+    <changeSet id="shared-surveil-graveyard-selection" author="copilot">
+        <addColumn tableName="actions">
+            <column name="graveyard_ids" type="text" defaultValue="">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+    <changeSet id="shared-draw-action-options" author="copilot">
+        <addColumn tableName="actions">
+            <column name="draw_may_be_declined" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <column name="draw_result_acknowledged" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+    <changeSet id="shared-search-action-options" author="copilot">
+        <addColumn tableName="actions">
+            <column name="search_spec" type="TEXT"/>
+            <column name="search_primary_ids" type="TEXT" defaultValue="">
+                <constraints nullable="false"/>
+            </column>
+            <column name="search_fallback_ids" type="TEXT" defaultValue="">
+                <constraints nullable="false"/>
+            </column>
+            <column name="search_fallback_limit" type="INT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+    <changeSet id="shared-search-approval-links" author="copilot">
+        <addColumn tableName="actions">
+            <column name="search_request_id" type="BIGINT"/>
+            <column name="search_requester_seat" type="INT"/>
+        </addColumn>
+        <createIndex tableName="actions" indexName="idx_action_search_request">
+            <column name="game_session_id"/>
+            <column name="search_request_id"/>
+        </createIndex>
+    </changeSet>
 </databaseChangeLog>

@@ -93,6 +93,61 @@ class GameMessageAiIntegrationTest {
     @MockBean OllamaClient ollama;
 
     @Test
+    void adminSurveilAutomaticallyPromptsOllamaAndMovesCardsToGraveyard() throws Exception {
+        GameSession game = game();
+        transactions.executeWithoutResult(status -> {
+            PlayerGameState player = games.findById(game.getId()).orElseThrow().getPlayerById(2);
+            player.getDeck().clear();
+            entityManager.flush();
+            for (String name : List.of("Keep card", "Graveyard card", "Uninspected card")) {
+                GameCardInstance card = new GameCardInstance();
+                card.setOwner(player);
+                card.setName(name);
+                player.getDeck().add(card);
+            }
+        });
+        conversations.updateSummary(game.getId(), 2, "Build the graveyard strategy.");
+        GameStateDto loaded = states.load(game.getSlotKey());
+        List<Long> library = loaded.players().stream().filter(player -> player.playerId() == 2).findFirst()
+                .orElseThrow().deck().stream().map(GameStateDto.CardInstanceDto::gameInstanceId).toList();
+        when(ollama.generate(eq("thread-model"), anyString())).thenAnswer(invocation -> {
+            assertThat(invocation.<String>getArgument(1)).contains("YOUR PENDING SURVEIL ACTIONS",
+                    "Keep card", "Graveyard card", "Build the graveyard strategy.");
+            GameAction action = actions.findByGameSessionIdOrderByIdAsc(game.getId()).get(0);
+            return "{\"message\":\"Keep one, send the other to the graveyard\",\"actions\":[{\"type\":\"SURVEIL_CHOICE\","
+                    + "\"data\":{\"actionId\":" + action.getId() + ",\"version\":" + action.getVersion()
+                    + ",\"keepOnTop\":[" + library.get(0) + "],\"graveyard\":[" + library.get(1) + "]}}]}";
+        });
+        MvcResult login = login();
+        Cookie token = login.getResponse().getCookie("XSRF-TOKEN");
+        String body = "{\"slotKey\":\"" + game.getSlotKey() + "\",\"gameVersion\":" + loaded.version()
+                + ",\"seat\":2,\"amount\":2,\"libraryIds\":" + library + "}";
+        mvc.perform(post("/api/admin/actions/surveil").contentType(APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/player/surveil").contentType(APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/admin/actions/surveil").session((MockHttpSession) login.getRequest().getSession())
+                .cookie(token).header("X-XSRF-TOKEN", token.getValue()).contentType(APPLICATION_JSON).content(body))
+                .andExpect(status().isOk());
+        eventually(() -> assertThat(actions.findByGameSessionIdOrderByIdAsc(game.getId()).get(0).getState())
+                .isEqualTo(GameAction.State.COMPLETED));
+        GameAction action = actions.findByGameSessionIdOrderByIdAsc(game.getId()).get(0);
+        assertThat(action.getType()).isEqualTo(GameAction.Type.SURVEIL);
+        assertThat(ScryActionService.decode(action.getGraveyardIds())).containsExactly(library.get(1));
+        List<GameMessage> thread = repository.findByGameSessionIdOrderByIdAsc(game.getId());
+        assertThat(thread).hasSize(2);
+        assertThat(thread.get(0).getStatus()).isEqualTo(GameMessage.Status.ANSWERED);
+        assertThat(thread.get(1).getParentId()).isEqualTo(thread.get(0).getId());
+        GameStateDto result = states.load(game.getSlotKey());
+        GameStateDto.PlayerStateDto player = result.players().stream().filter(candidate -> candidate.playerId() == 2)
+                .findFirst().orElseThrow();
+        assertThat(player.deck()).extracting(GameStateDto.CardInstanceDto::gameInstanceId)
+                .containsExactly(library.get(0), library.get(2));
+        assertThat(player.graveyard()).extracting(GameStateDto.CardInstanceDto::gameInstanceId).contains(library.get(1));
+        verify(ollama, times(1)).generate(eq("thread-model"), anyString());
+    }
+
+    @Test
     void commanderRemovalAutomaticallyPromptsTheAiWithItsSummaryAndAppliesTheSharedAnswer() throws Exception {
         GameSession game = game();
         Long cardId = transactions.execute((TransactionStatus status) -> {

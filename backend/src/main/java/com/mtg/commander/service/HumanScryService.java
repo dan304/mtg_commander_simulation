@@ -42,11 +42,22 @@ public class HumanScryService {
     }
 
     public record Start(String slotKey, long gameVersion, int seat, int amount, List<Long> libraryIds) {}
-    public record Layout(long version, List<Long> stack, List<Long> top, List<Long> bottom) {}
+    public record Layout(long version, List<Long> stack, List<Long> top, List<Long> bottom, List<Long> graveyard) {
+        public Layout(long version, List<Long> stack, List<Long> top, List<Long> bottom) {
+            this(version, stack, top, bottom, List.of());
+        }
+
+        public Layout {
+            if (graveyard == null) {
+                graveyard = List.of();
+            }
+        }
+    }
     public record CardView(long id, String name, String imagePath) {}
     public record View(long id, String slotKey, int seat, int amount, long version,
-            List<CardView> cards, List<Long> stack, List<Long> top, List<Long> bottom, boolean stale) {}
-    public record Result(long previousGameVersion, long gameVersion, List<Long> libraryIds) {}
+            List<CardView> cards, List<Long> stack, List<Long> top, List<Long> bottom, boolean stale,
+            List<Long> graveyard) {}
+    public record Result(long previousGameVersion, long gameVersion, List<Long> libraryIds, List<Long> graveyardIds) {}
 
     @Transactional
     public View start(Start request) {
@@ -82,22 +93,46 @@ public class HumanScryService {
         return ScryActionService.view(game, player, scry);
     }
 
+    @Transactional
+    public View startSurveil(Start request) {
+        if (request == null) {
+            throw badRequest("A surveil request is required.");
+        }
+        GameSession game = lockGame(request.slotKey());
+        PlayerGameState player = player(game, request.seat());
+        if (!player.isHumanPlayer() || seats.listSeats().stream()
+                .noneMatch(seat -> seat.seat() == request.seat() && seat.human())) {
+            throw badRequest("This notification is only available for human players.");
+        }
+        return actions.start(request, GameAction.Type.SURVEIL);
+    }
+
     @Transactional(readOnly = true)
     public List<View> pending(String slotKey, int seat) {
+        return pending(slotKey, seat, GameAction.Type.SCRY);
+    }
+
+    @Transactional(readOnly = true)
+    public List<View> pending(String slotKey, int seat, GameAction.Type type) {
         GameSession game = activeGames.getActiveGame();
         if (!Objects.equals(game.getSlotKey(), slotKey)) {
             throw conflict("The active game has changed.");
         }
         PlayerGameState player = player(game, seat);
-        return scries.pendingScries(game.getId(), seat)
+        return scries.pendingLibraryActions(game.getId(), seat, type)
                 .stream().filter(scry -> scry.getLeaseId() == null)
                 .map(scry -> ScryActionService.view(game, player, scry)).toList();
     }
 
     @Transactional
     public View update(String slotKey, int seat, long id, Layout layout) {
+        return update(slotKey, seat, id, layout, GameAction.Type.SCRY);
+    }
+
+    @Transactional
+    public View update(String slotKey, int seat, long id, Layout layout, GameAction.Type type) {
         GameSession game = lockGame(slotKey);
-        GameAction scry = find(game, seat, id);
+        GameAction scry = find(game, seat, id, type);
         actions.arrange(player(game, seat), scry, layout);
         scries.flush();
         return ScryActionService.view(game, player(game, seat), scry);
@@ -105,9 +140,14 @@ public class HumanScryService {
 
     @Transactional
     public Result complete(String slotKey, int seat, long id, Layout layout) {
+        return complete(slotKey, seat, id, layout, GameAction.Type.SCRY);
+    }
+
+    @Transactional
+    public Result complete(String slotKey, int seat, long id, Layout layout, GameAction.Type type) {
         GameSession game = lockGame(slotKey);
         long previousGameVersion = game.getVersion();
-        GameAction scry = find(game, seat, id);
+        GameAction scry = find(game, seat, id, type);
         PlayerGameState player = player(game, seat);
         actions.apply(game, player, scry, layout, seat);
         if (scry.getLegacyQueueMessageId() != null) {
@@ -123,7 +163,7 @@ public class HumanScryService {
         }
         entityManager.lock(game, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
         entityManager.flush();
-        return new Result(previousGameVersion, game.getVersion(), ids(player.getDeck()));
+        return new Result(previousGameVersion, game.getVersion(), ids(player.getDeck()), ids(player.getGraveyard()));
     }
 
     private GameSession lockGame(String slotKey) {
@@ -135,8 +175,8 @@ public class HumanScryService {
         return game;
     }
 
-    private GameAction find(GameSession game, int seat, long id) {
-        return scries.pendingScry(id, game.getId(), seat)
+    private GameAction find(GameSession game, int seat, long id, GameAction.Type type) {
+        return scries.pendingLibraryAction(id, game.getId(), seat, type)
                 .filter(scry -> scry.getLeaseId() == null)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Pending scry not found."));
     }

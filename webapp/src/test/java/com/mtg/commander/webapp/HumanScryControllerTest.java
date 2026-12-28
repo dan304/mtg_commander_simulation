@@ -1,6 +1,7 @@
 package com.mtg.commander.webapp;
 
 import com.mtg.commander.dto.PlayerSeatDto;
+import com.mtg.commander.model.GameAction;
 import com.mtg.commander.service.HumanScryService;
 import com.mtg.commander.service.PlayerSeatService;
 import org.junit.jupiter.api.Test;
@@ -22,6 +23,23 @@ class HumanScryControllerTest {
     private final SeatAccessService access = mock(SeatAccessService.class);
     private final PlayerSeatService seats = mock(PlayerSeatService.class);
     private final HumanScryController controller = new HumanScryController(scries, access, seats);
+
+    @Test
+    void surveilSelectionAndCompletionAreRestrictedToTheHumanSeat() {
+        when(seats.listSeats()).thenReturn(List.of(
+                new PlayerSeatDto(1, true, null, true), new PlayerSeatDto(2, false, null, false)));
+        when(access.authenticatedPlayerSeat()).thenReturn(1);
+        HumanScryService.Layout layout = new HumanScryService.Layout(0, List.of(), List.of(), List.of(), List.of(7L));
+        controller.pendingSurveil("slot", 1);
+        controller.updateSurveil(3, "slot", 1, layout);
+        controller.completeSurveil(3, "slot", 1, layout);
+        verify(scries).pending("slot", 1, GameAction.Type.SURVEIL);
+        verify(scries).update("slot", 1, 3, layout, GameAction.Type.SURVEIL);
+        verify(scries).complete("slot", 1, 3, layout, GameAction.Type.SURVEIL);
+        assertForbidden(() -> controller.updateSurveil(3, "slot", 2, layout));
+        assertForbidden(() -> controller.completeSurveil(3, "slot", 2, layout));
+        verify(scries, never()).complete("slot", 2, 3, layout, GameAction.Type.SURVEIL);
+    }
 
     @Test
     void onlyTheAuthenticatedSeatOrAdministratorCanReadAScry() {

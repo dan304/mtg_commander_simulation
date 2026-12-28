@@ -1,0 +1,34 @@
+.draw-notifications {
+  display: contents;
+}
+
+.draw-toast {
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.draw-toast span {
+  display: block;
+  margin-top: 4px;
+}
+
+.draw-dialog {
+  width: min(520px, 100%);
+}
+
+.draw-confirm {
+  background: #188548;
+}
+
+.draw-error {
+  padding: 8px;
+  border-radius: 4px;
+  background: #fff3f3;
+  color: #a00000;
+}
+
+.drawn-card-list {
+  max-height: 45vh;
+  overflow: auto;
+  padding-left: 1.5rem;
+}

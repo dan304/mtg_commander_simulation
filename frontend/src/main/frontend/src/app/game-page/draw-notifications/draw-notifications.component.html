@@ -1,0 +1,52 @@
+<div class="draw-notifications" aria-live="polite">
+  @for (action of actions; track action.id) {
+    <button *gameNotification="action.state === 'COMPLETED' ? 'success' : 'info'"
+      type="button" class="draw-toast" (click)="open(action)">
+      @if (action.state === 'LEASED') {
+        Draw offer: {{action.amount}} card(s)
+      } @else {
+        Draw result: {{action.drawnCards.length}} card(s)
+      }
+      <span>{{playerName(action.seat)}}</span>
+    </button>
+  }
+  @if (pollError && !active) {
+    <p *gameNotification="'error'" class="draw-error" role="alert">{{pollError}}</p>
+  }
+</div>
+
+@if (active; as action) {
+  <div class="game-dialog-backdrop">
+    <section class="game-dialog draw-dialog" role="dialog" aria-modal="true" aria-labelledby="draw-action-title">
+      <header class="game-dialog-header">
+        <h2 id="draw-action-title">
+          @if (action.state === 'LEASED') { Draw {{action.amount}} cards? }
+          @else { Draw result — {{playerName(action.seat)}} }
+        </h2>
+      </header>
+      @if (action.state === 'LEASED') {
+        <p>The administrator offers you the option to draw {{action.amount}} card(s).</p>
+        <footer class="game-dialog-actions">
+          <button type="button" class="dialog-action draw-confirm" [disabled]="busy" (click)="decide(true)">Draw</button>
+          <button type="button" class="dialog-secondary" [disabled]="busy" (click)="decide(false)">Decline</button>
+        </footer>
+      } @else {
+        <p>{{action.result ?? 'You drew cards into your hand:'}}</p>
+        <ul class="drawn-card-list">
+          @for (card of action.drawnCards; track card.id) {
+            <li>{{card.name}}</li>
+          }
+        </ul>
+        <footer class="game-dialog-actions">
+          <button type="button" class="dialog-secondary" [disabled]="busy" (click)="closeResult()">Close</button>
+        </footer>
+      }
+      @if (error) {
+        <p class="draw-error" role="alert">{{error}}</p>
+      }
+      @if (pollError) {
+        <p class="draw-error" role="alert">{{pollError}}</p>
+      }
+    </section>
+  </div>
+}

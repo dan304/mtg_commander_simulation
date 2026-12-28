@@ -149,7 +149,7 @@ public class AiMulliganService {
     }
 
     private void requireLibraryUnlocked(GameSession game, int seat) {
-        if (pendingScries.hasPendingScry(game.getId(), seat)) {
+        if (pendingScries.hasPendingLibraryAction(game.getId(), seat)) {
             throw conflict("The library cannot change while this player has a pending scry.");
         }
     }

@@ -20,6 +20,33 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class AccessQueueMigrationTest {
     @Test
+    void surveilMigrationPreservesExistingActionsAndStoresGraveyardSelections() throws Exception {
+        try (Connection connection = DriverManager.getConnection("jdbc:h2:mem:surveil_migration;MODE=PostgreSQL", "sa", "");
+             Statement statement = connection.createStatement()) {
+            statement.execute("CREATE TABLE actions (id BIGINT PRIMARY KEY, bottom_ids TEXT NOT NULL)");
+            statement.execute("INSERT INTO actions VALUES (1,'7')");
+            Database database = DatabaseFactory.getInstance()
+                    .findCorrectDatabaseImplementation(new JdbcConnection(connection));
+            Liquibase liquibase = new Liquibase("db/changelog/iteration.xml", new ClassLoaderResourceAccessor(), database);
+            DatabaseChangeLog changelog = liquibase.getDatabaseChangeLog();
+            changelog.getChangeSets().stream().filter(change -> change.getId().equals("shared-surveil-graveyard-selection"))
+                    .findFirst().orElseThrow().execute(changelog, database);
+            try (ResultSet rows = statement.executeQuery("SELECT bottom_ids,graveyard_ids FROM actions")) {
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getString(1)).isEqualTo("7");
+                assertThat(rows.getString(2)).isEmpty();
+            }
+            statement.execute("INSERT INTO actions(id,bottom_ids,graveyard_ids) VALUES(2,'','8,9')");
+            try (ResultSet rows = statement.executeQuery("SELECT graveyard_ids FROM actions WHERE id=2")) {
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getString(1)).isEqualTo("8,9");
+            }
+            assertThatThrownBy(() -> statement.execute("UPDATE actions SET graveyard_ids=NULL"))
+                    .isInstanceOf(SQLException.class);
+        }
+    }
+
+    @Test
     void humanControlAndMessageMigrationsDefaultExistingRowsToFalse() throws Exception {
         try (Connection connection = DriverManager.getConnection("jdbc:h2:mem:human_control_migration;MODE=PostgreSQL", "sa", "");
              Statement statement = connection.createStatement()) {

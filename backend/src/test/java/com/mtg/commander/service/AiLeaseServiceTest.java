@@ -4,6 +4,8 @@ import com.mtg.commander.model.AccessLease;
 import com.mtg.commander.model.AccessScope;
 import com.mtg.commander.model.GameCardInstance;
 import com.mtg.commander.model.GameSession;
+import com.mtg.commander.model.GameAction;
+import com.mtg.commander.model.GameMessage;
 import com.mtg.commander.model.PlayerGameState;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
@@ -16,10 +18,13 @@ import com.mtg.commander.repository.GameActionRepository;
 import java.util.List;
 import java.util.Optional;
 import java.time.Instant;
+import java.time.Clock;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -53,9 +58,27 @@ class AiLeaseServiceTest {
         leases = mock(AccessLeaseRepository.class);
         entityManager = mock(EntityManager.class);
         pendingScries = mock(GameActionRepository.class);
+        GameMessageService messages = mock(GameMessageService.class);
+        GameMessage message = new GameMessage();
+        message.setId(1L);
+        when(messages.send(any(), any(), any(), any(), any())).thenReturn(message);
+        when(messages.replyToAdminPrompt(any(), anyInt(), any(), anyLong())).thenReturn(message);
+        when(messages.information(any(), anyInt(), any())).thenReturn(message);
+        when(pendingScries.saveAndFlush(any(GameAction.class))).thenAnswer(invocation -> {
+            GameAction action = invocation.getArgument(0);
+            action.setId(100L);
+            when(pendingScries.findByGameSessionIdAndLeaseIdAndLeaseUse(anyLong(), anyLong(), anyInt()))
+                    .thenReturn(Optional.of(action));
+            return action;
+        });
+        ScryActionService libraryActions = new ScryActionService(active, pendingScries, messages, entityManager,
+                Clock.systemUTC());
+        DrawActionService drawActions = new DrawActionService(active, pendingScries, messages, records, leases,
+                mock(PlayerSeatService.class), entityManager, Clock.systemUTC(),
+                mock(org.springframework.context.ApplicationEventPublisher.class));
         service = new AiLeaseService(active, records, leases, entityManager, mock(AiMemoryService.class),
-                java.time.Clock.systemUTC(), mock(LibrarySearchService.class), mock(PublicGameEventService.class),
-                pendingScries, mock(ScryActionService.class));
+                Clock.systemUTC(), mock(LibrarySearchService.class), mock(PublicGameEventService.class),
+                pendingScries, libraryActions, drawActions, mock(SearchActionService.class));
     }
 
     @Test
@@ -118,9 +141,10 @@ class AiLeaseServiceTest {
                 new AiLeaseService.Resolution(2, null, null, null, null));
 
         assertThat(result.cardsMoved()).isEqualTo(2);
+        assertThat(result.drawnCardNames()).isEmpty();
         assertThat(target.getHand()).hasSize(4);
         assertThat(target.getDeck()).hasSize(3);
-        verify(entityManager).flush();
+        verify(entityManager, atLeastOnce()).flush();
     }
 
     @Test
@@ -136,7 +160,7 @@ class AiLeaseServiceTest {
     @Test
     void drawCannotModifyALibraryWithPendingHumanScry() {
         lease(1, 1, AccessScope.DRAW, 1, null);
-        when(pendingScries.hasPendingScry(7L, 2)).thenReturn(true);
+        when(pendingScries.hasPendingLibraryAction(7L, 2)).thenReturn(true);
         assertThat(statusOf(() -> service.resolveDraw(1, 1, 1))).isEqualTo(409);
         assertThat(target.getDeck()).hasSize(5);
         verify(records, never()).consume(anyLong(), anyInt());
@@ -145,7 +169,7 @@ class AiLeaseServiceTest {
     @Test
     void drawActionCannotSpendAnotherScope() {
         lease(1, 1, AccessScope.SCRY, 1, null);
-        assertThat(statusOf(() -> service.resolveDraw(1, 1, 1))).isEqualTo(400);
+        assertThat(statusOf(() -> service.resolveDraw(1, 1, 1))).isEqualTo(403);
         verify(records, never()).consume(anyLong(), anyInt());
     }
 
@@ -224,13 +248,14 @@ class AiLeaseServiceTest {
     }
 
     @Test
-    void surveilMovesChosenTopCardToGraveyard() {
+    void surveilCannotBypassPersistedChoiceApproval() {
         lease(1, 1, AccessScope.SURVEIL, 2, null);
 
-        service.resolve(1, 1, new AiLeaseService.Resolution(null, null, List.of(2L), null, List.of(1L)));
+        assertThat(statusOf(() -> service.resolve(1, 1,
+                new AiLeaseService.Resolution(null, null, List.of(2L), null, List.of(1L))))).isEqualTo(400);
 
-        assertThat(target.getGraveyard()).extracting(GameCardInstance::getName).containsExactly("Library 1");
-        assertThat(target.getDeck().get(0).getName()).isEqualTo("Library 2");
+        assertThat(target.getGraveyard()).isEmpty();
+        assertThat(target.getDeck()).hasSize(5);
     }
 
     @Test
@@ -262,6 +287,7 @@ class AiLeaseServiceTest {
         lease.setGameSessionId(7L);
         lease.setScope(scope);
         lease.setMaxAmount(maxAmount);
+        lease.setAllowedZones(scope == AccessScope.DISCARD || scope == AccessScope.HAND_VIEW ? "HAND" : "LIBRARY");
         lease.setCardFilter(filter);
         when(leases.findById(id)).thenReturn(Optional.of(lease));
         when(leases.findByIdForUpdate(id)).thenReturn(Optional.of(lease));
