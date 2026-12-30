@@ -67,6 +67,19 @@ describe('DeckDetailViewerComponent card art', () => {
     expect(root.querySelector('.card-art-preview')).toBeNull();
   }));
 
+  it('shows both sides of a double-faced card next to each other', fakeAsync(() => {
+    component.cards[0].backImagePath = 'first-back.jpg';
+    fixture.nativeElement.querySelector('.art-icon').dispatchEvent(new MouseEvent('mouseenter'));
+    tick(2000);
+    fixture.detectChanges();
+    const images: HTMLImageElement[] = Array.from(fixture.nativeElement.querySelectorAll('.card-art-preview img'));
+    expect(images.map(image => image.src.split('/').pop())).toEqual(['first.jpg', 'first-back.jpg']);
+    const [front, back] = images.map(image => image.getBoundingClientRect());
+    expect(back.top).toBeCloseTo(front.top, 0);
+    expect(back.left).toBeGreaterThanOrEqual(front.right);
+    expect(back.right).toBeLessThanOrEqual(window.innerWidth);
+  }));
+
   it('cancels the delayed preview when the pointer leaves early', fakeAsync(() => {
     const icon = fixture.nativeElement.querySelector('.art-icon') as HTMLElement;
     icon.dispatchEvent(new MouseEvent('mouseenter'));

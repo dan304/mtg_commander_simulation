@@ -70,7 +70,8 @@ public class PreparedDeckService {
                 .map(deckCard -> new PreparedDeckDetailsDto.DeckCardDto(
                         deckCard.getId(), deckCard.getCard().getName(), deckCard.getAmount(),
                         deckCard.isCommander(), isBasicLand(deckCard.getCard()),
-                        CardArtPaths.existingFilename(artDirectory, deckCard.getCard().getImagePath())))
+                        CardArtPaths.existingFilename(artDirectory, deckCard.getCard().getImagePath()),
+                        CardArtPaths.existingFilename(artDirectory, deckCard.getCard().getBackImagePath())))
                 .toList();
         return new PreparedDeckDetailsDto(deck.getId(), deck.getName(), deck.getDescription(), cards);
     }

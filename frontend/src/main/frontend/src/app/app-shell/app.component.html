@@ -15,6 +15,16 @@
       <div class="nav-menu-items" role="menu" aria-label="Game">
         <a role="menuitem" routerLink="/cmdgame" (click)="closeGameMenu()">Current Game</a>
         <button type="button" role="menuitem" (click)="startFreshGame(); closeGameMenu()">Start Fresh Game</button>
+        <button type="button" role="menuitemcheckbox" class="menu-switch"
+                [attr.aria-checked]="gameMenu.autoPayOnCast()" (click)="gameMenu.toggleAutoPayOnCast()">
+          Auto Pay on Cast
+          <span class="switch" aria-hidden="true"></span>
+        </button>
+        <button type="button" role="menuitemcheckbox" class="menu-switch"
+                [attr.aria-checked]="gameMenu.autoSave()" (click)="autoSave.toggle()">
+          Auto-save Game
+          <span class="switch" aria-hidden="true"></span>
+        </button>
         @if (isOnGamePage()) {
           <button type="button" role="menuitem" (click)="flipAllCards(); closeGameMenu()">
             @if (gameMenu.cardArtSide()) {Show Card UI} @else {Show Card Art}
@@ -80,7 +90,7 @@
 
 <p-dialog header="Login" [(visible)]="loginVisible" [modal]="true" [draggable]="false"
           [resizable]="false" [closable]="!loginBusy" [closeOnEscape]="!loginBusy"
-          [style]="{ width: 'min(28rem, 95vw)' }" (onHide)="clearLogin()">
+          [style]="{ width: 'min(28rem, 95vw)' }" styleClass="login-dialog" (onHide)="clearLogin()">
   <form class="login-form" (ngSubmit)="submitLogin()">
     <label for="login-role">Login as</label>
     <select id="login-role" name="role" [(ngModel)]="loginRole" [disabled]="loginBusy"
@@ -133,6 +143,9 @@
 }
 @if (playerControl.error()) {
   <p role="alert">{{playerControl.error()}}</p>
+}
+@if (autoSave.refused()) {
+  <p *gameNotification="'warn'; dismissible: true" role="alert">Auto-save is already on in another browser.</p>
 }
 <app-game-toasts></app-game-toasts>
 <router-outlet></router-outlet>

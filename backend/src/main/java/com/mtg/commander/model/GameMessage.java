@@ -85,6 +85,10 @@ public class GameMessage {
     @Column(name = "response_required", nullable = false)
     private boolean responseRequired = true;
 
+    @Column(name = "recipient_acknowledged", nullable = false)
+    @JsonIgnore
+    private boolean recipientAcknowledged;
+
     @Column(name = "parent_id")
     private Long parentId;
 

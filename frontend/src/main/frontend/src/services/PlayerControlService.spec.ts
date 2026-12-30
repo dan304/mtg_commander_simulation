@@ -41,7 +41,7 @@ describe('PlayerControlService', () => {
     expect(service.isControlled(1)).toBeFalse();
     expect(service.isControlled(2)).toBeTrue();
     expect(TestBed.inject(DisplayPreferencesService).read()).toEqual({
-      darkMode: true, cardArtSide: true, adminControlledSeats: [2, 4]
+      darkMode: true, cardArtSide: true, adminControlledSeats: [2, 4], autoPayOnCast: true, autoSave: false
     });
     http.expectNone(request => request.method === 'PUT');
   });

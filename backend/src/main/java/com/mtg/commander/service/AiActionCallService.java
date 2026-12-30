@@ -37,11 +37,13 @@ public class AiActionCallService {
     private final DiscardDecisionService discards;
     private final ActiveGameService activeGames;
     private final CommanderReturnService commanders;
+    private final LifeActionService life;
+    private final CounterActionService counters;
 
     public AiActionCallService(ObjectMapper mapper, ActionProposalService proposals, AccessRecordService accessRecords,
                                AiLeaseService leases, AiMulliganService mulligans, ScryActionService scries,
                                DiscardDecisionService discards, ActiveGameService activeGames,
-                               CommanderReturnService commanders) {
+                               CommanderReturnService commanders, LifeActionService life, CounterActionService counters) {
         this.mapper = mapper;
         this.proposals = proposals;
         this.accessRecords = accessRecords;
@@ -51,6 +53,8 @@ public class AiActionCallService {
         this.discards = discards;
         this.activeGames = activeGames;
         this.commanders = commanders;
+        this.life = life;
+        this.counters = counters;
     }
 
     public record ProcessedResponse(String text, boolean structured) {}
@@ -95,6 +99,14 @@ public class AiActionCallService {
                 + "Send this action alone.\n"
                 + "DRAW_CHOICE data: {\"actionId\":123,\"version\":0,\"draw\":true}; use only an action in "
                 + "YOUR PENDING DRAW OFFERS. Set draw to false to decline. Send this action alone.\n"
+                + "LIFE_REQUEST data: {\"direction\":\"GAIN\",\"amount\":1,\"sourceCardName\":\"source\","
+                + "\"reason\":\"why\"}; direction is GAIN or LOSS. Requests apply to your own life only.\n"
+                + "LIFE_LEASE data: {\"leaseId\":123}; use only an approved life lease. Send this action alone.\n"
+                + "LIFE_CHOICE data: {\"actionId\":123,\"version\":0,\"accept\":true}; use only an action in "
+                + "YOUR PENDING LIFE OFFERS. Set accept to false to decline. Send this action alone.\n"
+                + "COUNTER_LEASE data: {\"leaseId\":123}; use only an approved counter lease. Send it alone.\n"
+                + "COUNTER_CHOICE data: {\"actionId\":123,\"version\":0,\"accept\":true}; use only an action in "
+                + "YOUR PENDING COUNTER OFFERS. Set accept to false to decline. Send it alone.\n"
                 + "SEARCH_ACTION_CHOICE data: {\"actionId\":123,\"version\":0,\"cardIds\":[123]}; use only an "
                 + "action in YOUR PENDING SEARCH ACTIONS. Select up to the permitted amount from the listed "
                 + "eligible candidates. Submit the selection for a separate administrator approval; no cards move yet. "
@@ -128,8 +140,15 @@ public class AiActionCallService {
                     : Math.max(0, player.getMulliganCount() - 2)) + "; already kept: "
                 + player.isMulliganKept() + ".\n"
                 + "Do not invent actions or credentials.\n"
-                + "ADD_COUNTERS data: {\"cardInstanceId\":123,\"counterType\":\"+1/+1\",\"amount\":1,"
-                + "\"reasoning\":\"why\"}; the target must be on a battlefield; needs administrator approval.\n"
+                + "ADD_COUNTERS data: {\"cardIds\":[123],\"counterType\":\"+1/+1\",\"amount\":1,"
+                + "\"reasoning\":\"why\"}; select battlefield or land cards, including different controllers. "
+                + "Each receives that amount; administrator approval is required.\n"
+                + "REMOVE_COUNTERS uses the same fields as ADD_COUNTERS and can target cards controlled by "
+                + "different players. It removes up to that amount of matching counters from each card; "
+                + "administrator approval is required.\n"
+                + "COUNTER_REVISE data: {\"actionId\":123,\"cardIds\":[123],\"counterType\":\"+1/+1\",\"amount\":1,"
+                + "\"reasoning\":\"why\"}; only when the administrator asks you to try a counter request again. "
+                + "Do not send a new ADD_COUNTERS or REMOVE_COUNTERS for it.\n"
                 + "HAND_VIEW_REQUEST data: {\"targetSeat\":2,\"amount\":1,\"sourceCardName\":\"source\","
                 + "\"reason\":\"why\"} (opponents only; amount 1). LIBRARY_TOP_REQUEST uses the same fields "
                 + "with amount = number of top cards. After approval send USE_VIEW_LEASE data: {\"leaseId\":123}. "
@@ -181,7 +200,9 @@ public class AiActionCallService {
             JsonNode data = action.path("data");
             if (actions.size() != 1 && ("USE_DRAW_LEASE".equals(type) || "MULLIGAN_REQUEST".equals(type)
                     || "PREVIEW_LIBRARY".equals(type) || "SCRY_CHOICE".equals(type) || "SURVEIL_CHOICE".equals(type)
-                    || "DRAW_CHOICE".equals(type) || "DISCARD_CHOICE".equals(type)
+                    || "DRAW_CHOICE".equals(type) || "LIFE_CHOICE".equals(type) || "LIFE_LEASE".equals(type)
+                    || "COUNTER_CHOICE".equals(type) || "COUNTER_LEASE".equals(type)
+                    || "DISCARD_CHOICE".equals(type)
                     || "COMMANDER_RETURN".equals(type))) {
                 throw invalid(type + " must be sent alone because it changes the game or reveals a new hand.");
             }
@@ -201,11 +222,12 @@ public class AiActionCallService {
                 text(data, "reasoning", 4000);
                 yield "Chose option " + number + ".";
             }
-            case "ADD_COUNTERS" -> {
-                requireFields(data, Set.of("cardInstanceId", "counterType", "amount", "reasoning"));
-                yield "Counter proposal " + proposals.proposeCounters(seat, longInteger(data, "cardInstanceId"),
-                        text(data, "counterType", 40), integer(data, "amount"), text(data, "reasoning", 4000))
-                        .decisionId() + " awaits administrator review.";
+            case "ADD_COUNTERS", "REMOVE_COUNTERS" -> requestCounters(seat, data, "REMOVE_COUNTERS".equals(type));
+            case "COUNTER_CHOICE" -> chooseCounters(seat, data);
+            case "COUNTER_REVISE" -> reviseCounters(seat, data);
+            case "COUNTER_LEASE" -> {
+                requireFields(data, Set.of("leaseId"));
+                yield counters.useLease(seat, longInteger(data, "leaseId")).result();
             }
             case "HAND_VIEW_REQUEST", "LIBRARY_TOP_REQUEST" -> {
                 requireFields(data, Set.of("targetSeat", "amount", "sourceCardName", "reason"));
@@ -262,6 +284,32 @@ public class AiActionCallService {
                 AccessRequest request = accessRecords.createRequest(new AccessRecordService.NewRequest(seat, target,
                         AccessScope.DRAW, text(data, "sourceCardName", 255), text(data, "reason", 500), amount, null));
                 yield "Draw request " + request.getId() + " awaits administrator review.";
+            }
+            case "LIFE_REQUEST" -> {
+                requireFields(data, Set.of("direction", "amount", "sourceCardName", "reason"));
+                String direction = text(data, "direction", 10);
+                if (!"GAIN".equals(direction) && !"LOSS".equals(direction)) {
+                    throw invalid("Life direction must be GAIN or LOSS.");
+                }
+                GameSession game = activeGames.getActiveGame();
+                life.request(new LifeActionService.Request(game.getSlotKey(), game.getVersion(), seat,
+                        integer(data, "amount"), LifeActionService.Direction.valueOf(direction),
+                        text(data, "sourceCardName", 255), text(data, "reason", 500)));
+                yield "Life request awaits administrator review.";
+            }
+            case "LIFE_CHOICE" -> {
+                requireFields(data, Set.of("actionId", "version", "accept"));
+                if (!data.path("accept").isBoolean()) {
+                    throw invalid("accept must be true or false.");
+                }
+                LifeActionService.View result = life.choose(longInteger(data, "actionId"),
+                        new LifeActionService.Choice(activeGames.getActiveGame().getSlotKey(), seat,
+                                nonnegativeInteger(data, "version"), data.path("accept").booleanValue()));
+                yield result.result();
+            }
+            case "LIFE_LEASE" -> {
+                requireFields(data, Set.of("leaseId"));
+                yield life.useLease(seat, longInteger(data, "leaseId")).result();
             }
             case "SCRY_REQUEST", "SURVEIL_REQUEST" -> {
                 requireFields(data, Set.of("targetSeat", "amount", "sourceCardName", "reason"));
@@ -412,6 +460,50 @@ public class AiActionCallService {
             }
             default -> throw invalid("Unsupported AI action type: " + type);
         };
+    }
+
+    private String requestCounters(int seat, JsonNode data, boolean removal) {
+        requireFields(data, Set.of("cardInstanceId", "cardIds", "counterType", "amount", "reasoning"));
+        if (data.has("cardInstanceId") == data.has("cardIds")) {
+            throw invalid("Provide either cardInstanceId or cardIds.");
+        }
+        List<Long> targets = data.has("cardIds") ? cardIds(data, "cardIds")
+                : List.of(longInteger(data, "cardInstanceId"));
+        String name = text(data, "counterType", 40);
+        String reason = text(data, "reasoning", 500);
+        String type = CounterActionService.typeForName(name);
+        if (!"Other".equals(type)) {
+            name = type;
+        }
+        GameSession game = activeGames.getActiveGame();
+        CounterActionService.View request = counters.request(new CounterActionService.Request(game.getSlotKey(),
+                game.getVersion(), seat, targets,
+                type, name, integer(data, "amount"), "AI counter request", reason, removal));
+        return "Counter request " + request.id() + " awaits administrator review.";
+    }
+
+    private String reviseCounters(int seat, JsonNode data) {
+        requireFields(data, Set.of("actionId", "cardIds", "counterType", "amount", "reasoning"));
+        String name = text(data, "counterType", 40);
+        String type = CounterActionService.typeForName(name);
+        if (!"Other".equals(type)) {
+            name = type;
+        }
+        GameSession game = activeGames.getActiveGame();
+        CounterActionService.View request = counters.revise(longInteger(data, "actionId"),
+                new CounterActionService.Revision(game.getSlotKey(), game.getVersion(), seat, null,
+                        cardIds(data, "cardIds"), type, name, integer(data, "amount"), text(data, "reasoning", 500)));
+        return "Revised counter request " + request.id() + " awaits administrator review.";
+    }
+
+    private String chooseCounters(int seat, JsonNode data) {
+        requireFields(data, Set.of("actionId", "version", "accept"));
+        if (!data.path("accept").isBoolean()) {
+            throw invalid("accept must be true or false.");
+        }
+        return counters.choose(longInteger(data, "actionId"),
+                new CounterActionService.Choice(activeGames.getActiveGame().getSlotKey(), seat,
+                        nonnegativeInteger(data, "version"), data.path("accept").booleanValue())).result();
     }
 
     private <T> T convert(JsonNode node, Class<T> target) {

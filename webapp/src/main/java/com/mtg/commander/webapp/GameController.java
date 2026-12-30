@@ -4,6 +4,7 @@ import com.mtg.commander.dto.GameStateDto;
 import com.mtg.commander.dto.GameSessionDto;
 import com.mtg.commander.dto.NewSaveRequest;
 import com.mtg.commander.dto.PlayerGameStateDto;
+import com.mtg.commander.service.AutoSaveService;
 import com.mtg.commander.service.GameStateService;
 import com.mtg.commander.service.GameSnapshotService;
 import com.mtg.commander.service.PlayerGameStateService;
@@ -33,15 +34,17 @@ public class GameController {
     private final PlayerGameStateService playerGameStates;
     private final BattlefieldFeatureService battlefieldFeatures;
     private final SeatAccessService seatAccess;
+    private final AutoSaveService autoSave;
 
     public GameController(GameStateService gameStateService, GameSnapshotService gameSnapshotService,
             PlayerGameStateService playerGameStates, BattlefieldFeatureService battlefieldFeatures,
-            SeatAccessService seatAccess) {
+            SeatAccessService seatAccess, AutoSaveService autoSave) {
         this.gameStateService = gameStateService;
         this.gameSnapshotService = gameSnapshotService;
         this.playerGameStates = playerGameStates;
         this.battlefieldFeatures = battlefieldFeatures;
         this.seatAccess = seatAccess;
+        this.autoSave = autoSave;
     }
 
     @GetMapping("/slots")
@@ -51,7 +54,7 @@ public class GameController {
 
     @GetMapping("/{slot}")
     public GameStateDto loadGame(@PathVariable String slot) {
-        return seatAccess.projectGameState(gameStateService.load(slot));
+        return seatAccess.projectGameState(gameStateService.load(autoSave.restore(slot)));
     }
 
     @GetMapping("/active-state")
@@ -129,8 +132,8 @@ public class GameController {
 
     @GetMapping("/{slot}/player-states")
     public List<PlayerGameStateDto> getPlayerStates(@PathVariable String slot) {
-        GameStateDto projected = seatAccess.projectGameState(gameStateService.load(slot));
-        return playerGameStates.findBySlot(slot).stream()
+        GameStateDto projected = seatAccess.projectGameState(gameStateService.load(autoSave.restore(slot)));
+        return playerGameStates.findBySlot(projected.slotKey()).stream()
                 .map(state -> projected.players().stream()
                         .filter(player -> player.playerId() == state.player().playerId())
                         .findFirst()
@@ -160,6 +163,10 @@ public class GameController {
             throw new ResponseStatusException(
                     org.springframework.http.HttpStatus.BAD_REQUEST, "Stack action is required.");
         }
+        // This adds counters without a shared action, so only a logged-in administrator may use it.
+        if (request.action() != null && "ADD_COUNTER".equalsIgnoreCase(request.action().trim())) {
+            seatAccess.authorizeAdminMutation("add counters to a token stack");
+        }
         seatAccess.authorizeCardInstance(slot, request.sourceInstanceId(), "act on the battlefield");
         return battlefieldFeatures.actOnStack(slot, request);
     }
@@ -167,6 +174,8 @@ public class GameController {
     @DeleteMapping("/{slot}")
     public void deleteSaveSlot(@PathVariable String slot) {
         seatAccess.authorizeAdminMutation("delete a save");
-        gameStateService.deleteSlot(slot);
+        if (!autoSave.delete(slot)) {
+            gameStateService.deleteSlot(slot);
+        }
     }
 }

@@ -66,6 +66,35 @@ describe('CardBoxComponent', () => {
       .toContain('Card art placeholder could not be loaded');
   });
 
+  it('offers a face button only for double-faced cards and switches the active side', () => {
+    const fixture = TestBed.createComponent(CardBoxComponent);
+    const single = new Card('Single', '', '', []);
+    fixture.componentInstance.card = single;
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.face-button')).toBeNull();
+
+    const card = new Card('Front', '', '', []);
+    card.faces = [
+      { name: 'Front', text: '', manaCost: '{W}', typeLine: 'Creature', power: '2', toughness: '2',
+        imagePath: 'front.jpg' },
+      { name: 'Back', text: '', manaCost: '', typeLine: 'Artifact', power: null, toughness: null,
+        imagePath: 'back.jpg' }
+    ];
+    card.showFace(true);
+    fixture.componentRef.setInput('card', card);
+    const changed = jasmine.createSpy('changed');
+    fixture.componentInstance.cardStateChanged.subscribe(changed);
+    fixture.detectChanges();
+
+    fixture.nativeElement.querySelector('.face-button').click();
+    fixture.detectChanges();
+
+    expect(card.frontFace).toBeFalse();
+    expect(card.imagePath).toBe('back.jpg');
+    expect(fixture.nativeElement.querySelector('.card-name').value).toBe('Back');
+    expect(changed).toHaveBeenCalled();
+  });
+
   it('isolates flip clicks, keyboard events and drags from card selection', () => {
     const fixture = TestBed.createComponent(CardBoxComponent);
     fixture.componentInstance.card = new Card('Card', '', '', []);

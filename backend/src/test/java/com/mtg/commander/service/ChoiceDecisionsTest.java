@@ -25,7 +25,8 @@ class ChoiceDecisionsTest {
     private final AccessRecordService access = mock(AccessRecordService.class);
     private final AiActionCallService service = new AiActionCallService(new ObjectMapper(), proposals, access,
             mock(AiLeaseService.class), mock(AiMulliganService.class), mock(ScryActionService.class),
-            mock(DiscardDecisionService.class), mock(ActiveGameService.class), mock(CommanderReturnService.class));
+            mock(DiscardDecisionService.class), mock(ActiveGameService.class), mock(CommanderReturnService.class),
+            mock(LifeActionService.class), mock(CounterActionService.class));
 
     private static ChoiceOption option(String kind, int amount) {
         return new ChoiceOption(kind, amount, null, null, null, null, null, null, null);
@@ -84,7 +85,13 @@ class ChoiceDecisionsTest {
                 {"message":"x","actions":[
                   {"type":"DRAW_REQUEST","data":{"targetSeat":2,"amount":3,"sourceCardName":"A","reason":"r"}}]}
                 """;
-        for (String response : List.of(wrongAmount, wrongAction, wrongSearchTypes, noChoice, "plain text")) {
+        String multipleCounterTargets = """
+                {"message":"x","actions":[
+                  {"type":"CHOOSE_OPTION","data":{"optionNumber":3,"reasoning":"r"}},
+                  {"type":"ADD_COUNTERS","data":{"cardIds":[1,2],"counterType":"+1/+1","amount":2,"reasoning":"r"}}]}
+                """;
+        for (String response : List.of(wrongAmount, wrongAction, wrongSearchTypes, noChoice,
+                multipleCounterTargets, "plain text")) {
             assertThatThrownBy(() -> service.process(2, response, options))
                     .isInstanceOf(ResponseStatusException.class);
         }

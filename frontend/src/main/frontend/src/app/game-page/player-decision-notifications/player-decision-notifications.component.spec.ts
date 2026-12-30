@@ -24,9 +24,10 @@ describe('PlayerDecisionNotificationsComponent', () => {
 
   beforeEach(async () => {
     api = jasmine.createSpyObj('HumanDecisionApiService',
-      ['pending', 'reply', 'messages', 'acknowledge', 'conversation', 'sendConversation']);
+      ['pending', 'reply', 'messages', 'notices', 'acknowledge', 'conversation', 'sendConversation']);
     api.pending.and.returnValue(of([decision]));
     api.messages.and.returnValue(of([]));
+    api.notices.and.returnValue(of([]));
     api.acknowledge.and.returnValue(of(undefined));
     api.reply.and.returnValue(of(undefined));
     api.conversation.and.returnValue(of({ slotKey: 'game', messages: [] }));
@@ -117,6 +118,19 @@ describe('PlayerDecisionNotificationsComponent', () => {
     fixture.componentInstance.acknowledge();
     expect(api.acknowledge).toHaveBeenCalledOnceWith(message);
     expect(fixture.componentInstance.messages).toEqual([]);
+  }));
+
+  it('acknowledges an unread notice without dropping a queue message with the same id', fakeAsync(() => {
+    const queued = { id: 12, slotKey: 'game', seat: 1, message: 'Queued', createdAt: '' };
+    const notice = { ...queued, message: 'Unread', notice: true };
+    api.messages.and.returnValue(of([queued]));
+    api.notices.and.returnValue(of([notice]));
+    fixture.detectChanges();
+    tick(0);
+    fixture.componentInstance.openMessage(notice);
+    fixture.componentInstance.acknowledge();
+    expect(api.acknowledge).toHaveBeenCalledOnceWith(notice);
+    expect(fixture.componentInstance.messages).toEqual([queued]);
   }));
 
   it('displays and replies to a persisted conversation for a controlled human seat', fakeAsync(() => {

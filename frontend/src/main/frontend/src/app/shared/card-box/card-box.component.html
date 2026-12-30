@@ -4,6 +4,7 @@
   [class.attached-to-selected]="attachedToSelected"
   [class.pay-life-playable]="payLifePlayable"
   [class.art-side]="showArt"
+  [class.double-faced]="card.frontFace !== null"
   [draggable]="draggable"
   [attr.aria-label]="playerName ? card.getName() + ' owned by ' + playerName : card.getName()"
   role="button"
@@ -103,6 +104,18 @@
         {{card.getModifiedPower()}} / {{card.getModifiedToughness()}}
       </span>
     }
+  }
+  @if (card.frontFace !== null) {
+    <button type="button" class="face-button" draggable="false"
+      [attr.aria-label]="card.frontFace ? 'Turn to back face' : 'Turn to front face'"
+      [title]="card.frontFace ? 'Front face active - turn to back face' : 'Back face active - turn to front face'"
+      (mousedown)="preventFlipDrag($event)"
+      (dragstart)="$event.preventDefault(); $event.stopPropagation()"
+      (click)="toggleFace($event)"
+      (keydown.enter)="$event.stopPropagation()"
+      (keydown.space)="$event.stopPropagation()">
+      <i class="fa-solid fa-right-left" aria-hidden="true"></i>
+    </button>
   }
   <button type="button" class="flip-button" draggable="false"
     [attr.aria-label]="showArt ? 'Show card details' : 'Show card art'"

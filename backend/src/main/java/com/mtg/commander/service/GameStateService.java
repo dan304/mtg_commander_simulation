@@ -103,6 +103,7 @@ public class GameStateService {
         activeGameService.activate(session);
         discards.ensureCleanup(session);
         commanders.deliverPending(session);
+        CardFaceRules.syncAll(session);
         return toDto(session);
     }
 
@@ -262,6 +263,7 @@ public class GameStateService {
                 ? "UPKEEP"
                 : state.currentPhase());
         session.setCurrentPlayer(null);
+        Set<GameCardInstance> wasOnBattlefield = CardFaceRules.onBattlefield(session);
 
         for (int seat = 1; seat <= 4; seat++) {
             PlayerGameState player = playersBySeat.get(seat);
@@ -410,6 +412,7 @@ public class GameStateService {
             }
         }
 
+        CardFaceRules.resetCardsThatLeft(session, wasOnBattlefield);
         entityManager.flush();
         Set<Long> retainedIds = collectInstances(session.getPlayers()).keySet();
         Set<Long> removedIds = new HashSet<>(originalIds);
@@ -535,8 +538,10 @@ public class GameStateService {
         } catch (IllegalArgumentException exception) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage());
         }
+        // A game in progress keeps its life totals; a fresh game starts at the starting life.
         List<PlayerStateDto> configuredPlayers = state.players() == null ? null : state.players().stream()
-                .map(player -> new PlayerStateDto(player.playerId(), player.name(), rules.startingLife(),
+                .map(player -> new PlayerStateDto(player.playerId(), player.name(),
+                        source == null ? rules.startingLife() : player.lifePoints(),
                         player.poisonCounters(), player.humanPlayer(), player.commanderDamageByPlayerId(),
                         player.commander(), player.deck(), player.hand(), player.graveyard(), player.battlefield(),
                         player.exiled(), player.lands(), player.commandZone()))
@@ -594,7 +599,7 @@ public class GameStateService {
         }
     }
 
-    private Map<Long, Long> overwriteSlot(GameSession target, GameStateDto state) {
+    Map<Long, Long> overwriteSlot(GameSession target, GameStateDto state) {
         if (state == null || state.players() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Game state is required.");
         }
@@ -767,6 +772,8 @@ public class GameStateService {
         }
         instance.getCounters().removeIf(counter ->
                 !retainedCounters.contains(new CounterKey(counter.getType(), counter.getName())));
+        // The catalog decides what each side says, so a flip only needs the client to send frontFace.
+        instance.syncFace(dto.frontFace());
     }
 
     private record CounterKey(String type, String name) {
@@ -903,13 +910,19 @@ public class GameStateService {
 
     private static CardInstanceDto toCardDto(GameCardInstance instance, boolean includeAttachments) {
         Card card = instance.getCatalogCard();
+        boolean doubleFaced = card != null && card.isDoubleFaced();
+        // Instances saved before the back face was imported have no side yet and show the front.
+        boolean front = !Boolean.FALSE.equals(instance.getFrontFace());
+        Card.Face face = doubleFaced ? card.face(front) : null;
+        String typeLine = doubleFaced ? face.typeLine() : instance.getTypeLine();
         List<CardTypeDto> types = new ArrayList<>();
-        if (card != null && card.getType() != null) {
+        // A double-faced catalog card lists the types of both sides, so read the shown side's type line.
+        if (card != null && card.getType() != null && !doubleFaced) {
             for (CardType type : card.getType()) {
                 types.add(new CardTypeDto(type.getName(), type.getCategory()));
             }
-        } else if (instance.getTypeLine() != null) {
-            for (String typeName : instance.getTypeLine().split("[\\s—–-]+")) {
+        } else if (typeLine != null) {
+            for (String typeName : typeLine.split("[\\s—–-]+")) {
                 if (!typeName.isBlank()) {
                     types.add(new CardTypeDto(typeName, null));
                 }
@@ -929,15 +942,15 @@ public class GameStateService {
                 card == null ? null : card.getId(),
                 card == null ? null : card.getSfyllId(),
                 card == null ? null : card.getScryfallId(),
-                instance.getName(),
-                instance.getText(),
-                instance.getManaCostString(),
-                instance.getManaCostString(),
-                instance.getTypeLine(),
+                doubleFaced ? face.name() : instance.getName(),
+                doubleFaced ? face.text() : instance.getText(),
+                doubleFaced ? face.manaCost() : instance.getManaCostString(),
+                doubleFaced ? face.manaCost() : instance.getManaCostString(),
+                typeLine,
                 types,
                 colours,
-                instance.getPower(),
-                instance.getToughness(),
+                doubleFaced ? face.power() : instance.getPower(),
+                doubleFaced ? face.toughness() : instance.getToughness(),
                 instance.isTapped(),
                 instance.isSummoningSick(),
                 instance.isToken(),
@@ -957,7 +970,9 @@ public class GameStateService {
                 instance.isForetold(),
                 counters,
                 attached,
-                card == null ? null : CardArtPaths.safeFilename(card.getImagePath()));
+                card == null ? null : CardArtPaths.safeFilename(doubleFaced ? face.imagePath() : card.getImagePath()),
+                doubleFaced ? front : null,
+                doubleFaced ? CardFaceViews.of(card) : null);
     }
 
     private static String typeLineFrom(List<CardTypeDto> types, String fallback) {

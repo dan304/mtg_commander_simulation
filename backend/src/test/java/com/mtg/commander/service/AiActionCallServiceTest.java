@@ -30,7 +30,8 @@ class AiActionCallServiceTest {
     private final ActiveGameService activeGames = mock(ActiveGameService.class);
     private final CommanderReturnService commanders = mock(CommanderReturnService.class);
     private final AiActionCallService service = new AiActionCallService(new ObjectMapper(), proposals, access,
-            leases, mulligans, mock(ScryActionService.class), discards, activeGames, commanders);
+            leases, mulligans, mock(ScryActionService.class), discards, activeGames, commanders,
+            mock(LifeActionService.class), mock(CounterActionService.class));
 
     @Test
     void commanderCastsCarryTheExactInstanceAndSourceWhileLegacyHandCastsStillWork() {

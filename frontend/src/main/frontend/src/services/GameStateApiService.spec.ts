@@ -31,9 +31,10 @@ describe('GameStateApiService', () => {
       gameInstanceId: 10, isCommander: true, commanderManaTax: 2
     }));
     hints.flush({ handIndexes: [], commanderPlayable: true, commanderInstanceId: 10, commanderSourceZone: 'COMMAND_ZONE' });
-    service.castCommander(state, 1, 10).subscribe();
+    service.castCard(state, 1, 10, 'COMMAND_ZONE').subscribe();
     const cast = http.expectOne('http://localhost:8082/api/player/commander-casts');
-    expect(cast.request.body).toEqual({ slotKey: 'game', gameVersion: 3, interactionKey: '1:2', seat: 1, cardInstanceId: 10 });
+    expect(cast.request.body).toEqual({ slotKey: 'game', gameVersion: 3, interactionKey: '1:2', seat: 1, cardInstanceId: 10,
+      sourceZone: 'COMMAND_ZONE', tapped: false });
     expect(cast.request.headers.get('X-XSRF-TOKEN')).toBe('commander-test-token');
     expect(cast.request.withCredentials).toBeTrue();
     cast.flush({ status: 'COMPLETED' });

@@ -5,6 +5,8 @@ import type { CardAreaKey } from '../card-area/card-area.component';
 export interface PlayCardSubmission {
   card: Card | null;
   token: CreateTokenSubmission | null;
+  asToken?: boolean;
+  tapped?: boolean;
 }
 
 export interface CreateTokenSubmission {
@@ -33,6 +35,7 @@ export class CardPlayDialogComponent implements OnInit {
   @Input() areaKey: CardAreaKey = 'hand';
   @Input() playerId = 0;
   @Input() sourceCards: Card[] = [];
+  @Input() commandZoneCards: Card[] = [];
   @Input() battlefieldCards: Card[] = [];
   @Input() playOptionsId = '';
   @Output() closed = new EventEmitter<void>();
@@ -74,7 +77,7 @@ export class CardPlayDialogComponent implements OnInit {
   }
 
   get playCardNames(): string[] {
-    return [...new Set(this.sourceCards.map(card => card.getName()))];
+    return [...new Set([...this.sourceCards, ...this.commandZoneCards].map(card => card.getName()))];
   }
 
   get canAddSelectedCard(): boolean {
@@ -159,18 +162,13 @@ export class CardPlayDialogComponent implements OnInit {
       this.playError = 'Select a card name from the suggestions.';
       return;
     }
-    card.isToken = this.playAsToken;
-    card.tapped = this.playTapped;
-    if (this.areaKey === 'battlefield') {
-      card.applySummoningSickness();
-    }
-    this.submitted.emit({ card, token: null });
+    this.submitted.emit({ card, token: null, asToken: this.playAsToken, tapped: this.playTapped });
   }
 
   private findSelectedPlayCard(): Card | null {
     const selectedName = this.playCardName.trim();
     return selectedName
-      ? this.sourceCards.find(card => card.getName() === selectedName) ?? null
+      ? [...this.sourceCards, ...this.commandZoneCards].find(card => card.getName() === selectedName) ?? null
       : null;
   }
 }

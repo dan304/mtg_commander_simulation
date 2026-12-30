@@ -9,6 +9,7 @@ import { AdminApiService } from '../../services/AdminApiService';
 import { API_BASE_URL } from '../../environments/api';
 import { PlayerControlService } from '../../services/PlayerControlService';
 import { DisplayPreferencesService } from '../display-preferences.service';
+import { AutoSaveService } from '../../services/AutoSaveService';
 
 @Component({
   selector: 'app-root',
@@ -34,7 +35,9 @@ export class AppComponent {
 
   constructor(private readonly http: HttpClient, private readonly router: Router, readonly gameMenu: GameMenuService,
               private readonly adminAuth: AdminAuthService, private readonly adminApi: AdminApiService,
-              readonly playerControl: PlayerControlService, private readonly preferences: DisplayPreferencesService) {
+              readonly playerControl: PlayerControlService, private readonly preferences: DisplayPreferencesService,
+              readonly autoSave: AutoSaveService) {
+    autoSave.resume();
     this.isDarkMode = preferences.read().darkMode;
     this.version = http.get<{version: string}>(`${API_BASE_URL}/version`).pipe(
       map(response => `version ${response.version}`),

@@ -32,6 +32,7 @@ export class GameHeaderFooterComponent {
   @Output() saveNewGame = new EventEmitter<NewSaveConfiguration>();
   @Output() loadGame = new EventEmitter<void>();
   readonly newSaveSlot = NEW_SAVE_SLOT;
+  slotFilter = '';
   dialog: 'save' | 'load' | null = null;
   newSaveTitle = '';
   newGameMode: GameRulesDto['gameMode'] = 'COMMANDER';
@@ -53,6 +54,13 @@ export class GameHeaderFooterComponent {
     const label = slot.defaultTemplate ? 'Default'
       : (slot.sessionTitle?.trim() ? slot.sessionTitle : `Save-${slot.id}`);
     return slot.activeGame ? `${label} (Active)` : label;
+  }
+
+  /** Keeps the selected slot listed, so filtering never changes what Save and Load act on. */
+  get filteredSlots(): GameSession[] {
+    const query = this.slotFilter.trim().toLocaleLowerCase();
+    return this.saveSlots.filter(slot => slot.slotKey === this.saveSlot
+      || this.slotLabel(slot).toLocaleLowerCase().includes(query));
   }
 
   get selectedSlotLabel(): string {

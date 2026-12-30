@@ -35,6 +35,7 @@ import com.mtg.commander.service.ActionProposalService;
 import com.mtg.commander.service.AccessRecordService;
 import com.mtg.commander.service.AiMulliganService;
 import com.mtg.commander.service.AiActionCallService;
+import com.mtg.commander.service.CounterActionService;
 import com.mtg.commander.service.AiLeaseService;
 import com.mtg.commander.service.OrchestratorService;
 import com.mtg.commander.service.LibrarySearchService;
@@ -98,6 +99,7 @@ class PlayableCardsIntegrationTest {
     @Autowired AccessRecordService accessRecords;
     @Autowired AiMulliganService mulligans;
     @Autowired AiActionCallService actionCalls;
+    @Autowired CounterActionService counters;
     @Autowired AiLeaseService aiLeases;
     @Autowired OrchestratorService orchestrator;
     @Autowired CardTypeRepository cardTypes;
@@ -1073,9 +1075,9 @@ class PlayableCardsIntegrationTest {
                 + "{\"type\":\"ADD_COUNTERS\",\"data\":{\"cardInstanceId\":" + creatureId
                 + ",\"counterType\":\"+1/+1\",\"amount\":3,\"reasoning\":\"grow\"}}]}", view.choiceOptions());
         assertThat(games.findById(id).orElseThrow().getPlayerById(1).getBattlefield().get(0).getCounters()).isEmpty();
-        long proposal = orchestrator.getAllPendingDecisions().stream().filter(DecisionView::actionProposal)
-                .findFirst().orElseThrow().id();
-        proposals.approveActionProposal(proposal);
+        String slot = games.findById(id).orElseThrow().getSlotKey();
+        var request = counters.reviews(slot).getFirst().action();
+        counters.review(request.id(), new CounterActionService.Review(slot, request.version(), true, ""));
         entityManager.flush();
         entityManager.clear();
         assertThat(games.findById(id).orElseThrow().getPlayerById(1).getBattlefield().get(0).getCounters())

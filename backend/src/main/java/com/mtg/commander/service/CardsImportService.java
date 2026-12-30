@@ -32,6 +32,7 @@ public class CardsImportService {
     private final CardImportBatchService batchService;
     private final CardRepository cardRepository;
     private final CardArtDownloadService cardArtDownloadService;
+    private final CardFaceSyncService cardFaceSync;
     private final Path importFile;
     private final Path cardArtImportFile;
 
@@ -39,11 +40,13 @@ public class CardsImportService {
             CardImportBatchService batchService,
             CardRepository cardRepository,
             CardArtDownloadService cardArtDownloadService,
+            CardFaceSyncService cardFaceSync,
             @Value("${cards.import.file-path:import cards/default-cards-20261109100640.jsonl}") String importFilePath,
             @Value("${card-arts.import.file-path:}") String cardArtImportFilePath) {
         this.batchService = batchService;
         this.cardRepository = cardRepository;
         this.cardArtDownloadService = cardArtDownloadService;
+        this.cardFaceSync = cardFaceSync;
         this.importFile = Path.of(importFilePath);
         this.cardArtImportFile = cardArtImportFilePath == null || cardArtImportFilePath.isBlank()
                 ? null
@@ -136,7 +139,7 @@ public class CardsImportService {
         int unmatchedIds = 0;
         int parsedRecords = 0;
         int skippedRecords = 0;
-        Map<String, String> imageUris = new HashMap<>(BATCH_SIZE);
+        Map<String, ImageRecord> imageUris = new HashMap<>(BATCH_SIZE);
 
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8))) {
             String line;
@@ -155,8 +158,14 @@ public class CardsImportService {
 
                 String scryfallId = node == null ? "" : node.path("id").asText("");
                 String normalImageUri = node == null ? "" : node.path("image_uris").path("normal").asText("");
+                if (normalImageUri.isBlank() && node != null) {
+                    // Double-faced cards only carry images per face.
+                    normalImageUri = node.path("card_faces").path(0).path("image_uris").path("normal").asText("");
+                }
                 if (!scryfallId.isBlank() && isValidImageUri(normalImageUri)) {
-                    imageUris.put(scryfallId, normalImageUri);
+                    Card faces = new Card();
+                    CardsFromJsonParserFactory.applyDoubleFace(faces, node);
+                    imageUris.put(scryfallId, new ImageRecord(normalImageUri, faces));
                     parsedRecords++;
                 } else {
                     skippedRecords++;
@@ -176,6 +185,7 @@ public class CardsImportService {
             updatedCards += result.updatedCards();
             unmatchedIds += result.unmatchedIds();
         }
+        cardFaceSync.syncDoubleFacedCards();
 
         LOGGER.info(
                 "Normal card art URI import completed: {} records parsed, {} cards updated, {} unmatched IDs",
@@ -195,7 +205,7 @@ public class CardsImportService {
         }
     }
 
-    private NormalImageBatchResult persistNormalImageUriBatch(Map<String, String> imageUris) {
+    private NormalImageBatchResult persistNormalImageUriBatch(Map<String, ImageRecord> imageUris) {
         List<Card> cards = cardRepository.findAllBySfyllIdIn(imageUris.keySet());
         Map<String, Card> cardsByScryfallId = new HashMap<>(cards.size());
         for (Card card : cards) {
@@ -204,13 +214,26 @@ public class CardsImportService {
 
         int unmatchedIds = 0;
         List<Card> cardsToUpdate = new ArrayList<>(cards.size());
-        for (Map.Entry<String, String> entry : imageUris.entrySet()) {
+        for (Map.Entry<String, ImageRecord> entry : imageUris.entrySet()) {
             Card card = cardsByScryfallId.get(entry.getKey());
             if (card == null) {
                 unmatchedIds++;
                 continue;
             }
-            card.setNormalImageUri(entry.getValue());
+            card.setNormalImageUri(entry.getValue().normalImageUri());
+            // Backfills cards that were imported before back faces were stored.
+            Card faces = entry.getValue().faces();
+            if (faces.isDoubleFaced()) {
+                card.setPower(faces.getPower());
+                card.setToughness(faces.getToughness());
+                card.setBackName(faces.getBackName());
+                card.setBackManaCost(faces.getBackManaCost());
+                card.setBackText(faces.getBackText());
+                card.setBackTypeLine(faces.getBackTypeLine());
+                card.setBackPower(faces.getBackPower());
+                card.setBackToughness(faces.getBackToughness());
+                card.setBackImageUri(faces.getBackImageUri());
+            }
             cardsToUpdate.add(card);
         }
 
@@ -218,6 +241,9 @@ public class CardsImportService {
             cardRepository.saveAll(cardsToUpdate);
         }
         return new NormalImageBatchResult(cardsToUpdate.size(), unmatchedIds);
+    }
+
+    private record ImageRecord(String normalImageUri, Card faces) {
     }
 
     private record NormalImageBatchResult(int updatedCards, int unmatchedIds) {

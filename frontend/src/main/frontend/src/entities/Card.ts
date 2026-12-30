@@ -2,6 +2,16 @@ import { Counter } from './Counter';
 import { CounterType } from './CounterType';
 import { CardType } from './CardType';
 import { ManaCost } from './ManaCost';
+export interface CardFace {
+  name: string;
+  text: string | null;
+  manaCost: string | null;
+  typeLine: string | null;
+  power: string | null;
+  toughness: string | null;
+  imagePath: string | null;
+}
+
 export class Card {
 
   public id: number | null = null;
@@ -15,6 +25,9 @@ export class Card {
   public sfyllId: string | null = null;
   public normalImageUri: string | null = null;
   public imagePath: string | null = null;
+  // null for single-faced cards; otherwise whether the front or back face is shown and active.
+  public frontFace: boolean | null = null;
+  public faces: CardFace[] | null = null; // [front, back]
   public inExile: boolean = false;
   public inGraveyard: boolean = false;
   public faceDown: boolean = false;
@@ -76,6 +89,25 @@ export class Card {
 
   getText(): string {
     return this.text;
+  }
+
+  // Swaps title, rules text, type, stats and art to the requested side of a double-faced card.
+  showFace(front: boolean): void {
+    const face = this.faces?.[front ? 0 : 1];
+    if (!face) {
+      return;
+    }
+    this.frontFace = front;
+    this.name = face.name;
+    this.text = face.text ?? '';
+    this.setManaAsString(face.manaCost ?? '');
+    this.setType((face.typeLine ?? '').split(/[\s—–-]+/).filter(type => type));
+    this.power = Number(face.power) || 0;
+    this.toughness = Number(face.toughness) || 0;
+    this.imagePath = face.imagePath;
+    this.powerIncreaseFromText = 0;
+    this.toughnessIncreaseFromText = 0;
+    this.parsePTIncreasesFromText();
   }
 
   // Creatures without Haste become summoning sick when they enter the battlefield.

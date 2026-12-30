@@ -6,6 +6,9 @@ import { HumanDecisionApiService, HumanMessage } from '../../../services/HumanDe
 import { PlayerControlService } from '../../../services/PlayerControlService';
 import { isExpectedEmptyNotificationError } from '../../shared/game-notification.directive';
 
+const sameMessage = (first: HumanMessage, second: HumanMessage) =>
+  first.id === second.id && !!first.notice === !!second.notice;
+
 @Component({
   selector: 'app-player-decision-notifications',
   standalone: false,
@@ -148,7 +151,7 @@ export class PlayerDecisionNotificationsComponent implements OnInit, OnChanges, 
     this.requests.add(this.api.acknowledge(message).subscribe({
       next: () => {
         this.busy = false;
-        this.messages = this.messages.filter(item => item.id !== message.id);
+        this.messages = this.messages.filter(item => !sameMessage(item, message));
         this.activeMessage = null;
       },
       error: () => {
@@ -211,10 +214,11 @@ export class PlayerDecisionNotificationsComponent implements OnInit, OnChanges, 
         ? this.control.settings()?.adminControlledSeats ?? []
         : this.control.playerSeat() === null ? [] : [this.control.playerSeat()!];
       return (seats.length ? forkJoin(seats.map(seat => forkJoin({
-        decisions: this.api.pending(seat, slot), messages: this.api.messages(seat)
+        decisions: this.api.pending(seat, slot), messages: this.api.messages(seat), notices: this.api.notices(seat)
       }))).pipe(map(results => ({
         decisions: results.flatMap(result => result.decisions),
-        messages: results.flatMap(result => result.messages).filter(message => message.slotKey === slot)
+        messages: results.flatMap(result => [...result.messages, ...result.notices])
+          .filter(message => message.slotKey === slot)
       }))) : of({ decisions: [], messages: [] })).pipe(catchError(error => {
         if (slot === this.slotKey) {
           const expectedEmpty = isExpectedEmptyNotificationError(error,
@@ -243,7 +247,8 @@ export class PlayerDecisionNotificationsComponent implements OnInit, OnChanges, 
       this.decisions = result.decisions;
       this.messages = result.messages;
       if (this.active && !this.decisions.some(item => item.id === this.active?.id)) {this.active = null;}
-      if (this.activeMessage && !this.messages.some(item => item.id === this.activeMessage?.id)) {this.activeMessage = null;}
+      const active = this.activeMessage;
+      if (active && !this.messages.some(item => sameMessage(item, active))) {this.activeMessage = null;}
     });
   }
 

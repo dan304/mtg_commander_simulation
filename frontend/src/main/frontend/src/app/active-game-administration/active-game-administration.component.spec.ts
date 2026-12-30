@@ -13,6 +13,7 @@ import { FormsModule } from '@angular/forms';
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { ButtonModule } from 'primeng/button';
 import { GameToastsModule } from '../shared/game-toasts/game-toasts.module';
+import { GameStateApiService, GameStateDto } from '../../services/GameStateApiService';
 
 describe('ActiveGameAdministrationComponent', () => {
   let api: jasmine.SpyObj<ActiveGameAdministrationApiService>;
@@ -20,6 +21,7 @@ describe('ActiveGameAdministrationComponent', () => {
   let adminAuth: jasmine.SpyObj<AdminAuthService>;
   let messageService: jasmine.SpyObj<MessageService>;
   let sharedService: jasmine.SpyObj<SharedService>;
+  let gameStates: jasmine.SpyObj<GameStateApiService>;
   let component: ActiveGameAdministrationComponent;
   let sessionChanges: Subject<ActiveSessionState>;
   const response: GameMessage = {
@@ -45,8 +47,9 @@ describe('ActiveGameAdministrationComponent', () => {
     sharedService = jasmine.createSpyObj('sharedService', ['getSaveSlots', 'deleteSaveSlot']);
     sharedService.getSaveSlots.and.returnValue(of([]));
     sessionChanges = new Subject<ActiveSessionState>();
+    gameStates = jasmine.createSpyObj('gameStates', ['load']);
     component = new ActiveGameAdministrationComponent(api, seats, adminAuth, messageService, sharedService,
-      { changes: sessionChanges } as ActiveSessionService);
+      { changes: sessionChanges } as ActiveSessionService, gameStates);
     component.ngOnInit();
   });
 
@@ -63,7 +66,8 @@ describe('ActiveGameAdministrationComponent', () => {
         { provide: AdminAuthService, useValue: adminAuth },
         { provide: MessageService, useValue: messageService },
         { provide: SharedService, useValue: sharedService },
-        { provide: ActiveSessionService, useValue: { changes: sessionChanges } }
+        { provide: ActiveSessionService, useValue: { changes: sessionChanges } },
+        { provide: GameStateApiService, useValue: gameStates }
       ]
     });
     return TestBed.createComponent(ActiveGameAdministrationComponent);
@@ -89,11 +93,12 @@ describe('ActiveGameAdministrationComponent', () => {
     originalInput.type = 'number';
     originalInput.style.visibility = 'hidden';
     manaPanel.append(originalInput);
+    const halfWidth = originalInput.getBoundingClientRect().width / 2;
     const firstTop = inputs[0].getBoundingClientRect().top;
     inputs.forEach(input => {
       expect(input.getBoundingClientRect().top).toBeCloseTo(firstTop, 1);
-      expect(Math.abs(input.getBoundingClientRect().width - originalInput.getBoundingClientRect().width / 2))
-        .toBeLessThanOrEqual(1);
+      // Browser default input widths differ, so allow 10% deviation from half of it.
+      expect(Math.abs(input.getBoundingClientRect().width - halfWidth)).toBeLessThanOrEqual(halfWidth * 0.1);
     });
     originalInput.remove();
     const controls = Array.from(manaPanel.querySelectorAll<HTMLElement>('.mana-actions > *'));
@@ -326,6 +331,40 @@ describe('ActiveGameAdministrationComponent', () => {
     request.next(response);
     request.complete();
     expect(component.message).toBe('Draft');
+  });
+
+  it('loads the selected save as the active game and refreshes its information and messages', () => {
+    component.saveSlots = [
+      { id: 1, slotKey: 'default', sessionTitle: '', defaultTemplate: true, activeGame: false },
+      { id: 2, slotKey: 'auto-2', sessionTitle: 'Friday-auto', defaultTemplate: false, activeGame: false }
+    ];
+    component.queueComponent = jasmine.createSpyObj('queue', ['refresh']);
+    component.selectedSaveSlot = 'default';
+    component.loadSaveSlot();
+    expect(gameStates.load).not.toHaveBeenCalled();
+
+    component.selectedSaveSlot = 'auto-2';
+    gameStates.load.and.returnValue(of({ slotKey: 'play-3' } as GameStateDto));
+    api.getActiveGame.calls.reset();
+    component.loadSaveSlot();
+    expect(gameStates.load).toHaveBeenCalledOnceWith('auto-2');
+    expect(component.selectedSaveSlot).toBe('play-3');
+    expect(api.getActiveGame).toHaveBeenCalled();
+    expect(component.queueComponent!.refresh).toHaveBeenCalled();
+    expect(component.slotStatus).toContain('Friday-auto');
+    expect(component.isLoadingSlot).toBeFalse();
+  });
+
+  it('keeps the selection and reports why a save could not be loaded', () => {
+    component.saveSlots = [{ id: 2, slotKey: 'save-2', sessionTitle: 'Friday', defaultTemplate: false,
+      activeGame: false }];
+    component.selectedSaveSlot = 'save-2';
+    gameStates.load.and.returnValue(throwError(() => new HttpErrorResponse({ error: { message: 'Broken save.' } })));
+    component.loadSaveSlot();
+    expect(component.slotError).toBe('Could not load "Friday". Broken save.');
+    expect(component.slotStatus).toBe('');
+    expect(component.selectedSaveSlot).toBe('save-2');
+    expect(component.isLoadingSlot).toBeFalse();
   });
 
   it('reports an immediately failed AI delivery without sending the message again', () => {

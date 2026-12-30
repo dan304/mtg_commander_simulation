@@ -35,6 +35,23 @@ public class Card {
     private String power;
     @Column(length = 40)
     private String toughness;
+    // Back face of transform / modal double-faced cards; all null for single-faced cards.
+    @Column(name = "back_name")
+    private String backName;
+    @Column(name = "back_mana_cost", length = 100)
+    private String backManaCost;
+    @Column(name = "back_text", columnDefinition = "text")
+    private String backText;
+    @Column(name = "back_type_line", length = 255)
+    private String backTypeLine;
+    @Column(name = "back_power", length = 40)
+    private String backPower;
+    @Column(name = "back_toughness", length = 40)
+    private String backToughness;
+    @Column(name = "back_image_uri", columnDefinition = "text")
+    private String backImageUri;
+    @Column(name = "back_image_path", length = 500)
+    private String backImagePath;
     
     @Transient
     private ManaCost mana;
@@ -206,6 +223,102 @@ public class Card {
         this.toughness = toughness;
     }
     
+    public String getBackName() {
+        return backName;
+    }
+
+    public void setBackName(String backName) {
+        this.backName = backName;
+    }
+
+    public String getBackManaCost() {
+        return backManaCost;
+    }
+
+    public void setBackManaCost(String backManaCost) {
+        this.backManaCost = backManaCost;
+    }
+
+    public String getBackText() {
+        return backText;
+    }
+
+    public void setBackText(String backText) {
+        this.backText = backText;
+    }
+
+    public String getBackTypeLine() {
+        return backTypeLine;
+    }
+
+    public void setBackTypeLine(String backTypeLine) {
+        this.backTypeLine = backTypeLine;
+    }
+
+    public String getBackPower() {
+        return backPower;
+    }
+
+    public void setBackPower(String backPower) {
+        this.backPower = backPower;
+    }
+
+    public String getBackToughness() {
+        return backToughness;
+    }
+
+    public void setBackToughness(String backToughness) {
+        this.backToughness = backToughness;
+    }
+
+    public String getBackImageUri() {
+        return backImageUri;
+    }
+
+    public void setBackImageUri(String backImageUri) {
+        this.backImageUri = backImageUri;
+    }
+
+    public String getBackImagePath() {
+        return backImagePath;
+    }
+
+    public void setBackImagePath(String backImagePath) {
+        this.backImagePath = backImagePath;
+    }
+
+    public boolean isDoubleFaced() {
+        return backName != null;
+    }
+
+    /** The values of one side of a double-faced card. The catalog stores both sides joined with " // ". */
+    public Face face(boolean front) {
+        if (!front) {
+            return new Face(backName, backText, backManaCost, backTypeLine, backPower, backToughness, backImagePath);
+        }
+        return new Face(firstPart(name), frontPart(text, backText), frontPart(manaAsString, backManaCost),
+                firstPart(typeLine), power, toughness, imagePath);
+    }
+
+    private static String firstPart(String value) {
+        return value == null ? null : value.split(" // ", 2)[0];
+    }
+
+    // Blank faces are left out of the joined value, so only strip the back value when it is actually there.
+    private static String frontPart(String joined, String back) {
+        if (joined == null || back == null || back.isBlank()) {
+            return joined;
+        }
+        if (joined.equals(back)) {
+            return "";
+        }
+        return joined.endsWith(" // " + back) ? joined.substring(0, joined.length() - back.length() - 4) : joined;
+    }
+
+    public record Face(String name, String text, String manaCost, String typeLine, String power, String toughness,
+            String imagePath) {
+    }
+
     public ManaCost getMana() {
         return mana;
     }

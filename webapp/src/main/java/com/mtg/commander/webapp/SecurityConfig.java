@@ -38,6 +38,9 @@ public class SecurityConfig {
     private static final String PLAYER_DISCARDS_PATH = "/api/player/discards";
     private static final String PLAYER_INTERACTIONS_PATH = "/api/player/interactions";
     private static final String PLAYER_DRAW_ACTIONS_PATH = "/api/player/draw-actions";
+    private static final String PLAYER_LIFE_ACTIONS_PATH = "/api/player/life-actions";
+    private static final String PLAYER_COUNTER_ACTIONS_PATH = "/api/player/counter-actions";
+    private static final String PLAYER_COMBAT_PATH = "/api/player/combat";
     private static final String PLAYER_MESSAGES_PATH = "/api/player/messages";
     private static final String PLAYER_SEARCH_ACTIONS_PATH = "/api/player/search-actions";
 
@@ -78,6 +81,9 @@ public class SecurityConfig {
                                 || request.getRequestURI().startsWith(PLAYER_DISCARDS_PATH)
                                 || request.getRequestURI().startsWith(PLAYER_MESSAGES_PATH)
                                 || request.getRequestURI().startsWith(PLAYER_DRAW_ACTIONS_PATH)
+                                || request.getRequestURI().startsWith(PLAYER_LIFE_ACTIONS_PATH)
+                                || request.getRequestURI().startsWith(PLAYER_COUNTER_ACTIONS_PATH)
+                                || request.getRequestURI().startsWith(PLAYER_COMBAT_PATH)
                                 || request.getRequestURI().startsWith(PLAYER_SEARCH_ACTIONS_PATH)
                                 || request.getRequestURI().startsWith(PLAYER_INTERACTIONS_PATH))
                                 && !request.getRequestURI().equals(LOGIN_PATH)

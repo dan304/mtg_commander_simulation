@@ -222,8 +222,10 @@ Named saves, Latest, and snapshots also preserve ordinary pending legacy admin-r
 decisions without executable payloads. Waiting human deliveries are copied; in-flight AI deliveries
 become pending for an explicit retry. Unsupported decision payloads or inconsistent deliveries block
 copying rather than being silently lost. Pending human-interaction proposals are supported as
-described above. AI scry leases and their executable approval proposals, and other unsupported
-interactions, still cannot be copied.
+described above. Pending actions of every type (including AI lease-based ones) are copied with
+their requests, leases, queue items and prompts, as are unacknowledged human results and unread
+administrator messages. A copy is refused only if the library or hand that a pending action refers
+to has changed.
 For AI decisions, a response generated against an older active-game version is discarded and the
 decision becomes pending for retry, including when a user switches away from a game and back.
 

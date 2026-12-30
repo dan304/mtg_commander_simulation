@@ -3,6 +3,7 @@ package com.mtg.commander.webapp;
 import com.mtg.commander.model.GameMessage;
 import com.mtg.commander.service.GameMessageService;
 import com.mtg.commander.service.GameMessageAiDeliveryService;
+import com.mtg.commander.service.PlayerNoticeService;
 import com.mtg.commander.service.PlayerSeatService;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,16 +24,19 @@ public class GameMessageController {
     private final PlayerSeatService seats;
     private final SeatAccessService access;
     private final GameMessageAiDeliveryService delivery;
+    private final PlayerNoticeService notices;
 
     public GameMessageController(GameMessageService messages, PlayerSeatService seats, SeatAccessService access,
-                                 GameMessageAiDeliveryService delivery) {
+                                 GameMessageAiDeliveryService delivery, PlayerNoticeService notices) {
         this.messages = messages;
         this.seats = seats;
         this.access = access;
         this.delivery = delivery;
+        this.notices = notices;
     }
 
     public record SendText(String slotKey, Integer seat, String text, Long parentId) {}
+    public record Acknowledgement(String slotKey, Integer seat) {}
 
     @GetMapping("/admin/messages")
     public GameMessageService.MessageList adminMessages() {
@@ -62,6 +66,16 @@ public class GameMessageController {
         int seat = requireHumanSeat(request.seat());
         return messages.send(request.slotKey(), player(seat), GameMessage.Participant.ADMIN,
                 request.text(), request.parentId());
+    }
+
+    @GetMapping("/player/messages/notices")
+    public java.util.List<PlayerNoticeService.Notice> playerNotices(@RequestParam int seat) {
+        return notices.unacknowledged(requireHumanSeat(seat));
+    }
+
+    @PostMapping("/player/messages/notices/{id}/ack")
+    public void acknowledgeNotice(@PathVariable long id, @RequestBody Acknowledgement request) {
+        notices.acknowledge(request.slotKey(), requireHumanSeat(request.seat()), id);
     }
 
     @GetMapping("/ai/v1/me/conversation")

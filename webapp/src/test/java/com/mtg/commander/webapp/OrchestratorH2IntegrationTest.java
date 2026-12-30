@@ -520,7 +520,9 @@ class OrchestratorH2IntegrationTest {
                     activeGames, gameInformation, history, memory, conversation, publicEvents, objectMapper,
                     org.mockito.Mockito.mock(com.mtg.commander.service.AiLeaseService.class),
                     org.mockito.Mockito.mock(com.mtg.commander.service.DiscardDecisionService.class),
-                    org.mockito.Mockito.mock(CommanderReturnService.class));
+                    org.mockito.Mockito.mock(CommanderReturnService.class),
+                    org.mockito.Mockito.mock(com.mtg.commander.service.LifeActionService.class),
+                    org.mockito.Mockito.mock(com.mtg.commander.service.CounterActionService.class));
             when(context.assembleContext(any())).thenAnswer(invocation ->
                     realContext.assembleContext(invocation.getArgument(0)));
             when(ollama.generate(eq("context-model"), any())).thenAnswer(invocation -> {

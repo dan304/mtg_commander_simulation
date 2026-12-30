@@ -21,6 +21,7 @@ export interface DeckCardEntry {
   commander: boolean;
   basicLand: boolean;
   imagePath?: string | null;
+  backImagePath?: string | null;
 }
 
 export interface PreparedDeckUsage {

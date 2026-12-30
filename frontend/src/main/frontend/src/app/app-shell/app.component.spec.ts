@@ -43,7 +43,7 @@ describe('AppComponent game menu', () => {
     expect(fixture.nativeElement.classList.contains('dark-mode')).toBeFalse();
     expect(document.cookie).toContain('commander_display_preferences=light.ui');
     const reloadedPreferences = new DisplayPreferencesService(document);
-    expect(reloadedPreferences.read()).toEqual({ darkMode: false, cardArtSide: false, adminControlledSeats: null });
+    expect(reloadedPreferences.read()).toEqual({ darkMode: false, cardArtSide: false, adminControlledSeats: null, autoPayOnCast: true, autoSave: false });
     expect(new GameMenuService(reloadedPreferences).cardArtSide()).toBeFalse();
     expect(TestBed.createComponent(AppComponent).componentInstance.isDarkMode).toBeFalse();
   });

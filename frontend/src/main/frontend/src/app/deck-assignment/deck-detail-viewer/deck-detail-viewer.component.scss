@@ -187,6 +187,20 @@ th {
   border-radius: 4%;
 }
 
+.card-art-preview.double-faced {
+  display: flex;
+  gap: 8px;
+  width: min(758px, calc(100vw - 16px), calc((100vh - 16px) * 10 / 7 + 8px));
+  aspect-ratio: auto;
+}
+
+.card-art-preview.double-faced img {
+  flex: 1 1 0;
+  min-width: 0;
+  height: auto;
+  aspect-ratio: 5 / 7;
+}
+
 .trash-button {
   color: #d92d20;
 }

@@ -59,7 +59,7 @@
     <h2 id="game-heading">Saved active game</h2>
     <p>Information reflects the saved game, not unsaved changes in the game page.</p>
     <div *ngIf="game as current">
-      <p><strong>Save:</strong> {{current.slotKey}} &middot; <strong>Turn:</strong> {{current.turnNumber}}
+      <p><strong>Save:</strong> {{activeSlotLabel}} &middot; <strong>Turn:</strong> {{current.turnNumber}}
         &middot; <strong>Phase:</strong> {{current.currentPhase}}
         &middot; <strong>Current player:</strong> {{current.currentPlayerId ?? 'Unknown'}}
         &middot; <strong>Version:</strong> {{current.version}}</p>
@@ -68,12 +68,14 @@
     
     <!-- Save slot management dropdown -->
     <div class="save-slot-management">
+      <input type="search" class="save-slot-filter" aria-label="Filter save slots" placeholder="Filter saves"
+             [(ngModel)]="slotFilter">
       <label for="save-slot-select" class="save-slot-label">
         Select save slot:
         <select id="save-slot-select" [(ngModel)]="selectedSaveSlot" (ngModelChange)="onSaveSlotChange()">
           <option [value]="null">-- Select a save slot --</option>
-          <option *ngFor="let slot of saveSlots" [value]="slot.slotKey">
-            {{getSlotLabel(slot)}}
+          <option *ngFor="let slot of filteredSaveSlots" [value]="slot.slotKey">
+            {{getSlotLabel(slot)}}{{slot.slotKey === game?.slotKey ? ' (active)' : ''}}
           </option>
         </select>
       </label>
@@ -81,7 +83,7 @@
       <div class="save-slot-actions">
         <button pButton type="button" class="game-action-button"
                 (click)="loadSaveSlot()" 
-                [disabled]="!selectedSaveSlot || isLoadingSlot">
+                [disabled]="isLoadingSlot || !canLoadSelectedSlot()">
           <span class="pi pi-folder-open" aria-hidden="true"></span>
           <span pButtonLabel>{{isLoadingSlot ? 'Loading...' : 'Load'}}</span>
         </button>
@@ -118,6 +120,9 @@
         {{summaryExpanded ? '▼ Hide Summary' : '▶ Show Summary'}}
       </button>
 
+      <app-hand-limits *ngIf="isAdminAuthenticated && administrationReady && game"
+        [slotKey]="game.slotKey" [seats]="seatConfigurations" (stateChanged)="refreshGame()"></app-hand-limits>
+
       <!-- Collapsible summary content -->
       <div *ngIf="summaryExpanded && selectedSummarySeat !== null" class="summary-content">
         <p *ngIf="summaryLoading" role="status">Loading summary...</p>
@@ -143,6 +148,9 @@
       </div>
     </div>
   </section>
+
+  <app-combat-review *ngIf="administrationReady && game" [slotKey]="game.slotKey" [seats]="seatConfigurations"
+      (stateChanged)="queueComponent?.refresh(); refreshGame()"></app-combat-review>
 
   <app-orchestrator-decisions *ngIf="administrationReady" [slotKey]="game?.slotKey ?? null"
       [interactionKey]="activeInteractionKey"

@@ -208,6 +208,54 @@
                 step="1" aria-label="Number of tokens for counters">
             </label>
           }
+          @if (allowOptionalCounters) {
+            <label>
+              <input [(ngModel)]="counterMayAdd" type="checkbox">
+              May add counters
+            </label>
+          }
+          <div class="counter-target-area" role="group" aria-label="Counter target cards">
+            <label>
+              Search battlefields and lands
+              <input [(ngModel)]="counterTargetFilter" type="search" aria-label="Search counter target cards"
+                placeholder="Card name or type">
+            </label>
+            <p>Select additional cards. The current card and chosen token quantity are included.</p>
+            <div class="counter-actions">
+              <button type="button" class="counter-action" (click)="selectMatchingCounterTargets()">Select matching</button>
+              <button type="button" class="counter-action" (click)="additionalCounterTargets = []">Clear additional</button>
+            </div>
+            <div class="counter-target-cards">
+              @for (player of counterPlayers; track player.playerId) {
+                @for (target of player.battlefield.concat(player.lands); track target) {
+                  @if (matchesCounterTarget(target)) {
+                    <label class="counter-target-card">
+                      <input type="checkbox" [checked]="target === selectedCard || additionalCounterTargets.includes(target)"
+                        [disabled]="target === selectedCard" (change)="toggleCounterTarget(target)"
+                        [attr.aria-label]="player.name + ': ' + target.getName() + ' (#' + target.gameInstanceId + ')'">
+                      <span>{{target.getName()}} (#{{target.gameInstanceId}})</span>
+                      <small>{{player.name}} · {{target.getTypes().join(' ')}}</small>
+                    </label>
+                  }
+                }
+              }
+            </div>
+          </div>
+          @if (allowOptionalCounters) {
+            <label>
+              Send counter action to
+              <select [(ngModel)]="counterRecipientSeat" aria-label="Counter action recipient">
+                <option [ngValue]="null">Select a player (required for removals and mixed controllers)</option>
+                @for (player of counterPlayers; track player.playerId) {
+                  <option [ngValue]="player.playerId">{{player.name}}</option>
+                }
+              </select>
+            </label>
+            <label>
+              <input [(ngModel)]="counterMayRemove" type="checkbox">
+              May remove counters
+            </label>
+          }
           <div class="counter-actions">
             <button type="button" class="counter-action" (click)="addCounter()">Add</button>
             <button type="button" class="counter-action" (click)="removeCounter()">Remove</button>
@@ -215,6 +263,9 @@
         </div>
         @if (counterMessage) {
           <p class="counter-message" role="status">{{counterMessage}}</p>
+        }
+        @if (counterActionError) {
+          <p class="counter-message" role="alert">{{counterActionError}}</p>
         }
       }
 

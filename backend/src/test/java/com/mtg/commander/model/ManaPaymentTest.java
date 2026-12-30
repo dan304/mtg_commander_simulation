@@ -171,9 +171,9 @@ class ManaPaymentTest {
     void changingTheCostInvalidatesTheParsedCache() {
         GameCardInstance card = card("Instant", "");
         card.setManaCostString("{W}");
-        assertThat(card.getManaCost().getColouredMana()).containsEntry("W", 1);
+        assertThat(card.getManaCost(false).getColouredMana()).containsEntry("W", 1);
         card.setManaCostString("{10}{G}");
-        assertThat(card.getManaCost().getColouredMana()).containsEntry("cl", 10).containsEntry("G", 1)
+        assertThat(card.getManaCost(false).getColouredMana()).containsEntry("cl", 10).containsEntry("G", 1)
                 .doesNotContainKey("W");
         assertThat(pay(ManaCost.parse("{Q}"), List.of(), false, 40, false)).isFalse();
     }

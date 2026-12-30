@@ -1,7 +1,6 @@
 package com.mtg.commander.webapp;
 
 import com.mtg.commander.dto.OrchestratorDtos.ActionProposalResponse;
-import com.mtg.commander.dto.OrchestratorDtos.ProposeCastSpellRequest;
 import com.mtg.commander.model.GameSession;
 import com.mtg.commander.service.ActionProposalService;
 import com.mtg.commander.service.ActiveGameService;
@@ -19,7 +18,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 public class CommanderCastController {
-    public record Cast(String slotKey, long gameVersion, String interactionKey, int seat, long cardInstanceId) {}
+    /** Human casts from the command zone (default) or the hand. */
+    public record Cast(String slotKey, long gameVersion, String interactionKey, int seat, long cardInstanceId,
+                       String sourceZone, Boolean tapped) {}
     private final SeatAccessService access;
     private final PlayerSeatService seats;
     private final ActiveGameService games;
@@ -39,9 +40,9 @@ public class CommanderCastController {
     @Transactional
     public ActionProposalResponse cast(@RequestBody Cast request, HttpServletRequest servletRequest) {
         if (request == null || request.cardInstanceId() < 1) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A persisted commander is required.");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A persisted card is required.");
         }
-        access.authorizeSeat(request.seat(), "cast this commander");
+        access.authorizeSeat(request.seat(), "cast this card");
         boolean admin = access.authenticatedAsHumanAdmin();
         seats.validateInteractionSeat(request.seat(), admin);
         GameSession game = games.getActiveGame();
@@ -50,15 +51,15 @@ public class CommanderCastController {
         if (!game.getSlotKey().equals(request.slotKey()) || game.getVersion() != request.gameVersion()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The active game changed. Reload before casting.");
         }
-        ActionProposalResponse proposal = actions.proposeCastSpell(request.seat(),
-                new ProposeCastSpellRequest(null, null, "Human command-zone cast", request.cardInstanceId(), "COMMAND_ZONE"));
+        ActionProposalResponse proposal = actions.proposeHumanCast(request.seat(), request.cardInstanceId(),
+                "HAND".equals(request.sourceZone()) ? "HAND" : "COMMAND_ZONE", Boolean.TRUE.equals(request.tapped()));
         HttpSession session = servletRequest.getSession(false);
         boolean shared = !admin && access.authenticatedPlayerSeat() == null && !seats.hasProtectedSeats();
         boolean skip = admin && seats.adminControlledSeats().contains(request.seat()) && session != null
                 && Boolean.TRUE.equals(session.getAttribute(AdminControlController.SKIP_APPROVAL));
         if (shared || skip) {
             actions.approveActionProposal(proposal.decisionId());
-            return new ActionProposalResponse(proposal.decisionId(), "COMPLETED", "Commander cast.", proposal.createdAt());
+            return new ActionProposalResponse(proposal.decisionId(), "COMPLETED", "Card cast.", proposal.createdAt());
         }
         return proposal;
     }

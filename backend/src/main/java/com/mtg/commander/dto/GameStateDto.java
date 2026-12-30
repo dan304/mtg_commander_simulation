@@ -100,7 +100,31 @@ public record GameStateDto(
             boolean foretold,
             List<CounterDto> counters,
             List<CardInstanceDto> attached,
-            String imagePath) {
+            String imagePath,
+            Boolean frontFace,
+            List<CardFaceDto> faces) {
+
+        @SuppressWarnings("checkstyle:ParameterNumber")
+        public CardInstanceDto(Long gameInstanceId, Long id, String sfyllId, String scryfallId, String name,
+                String text, String manaAsString, String manaCost, String typeLine, List<CardTypeDto> type,
+                List<String> colour, String power, String toughness, boolean tapped, boolean summoningSick,
+                boolean isToken, boolean legendary, boolean temporaryToken, boolean isCommander,
+                int commanderManaTax, int planeswalkerLoyalty, int powerIncreaseFromText,
+                int toughnessIncreaseFromText, boolean inExile, boolean inGraveyard,
+                boolean canBePlayedFromExile, boolean canBePlayedFromGraveyard, boolean inExilePlayable,
+                boolean faceDown, boolean foretold, List<CounterDto> counters, List<CardInstanceDto> attached,
+                String imagePath) {
+            this(gameInstanceId, id, sfyllId, scryfallId, name, text, manaAsString, manaCost, typeLine, type,
+                    colour, power, toughness, tapped, summoningSick, isToken, legendary, temporaryToken,
+                    isCommander, commanderManaTax, planeswalkerLoyalty, powerIncreaseFromText,
+                    toughnessIncreaseFromText, inExile, inGraveyard, canBePlayedFromExile,
+                    canBePlayedFromGraveyard, inExilePlayable, faceDown, foretold, counters, attached,
+                    imagePath, null, null);
+        }
+    }
+
+    public record CardFaceDto(String name, String text, String manaCost, String typeLine, String power,
+            String toughness, String imagePath) {
     }
 
     public record CardTypeDto(String name, String category) {

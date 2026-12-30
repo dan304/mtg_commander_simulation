@@ -85,6 +85,42 @@
   background-color: #34495e;
 }
 
+.nav-menu-items button.menu-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.switch {
+  position: relative;
+  width: 2rem;
+  height: 1rem;
+  flex: none;
+  border-radius: 1rem;
+  background: #7f8c8d;
+}
+
+.switch::after {
+  content: '';
+  position: absolute;
+  top: 0.125rem;
+  left: 0.125rem;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  background: white;
+  transition: transform 0.15s;
+}
+
+[aria-checked='true'] .switch {
+  background: #27ae60;
+}
+
+[aria-checked='true'] .switch::after {
+  transform: translateX(1rem);
+}
+
 .admin-auth-button {
   margin-left: 1rem;
   padding: 0.5rem 0.75rem;

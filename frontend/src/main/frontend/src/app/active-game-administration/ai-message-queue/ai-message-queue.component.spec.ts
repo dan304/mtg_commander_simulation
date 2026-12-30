@@ -13,6 +13,8 @@ import { DiscardDecisionApiService } from '../../../services/DiscardDecisionApiS
 import { AdminAuthService } from '../../../services/AdminAuthService';
 import { PlayerControlService } from '../../../services/PlayerControlService';
 import { SearchActionApiService, SearchReview } from '../../../services/SearchActionApiService';
+import { LifeActionApiService, LifeReview } from '../../../services/LifeActionApiService';
+import { CounterActionApiService, CounterReview } from '../../../services/CounterActionApiService';
 import { MessageService } from 'primeng/api';
 
 describe('AiMessageQueueComponent', () => {
@@ -22,6 +24,8 @@ describe('AiMessageQueueComponent', () => {
   let item: AiQueueItem;
   let sessionChanges: Subject<ActiveSessionState>;
   let searches: jasmine.SpyObj<SearchActionApiService>;
+  let life: jasmine.SpyObj<LifeActionApiService>;
+  let counters: jasmine.SpyObj<CounterActionApiService>;
 
   beforeEach(() => {
     api = jasmine.createSpyObj('api', ['listQueue', 'listTextMessages', 'sendTextMessage', 'retryTextMessage',
@@ -37,11 +41,18 @@ describe('AiMessageQueueComponent', () => {
     sessionChanges = new Subject<ActiveSessionState>();
     searches = jasmine.createSpyObj<SearchActionApiService>('searches', ['reviews', 'review']);
     searches.reviews.and.returnValue(of([]));
-    component = new AiMessageQueueComponent(api, accessApi, { changes: sessionChanges } as ActiveSessionService, searches);
+    life = jasmine.createSpyObj<LifeActionApiService>('life', ['reviews', 'review']);
+    life.reviews.and.returnValue(of([]));
+    counters = jasmine.createSpyObj<CounterActionApiService>('counters', ['reviews', 'review']);
+    counters.reviews.and.returnValue(of([]));
+    component = new AiMessageQueueComponent(api, accessApi, { changes: sessionChanges } as ActiveSessionService,
+      searches, life, counters);
     TestBed.configureTestingModule({
       providers: [
         MessageService,
         { provide: SearchActionApiService, useValue: searches },
+        { provide: LifeActionApiService, useValue: life },
+        { provide: CounterActionApiService, useValue: counters },
         { provide: ActiveSessionService, useValue: { changes: sessionChanges } },
         { provide: DiscardDecisionApiService,
           useValue: { pending: () => of([]), handLimit: () => of({ maximum: 7 }), seats: () => of([1, 2, 3, 4]) } },
@@ -51,6 +62,40 @@ describe('AiMessageQueueComponent', () => {
     });
     component.aiSeats = [{ seat: 2, human: false }, { seat: 3, human: false }];
   });
+
+  it('reviews a shared life request without using the legacy queue', fakeAsync(() => {
+    const review: LifeReview = {
+      action: {
+        id: 12, seat: 1, amount: 3, direction: 'LOSS', version: 1, state: 'PROPOSED',
+        mayChange: false, lifeTotal: null, result: null, messageId: 7, leaseId: null
+      },
+      source: 'Effect', reason: 'Pay life', expiresAt: '2027-01-01T00:00:00Z'
+    };
+    life.reviews.and.returnValue(of([review]));
+    life.review.and.returnValue(of(undefined));
+    component.ngOnInit();
+    tick(0);
+    expect(component.lifeReviews).toEqual([review]);
+    component.reviewLife(review, true);
+    expect(life.review).toHaveBeenCalledOnceWith('save-a', review.action, true, '');
+    expect(accessApi.decideFromQueue).not.toHaveBeenCalled();
+    component.ngOnDestroy();
+  }));
+
+  it('requires a reason before asking for a counter request to be tried again', fakeAsync(() => {
+    const review = { action: { id: 5, seat: 1, state: 'PROPOSED', version: 1 } } as CounterReview;
+    counters.review.and.returnValue(of(undefined));
+    component.ngOnInit();
+    tick(0);
+
+    component.reviewCounter(review, false, true);
+    expect(counters.review).not.toHaveBeenCalled();
+
+    component.counterReasons[review.action.id] = 'Too many';
+    component.reviewCounter(review, false, true);
+    expect(counters.review).toHaveBeenCalledOnceWith('save-a', review.action, false, 'Too many', true);
+    component.ngOnDestroy();
+  }));
 
   it('keeps spoiler-marked card names in a revealable segment', () => {
     expect(component.messageSegments('Drew a card: ||Hidden name||.')).toEqual([

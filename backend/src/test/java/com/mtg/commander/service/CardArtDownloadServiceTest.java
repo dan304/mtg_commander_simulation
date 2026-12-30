@@ -40,6 +40,16 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 class CardArtDownloadServiceTest {
+    @Test
+    void progressReportsRepeatUntilTheMaximum() throws Exception {
+        List<Integer> reports = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+        var executor = CardArtDownloadService.repeat(Duration.ofMillis(5), 3, reports::add);
+
+        assertThat(executor.awaitTermination(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(reports).containsExactly(1, 2, 3);
+    }
+
     @TempDir
     Path directory;
     private final CardRepository repository = mock(CardRepository.class);

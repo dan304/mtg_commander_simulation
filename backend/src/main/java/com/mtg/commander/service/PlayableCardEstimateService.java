@@ -103,14 +103,15 @@ public final class PlayableCardEstimateService {
             if (ManaPayment.isLand(card)) {
                 return true;
             }
-            if (ManaPayment.canPay(card.getManaCost(), player.getLands(), player.getBattlefield(),
+            boolean castFromCmdZone = !player.getHand().contains(card);
+            if (ManaPayment.canPay(card.getManaCost(castFromCmdZone), player.getLands(), player.getBattlefield(),
                     player.getLifePoints(), wantsToPayLife, identity, ManaPayment.isCreature(card), player.getFloatingMana())) {
                 return true;
             }
             for (GameCardInstance land : possibleLands) {
                 List<GameCardInstance> lands = new ArrayList<>(player.getLands());
                 lands.add(land);
-                if (ManaPayment.canPay(card.getManaCost(), lands, player.getBattlefield(),
+                if (ManaPayment.canPay(card.getManaCost(castFromCmdZone), lands, player.getBattlefield(),
                         player.getLifePoints(), wantsToPayLife, identity, ManaPayment.isCreature(card), player.getFloatingMana())) {
                     return true;
                 }

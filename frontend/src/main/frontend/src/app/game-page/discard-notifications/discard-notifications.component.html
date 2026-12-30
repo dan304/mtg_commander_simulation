@@ -7,10 +7,7 @@
       cards. {{decision.state === 'RESPONDED' ? 'Waiting for administrator approval.' : 'Waiting for a choice.'}}</span>
   </button>
   }
-  @if (auth.isAdminAuthenticated && availableSeats.length) {
-    <button *gameNotification="'info'" type="button" (click)="limitsOpen = true">Maximum hand size settings</button>
-  }
-  @if (error && !active && !limitsOpen) {
+  @if (error && !active) {
     <p *gameNotification="'error'" role="alert">{{error}}</p>
   }
 </div>
@@ -44,18 +41,5 @@
     </article>
     <p *ngIf="error" role="alert">{{error}}</p>
     <button type="button" [disabled]="busy.has(decision.id)" (click)="activeId = null">Close</button>
-  </section>
-</div>
-
-<div class="game-dialog-backdrop" *ngIf="limitsOpen && auth.isAdminAuthenticated">
-  <section class="game-dialog" role="dialog" aria-modal="true" aria-labelledby="hand-limit-title">
-    <h2 id="hand-limit-title">Maximum hand size (blank means unlimited)</h2>
-    <div *ngFor="let seat of availableSeats">
-      <label [attr.for]="'hand-limit-' + seat.seat">Player {{seat.seat}}</label>
-      <input [id]="'hand-limit-' + seat.seat" inputmode="numeric" [(ngModel)]="limitDrafts[seat.seat]">
-      <button type="button" [disabled]="busy.has(-seat.seat)" (click)="setLimit(seat.seat)">Apply limit</button>
-    </div>
-    <p *ngIf="error" role="alert">{{error}}</p>
-    <button type="button" [disabled]="busy.size > 0" (click)="limitsOpen = false">Close</button>
   </section>
 </div>

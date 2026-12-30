@@ -8,6 +8,7 @@ import com.mtg.commander.dto.GameStateDto.PlayerStateDto;
 import com.mtg.commander.dto.OrchestratorDtos.CreateDecisionResponse;
 import com.mtg.commander.dto.OrchestratorDtos.ProposeCastSpellRequest;
 import com.mtg.commander.dto.OrchestratorDtos.PlayableCardCandidate;
+import com.mtg.commander.model.Card;
 import com.mtg.commander.model.DecisionQueueItem;
 import com.mtg.commander.model.GameCardInstance;
 import com.mtg.commander.model.GameSession;
@@ -130,6 +131,43 @@ class CommanderCastingIntegrationTest {
         assertThatThrownBy(() -> service.approveActionProposal(3L)).isInstanceOf(ResponseStatusException.class);
         assertThat(player.getLifePoints()).isEqualTo(40);
         verify(orchestrator).resolveExecutedAction(3L);
+    }
+
+    @Test
+    void humanHandCastPaysManaHonoursTappedAndUsesOnlyTheShownFaceCost() {
+        GameCardInstance spell = card(12L, "Spell", "{5}{G}", "Creature", false, 0);
+        Card catalog = mock(Card.class);
+        when(catalog.isDoubleFaced()).thenReturn(true);
+        when(catalog.face(false)).thenReturn(new Card.Face("Back", "", "{G}", "Creature", "1", "1", null));
+        spell.setCatalogCard(catalog);
+        assertThat(spell.getManaCost(false)).isNotNull();
+        spell.applyFace(false);
+        player.getHand().add(spell);
+        assertThatThrownBy(() -> service.proposeHumanCast(1, 12L, "HAND", true))
+                .isInstanceOf(ResponseStatusException.class);
+        GameCardInstance forest = land();
+        player.getLands().add(forest);
+        when(decisions.findByIdAndGameSessionId(3L, 1L)).thenReturn(Optional.of(decision));
+
+        service.proposeHumanCast(1, 12L, "HAND", true);
+        service.approveActionProposal(3L);
+
+        assertThat(player.getBattlefield()).containsExactly(spell);
+        assertThat(spell.isTapped()).isTrue();
+        assertThat(forest.isTapped()).isTrue();
+    }
+
+    @Test
+    void commanderTaxIsOnlyPaidWhenCastFromTheCommandZone() {
+        player.getCommandZone().clear();
+        player.getHand().add(commander);
+        player.getLands().add(land());
+
+        service.proposeHumanCast(1, 11L, "HAND", false);
+        service.approveActionProposal(3L);
+
+        assertThat(player.getBattlefield()).containsExactly(commander);
+        assertThat(commander.getCommanderManaTax()).isEqualTo(2);
     }
 
     @Test
@@ -271,7 +309,7 @@ class CommanderCastingIntegrationTest {
             assertThat(player.getHand()).containsExactly(spell);
             assertThat(player.getLands()).hasSize(3 + tax).noneMatch(GameCardInstance::isTapped);
             assertThat(commander.getCommanderManaTax()).isEqualTo(tax);
-            assertThat(commander.getManaCost().getColouredMana()).containsExactlyInAnyOrderEntriesOf(Map.of("cl", 2, "U", 1));
+            assertThat(commander.getManaCost(true).getColouredMana()).containsExactlyInAnyOrderEntriesOf(Map.of("cl", 2, "U", 1));
         }
         player.getHand().add(commander);
         assertThat(PlayableCardEstimateService.getPlayableCardsOnHand(player, false, true)).containsExactly(spell, commander);

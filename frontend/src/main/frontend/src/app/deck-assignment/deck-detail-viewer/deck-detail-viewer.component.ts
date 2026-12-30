@@ -33,7 +33,7 @@ export class DeckDetailViewerComponent implements OnChanges, OnDestroy {
   errorMessage = '';
   statusMessage = '';
   usage: PreparedDeckUsage | null = null;
-  preview: { card: DeckCardEntry; url: string; left: number; top: number } | null = null;
+  preview: { card: DeckCardEntry; urls: string[]; left: number; top: number } | null = null;
   private previewTimer: ReturnType<typeof setTimeout> | null = null;
 
   get isInUse(): boolean {
@@ -82,8 +82,11 @@ export class DeckDetailViewerComponent implements OnChanges, OnDestroy {
     ).subscribe({
       next: ({ result, deck }) => {
         if (this.deckId !== deckId) { return; }
-        const paths = new Map(deck.cards.map(card => [card.id, card.imagePath]));
-        this.cards.forEach(card => card.imagePath = paths.get(card.id) ?? null);
+        const refreshed = new Map(deck.cards.map(card => [card.id, card]));
+        this.cards.forEach(card => {
+          card.imagePath = refreshed.get(card.id)?.imagePath ?? null;
+          card.backImagePath = refreshed.get(card.id)?.backImagePath ?? null;
+        });
         this.statusMessage = `Card art sync: ${result.downloaded} downloaded, ${result.reused} reused, `
           + `${result.skipped} skipped, ${result.unmatched} unmatched, ${result.failed} failed, `
           + `${result.persisted} paths saved.`;
@@ -95,15 +98,17 @@ export class DeckDetailViewerComponent implements OnChanges, OnDestroy {
   showPreview(card: DeckCardEntry, event: Event): void {
     this.hidePreview();
     const target = event.currentTarget;
-    const url = cardArtUrl(card.imagePath ?? null);
-    if (!(target instanceof HTMLElement) || !url) { return; }
+    const urls = [card.imagePath, card.backImagePath]
+      .map(path => cardArtUrl(path ?? null))
+      .filter((url): url is string => url !== null);
+    if (!(target instanceof HTMLElement) || !urls.length) { return; }
     this.previewTimer = setTimeout(() => {
       const rect = target.getBoundingClientRect();
       const dialog = target.closest('.deck-dialog')?.getBoundingClientRect();
       const preferredLeft = Math.max(rect.right + 12, dialog ? dialog.left + dialog.width * 0.55 : 0);
       this.preview = {
-        card, url,
-        ...cardArtPreviewPosition(target, preferredLeft)
+        card, urls,
+        ...cardArtPreviewPosition(target, preferredLeft, urls.length)
       };
       this.previewTimer = null;
     }, 2000);
@@ -117,8 +122,12 @@ export class DeckDetailViewerComponent implements OnChanges, OnDestroy {
     this.preview = null;
   }
 
-  onPreviewError(card: DeckCardEntry): void {
-    card.imagePath = null;
+  onPreviewError(card: DeckCardEntry, url: string): void {
+    if (url === cardArtUrl(card.backImagePath ?? null)) {
+      card.backImagePath = null;
+    } else {
+      card.imagePath = null;
+    }
     this.hidePreview();
     this.errorMessage = `Could not load card art for ${card.cardName}.`;
   }

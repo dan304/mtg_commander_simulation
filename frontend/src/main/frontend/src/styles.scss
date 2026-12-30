@@ -324,3 +324,46 @@ app-root:has(app-game-footer) .game-notifications {
   justify-content: flex-end;
   margin-top: 16px;
 }
+
+// PrimeNG resolves its component colours at :root, which the app-root dark-mode class cannot override.
+app-root.dark-mode .login-dialog {
+  border-color: var(--theme-border);
+  background: var(--theme-surface);
+  color: var(--theme-text-muted);
+
+  .p-dialog-title,
+  .p-dialog-close-button,
+  .p-password-toggle-mask-icon,
+  .password-visibility {
+    color: var(--theme-text-muted);
+  }
+
+  .p-dialog-close-button:hover {
+    background: var(--theme-surface-alt);
+  }
+
+  select,
+  input {
+    border: 1px solid var(--theme-border);
+    border-radius: 6px;
+    background: var(--theme-surface-muted);
+    color: var(--theme-text-muted);
+  }
+
+  button[type="submit"] {
+    border: 1px solid var(--theme-border);
+    border-radius: 6px;
+    background: var(--theme-surface-alt);
+    color: var(--theme-text-muted);
+    cursor: pointer;
+  }
+
+  button[type="submit"]:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+
+  [role="alert"] {
+    color: #f87171;
+  }
+}

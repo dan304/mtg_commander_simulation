@@ -21,6 +21,8 @@ import { AdminAuthService } from '../../services/AdminAuthService';
 import { ScryNotificationsComponent } from './scry-notifications/scry-notifications.component';
 import { DrawActionApiService, DrawActionView } from '../../services/DrawActionApiService';
 import { SearchActionApiService, SearchActionView } from '../../services/SearchActionApiService';
+import { LifeAction, LifeActionApiService } from '../../services/LifeActionApiService';
+import { CounterActionApiService } from '../../services/CounterActionApiService';
 import { MessageService } from 'primeng/api';
 
 describe('GamePageComponent game loading', () => {
@@ -33,6 +35,8 @@ describe('GamePageComponent game loading', () => {
   let adminApi: jasmine.SpyObj<ActiveGameAdministrationApiService>;
   let drawActions: jasmine.SpyObj<DrawActionApiService>;
   let searchActions: jasmine.SpyObj<SearchActionApiService>;
+  let lifeActions: jasmine.SpyObj<LifeActionApiService>;
+  let counterActions: jasmine.SpyObj<CounterActionApiService>;
   let component: GamePageComponent;
   let control: jasmine.SpyObj<PlayerControlService>;
   let sessionChanges: Subject<ActiveSessionState>;
@@ -40,7 +44,8 @@ describe('GamePageComponent game loading', () => {
   beforeEach(() => {
     api = jasmine.createSpyObj('GameStateApiService', [
       'load', 'hydrate', 'save', 'saveLatest', 'getPlannedPlay', 'getPlayableCardIndices',
-      'getPlayableCardHints', 'pendingCommanderReturns', 'activeState', 'castCommander', 'removeCommander', 'chooseCommanderReturn'
+      'getPlayableCardHints', 'pendingCommanderReturns', 'activeState', 'castCard', 'removeCommander', 'chooseCommanderReturn',
+      'toStateDto'
     ]);
     api.getPlannedPlay.and.returnValue(of(null));
     api.getPlayableCardIndices.and.returnValue(of([]));
@@ -61,6 +66,13 @@ describe('GamePageComponent game loading', () => {
     drawActions.pending.and.returnValue(of([]));
     drawActions.decide.and.returnValue(of({ state: 'COMPLETED' } as DrawActionView));
     drawActions.acknowledge.and.returnValue(of(undefined));
+    lifeActions = jasmine.createSpyObj<LifeActionApiService>('LifeActionApiService',
+      ['start', 'request', 'direct', 'pending', 'choose', 'acknowledge']);
+    lifeActions.pending.and.returnValue(of([]));
+    lifeActions.request.and.returnValue(of(undefined));
+    counterActions = jasmine.createSpyObj<CounterActionApiService>('CounterActionApiService',
+      ['start', 'request', 'pending', 'choose', 'acknowledge']);
+    counterActions.pending.and.returnValue(of([]));
     searchActions = jasmine.createSpyObj<SearchActionApiService>('SearchActionApiService', ['startAdmin', 'request']);
     searchActions.startAdmin.and.returnValue(of({
       id: 8, slotKey: 'old', seat: 1, amount: 2, version: 0,
@@ -84,13 +96,27 @@ describe('GamePageComponent game loading', () => {
       players: [1, 2, 3, 4].map(id => new Player(`Player ${id}`, id))
     } as LoadedGameState));
     const preferences = jasmine.createSpyObj<DisplayPreferencesService>('DisplayPreferencesService',
-      { read: { darkMode: false, cardArtSide: null, adminControlledSeats: null }, setCardArtSide: undefined });
+      { read: { darkMode: false, cardArtSide: null, adminControlledSeats: null, autoPayOnCast: true, autoSave: false },
+        setCardArtSide: undefined, setAutoPayOnCast: undefined });
     sessionChanges = new Subject<ActiveSessionState>();
     component = new GamePageComponent(api, shared, new GameMenuService(preferences), adminApi, control,
-      { changes: sessionChanges } as ActiveSessionService, drawActions, searchActions);
+      { changes: sessionChanges } as ActiveSessionService, drawActions, searchActions, lifeActions, counterActions);
   });
 
   afterEach(() => component.ngOnDestroy());
+
+  it('offers auto save only the moves that are not saved on the server yet', () => {
+    spyOn(component, 'init');
+    const menu = (component as unknown as { gameMenu: GameMenuService }).gameMenu;
+    component.ngOnInit();
+    expect(menu.unsavedBoard!()).toBeNull();
+    (component as unknown as { savedBoard: string }).savedBoard = 'the server board';
+    const dto = { slotKey: 'save-1' } as GameStateDto;
+    api.toStateDto.and.returnValue(dto);
+    expect(menu.unsavedBoard!()).toBe(dto);
+    component.ngOnDestroy();
+    expect(menu.unsavedBoard).toBeNull();
+  });
 
   it('keeps empty commander-choice polling quiet and clears recovered errors without hiding action errors', fakeAsync(() => {
     spyOn(component, 'init');
@@ -212,6 +238,42 @@ describe('GamePageComponent game loading', () => {
     expect(player.deck).toEqual([card]);
     expect(player.hand).toEqual([]);
     expect(component.gameStateStatus).toContain('lease request');
+  });
+
+  it('requests a life decrease without changing the local total', () => {
+    component.loadedSlot = 'old';
+    component.saveSlots = [{ ...slots[0], activeGame: true }];
+    component.gameStateVersion = 2;
+    const player = new Player('Human', 1);
+    component.players = [player];
+    component.openInteraction(player, 'life');
+    component.lifeDirection = 'LOSS';
+    component.interactionAmount = 3;
+    component.applyInteraction();
+    expect(lifeActions.request).toHaveBeenCalledOnceWith({
+      slotKey: 'old', gameVersion: 2, seat: 1, amount: 3, direction: 'LOSS', mayChange: false
+    });
+    expect(player.lifePoints).toBe(40);
+    expect(control.submitInteraction).not.toHaveBeenCalled();
+  });
+
+  it('sends an optional administrator life offer', () => {
+    component.loadedSlot = 'old';
+    component.saveSlots = [{ ...slots[0], activeGame: true }];
+    component.gameStateVersion = 2;
+    const player = new Player('Human', 1);
+    component.players = [player];
+    Object.assign(control, { admin: () => true, playerSeat: () => null });
+    lifeActions.start.and.returnValue(of({ state: 'LEASED' } as LifeAction));
+    component.openInteraction(player, 'life');
+    component.lifeDirection = 'GAIN';
+    component.lifeMayBeDeclined = true;
+    component.interactionAmount = 4;
+    component.applyInteraction();
+    expect(lifeActions.start).toHaveBeenCalledOnceWith({
+      slotKey: 'old', gameVersion: 2, seat: 1, amount: 4, direction: 'GAIN', mayChange: true
+    });
+    expect(player.lifePoints).toBe(40);
   });
 
   it('does not open another seat interaction for an authenticated player', () => {
@@ -549,6 +611,8 @@ describe('GamePageComponent game loading', () => {
         { provide: GameMenuService, useValue: component.gameMenu },
         { provide: ActiveGameAdministrationApiService, useValue: adminApi },
         { provide: DrawActionApiService, useValue: drawActions },
+        { provide: LifeActionApiService, useValue: lifeActions },
+        { provide: CounterActionApiService, useValue: counterActions },
         { provide: PlayerControlService, useValue: control },
         { provide: ActiveSessionService, useValue: { changes: sessionChanges } },
         { provide: AdminAuthService, useValue: { isAdminAuthenticated: false, isAdminAuthenticated$: of(false) } },
@@ -686,7 +750,7 @@ describe('GamePageComponent game loading', () => {
     component.players = [player];
     const persisted = { slotKey: 'old', interactionKey: '1:0' } as GameStateDto;
     api.save.and.returnValue(of(persisted));
-    api.castCommander.and.returnValue(of({ status: 'COMPLETED' }));
+    api.castCard.and.returnValue(of({ status: 'COMPLETED' }));
     api.activeState.and.returnValue(of(persisted));
     let hydrations = 0;
     api.hydrate.and.callFake(() => {
@@ -707,7 +771,7 @@ describe('GamePageComponent game loading', () => {
     expect(commander.inCommanderZone).toBeFalse();
     expect(commander.summoningSick).toBeTrue();
     expect(commander.commanderManaTax).toBe(0);
-    expect(api.castCommander).toHaveBeenCalledWith(jasmine.objectContaining({ version: 1 }), 1, 10);
+    expect(api.castCard).toHaveBeenCalledWith(jasmine.objectContaining({ version: 1 }), 1, 10, 'COMMAND_ZONE', false);
     expect(api.load).not.toHaveBeenCalled();
     const other = new Card('Other', '', '', ['Creature']);
     player.hand = [other];
@@ -721,6 +785,47 @@ describe('GamePageComponent game loading', () => {
     expect(commander.inCommanderZone).toBeFalse();
     expect(commander.commanderManaTax).toBe(0);
     expect(component.cardMoveError).toContain('pending Yes/No');
+  });
+
+  it('charges only hand cards entering the battlefield, whether dragged or played', () => {
+    component.loadedSlot = 'old';
+    component.saveSlots = [{ ...slots[0], activeGame: true }];
+    component['interactionKey'] = '1:0';
+    const player = new Player('Player', 1);
+    const spell = new Card('Spell', '', '{1}{G}', ['Creature']);
+    spell.gameInstanceId = 11;
+    const land = new Card('Forest', '', '', ['Land']);
+    const discarded = new Card('Discarded', '', '{5}', ['Creature']);
+    player.hand = [spell, land, discarded];
+    component.players = [player];
+    api.save.and.returnValue(of({ slotKey: 'old', interactionKey: '1:0' } as GameStateDto));
+    api.activeState.and.returnValue(of({ slotKey: 'old', interactionKey: '1:0' } as GameStateDto));
+    api.castCard.and.returnValue(of({ status: 'PENDING' }));
+    api.hydrate.and.returnValue({ slotKey: 'old', interactionKey: '1:0', turnNumber: 1,
+      currentPhase: Phase.UPKEEP, currentPlayer: 1, version: 2, players: [player], rules: component.gameRules });
+
+    component.startCardDrag({ playerId: 1, area: 'hand', card: land });
+    component.dropCardOnArea({ playerId: 1, area: 'battlefield' });
+    component.startCardDrag({ playerId: 1, area: 'hand', card: discarded });
+    component.dropCardOnArea({ playerId: 1, area: 'graveyard' });
+    expect(api.castCard).not.toHaveBeenCalled();
+    expect(player.battlefield).toEqual([land]);
+    expect(player.graveyard).toEqual([discarded]);
+
+    component.startCardDrag({ playerId: 1, area: 'hand', card: spell });
+    component.dropCardOnArea({ playerId: 1, area: 'battlefield' });
+    component.onPlayRequested({ playerId: 1, area: 'hand', card: spell, tapped: true });
+
+    expect(api.castCard.calls.allArgs().map(args => args.slice(1))).toEqual([
+      [1, 11, 'HAND', false], [1, 11, 'HAND', true]
+    ]);
+    expect(player.hand).toEqual([spell]);
+
+    component.gameMenu.toggleAutoPayOnCast();
+    component.startCardDrag({ playerId: 1, area: 'hand', card: spell });
+    component.dropCardOnArea({ playerId: 1, area: 'battlefield' });
+    expect(api.castCard).toHaveBeenCalledTimes(2);
+    expect(player.battlefield).toEqual([land, spell]);
   });
 
   it('hides commander choices without answering and sends an explicit No only when clicked', () => {
@@ -805,7 +910,7 @@ describe('GamePageComponent game loading', () => {
     expect(api.chooseCommanderReturn).not.toHaveBeenCalled();
   });
 
-  it('splits, taps and removes unsaved token instances without reloading the game', () => {
+  it('rejects unsaved counter additions while retaining local tap and remove controls', () => {
     const player = new Player('Player', 1);
     const tokens = Array.from({ length: 5 }, () => {
       const card = new Card('Knight', '', '', ['Creature', 'Knight'], 2, 2);
@@ -822,8 +927,9 @@ describe('GamePageComponent game loading', () => {
     detail.counterStackQuantity = 3;
     detail.counterAmount = 2;
     detail.addCounter();
-    expect(tokens.map(card => card.counters[0]?.getAmount() ?? 0)).toEqual([2, 2, 2, 0, 0]);
-    expect(detail.stackCount).toBe(3);
+    expect(tokens.map(card => card.counters[0]?.getAmount() ?? 0)).toEqual([0, 0, 0, 0, 0]);
+    expect(component.gameStateError).toContain('Save and activate');
+    expect(detail.stackCount).toBe(5);
     detail.stackQuantity = 2;
     detail.actOnTokenStack('TAP');
     expect(tokens.map(card => card.tapped)).toEqual([true, true, false, false, false]);
@@ -833,7 +939,85 @@ describe('GamePageComponent game loading', () => {
     expect(player.battlefield.length).toBe(4);
     expect(player.battlefield.includes(tokens[0])).toBeFalse();
     expect(api.load).not.toHaveBeenCalled();
-    expect(tokens[1].counters[0].getType()).toBe(CounterType.PLUS_ONE_PLUS_ONE);
+    expect(counterActions.request).not.toHaveBeenCalled();
+  });
+
+  it('sends exact token instances to the shared counter request without mutating locally', () => {
+    const player = new Player('Player', 1);
+    const tokens = [11, 12, 13].map(id => {
+      const card = new Card('Knight', '', '', ['Creature', 'Knight'], 2, 2);
+      card.isToken = true;
+      card.gameInstanceId = id;
+      return card;
+    });
+    player.battlefield = tokens;
+    component.players = [player];
+    component.loadedSlot = 'old';
+    component.gameStateVersion = 4;
+    component.saveSlots = [{ ...slots[0], activeGame: true }];
+    counterActions.request.and.returnValue(of({
+      id: 8, seat: 1, cardIds: [11, 12], counterType: '+1/+1', counterName: '+1/+1', amount: 2,
+      version: 0, state: 'PROPOSED', mayAdd: false, result: null, messageId: 1, leaseId: null
+    }));
+    component.onTokenStackAction({ source: tokens[0], quantity: 2, action: 'ADD_COUNTER',
+      counterType: CounterType.PLUS_ONE_PLUS_ONE, counterName: '+1/+1', counterAmount: 2 });
+    expect(counterActions.request).toHaveBeenCalledOnceWith(jasmine.objectContaining({
+      cardIds: [11, 12], amount: 2, counterType: '+1/+1'
+    }), 1);
+    expect(tokens.every(card => card.counters.length === 0)).toBeTrue();
+  });
+
+  it('requests counter removal from selected cards across players without mutating locally', () => {
+    const first = new Player('First', 1);
+    const second = new Player('Second', 2);
+    const card = new Card('One', '', '', ['Creature']);
+    const other = new Card('Two', '', '', ['Land']);
+    card.gameInstanceId = 11;
+    other.gameInstanceId = 22;
+    first.battlefield = [card];
+    second.lands = [other];
+    component.players = [first, second];
+    component.loadedSlot = 'old';
+    component.gameStateVersion = 4;
+    component.saveSlots = [{ ...slots[0], activeGame: true }];
+    counterActions.request.and.returnValue(of({
+      id: 8, seat: 1, cardIds: [11, 22], counterType: 'Charge', counterName: 'Charge', amount: 2,
+      version: 0, state: 'PROPOSED', mayAdd: false, result: null, messageId: 1, leaseId: null, removal: true
+    }));
+    component.onTokenStackAction({ source: card, quantity: 1, action: 'REMOVE_COUNTER',
+      counterType: CounterType.CHARGE, counterName: 'Charge', counterAmount: 2, additionalTargets: [other] });
+    expect(counterActions.request).toHaveBeenCalledOnceWith(jasmine.objectContaining({
+      cardIds: [11, 22], removal: true, amount: 2
+    }), 1);
+    expect(card.counters).toEqual([]);
+    expect(other.counters).toEqual([]);
+  });
+
+  it('requests addition to selected cards across battlefields and lands', () => {
+    const first = new Player('First', 1);
+    const second = new Player('Second', 2);
+    const card = new Card('One', '', '', ['Creature']);
+    const land = new Card('Two', '', '', ['Land']);
+    card.gameInstanceId = 11;
+    land.gameInstanceId = 22;
+    first.battlefield = [card];
+    second.lands = [land];
+    component.players = [first, second];
+    component.loadedSlot = 'old';
+    component.gameStateVersion = 4;
+    component.saveSlots = [{ ...slots[0], activeGame: true }];
+    counterActions.request.and.returnValue(of({
+      id: 8, seat: 1, cardIds: [11, 22], counterType: '+1/+1', counterName: '+1/+1', amount: 3,
+      version: 0, state: 'PROPOSED', mayAdd: false, result: null, messageId: 1, leaseId: null
+    }));
+    component.onTokenStackAction({ source: card, quantity: 1, action: 'ADD_COUNTER',
+      counterType: CounterType.PLUS_ONE_PLUS_ONE, counterName: '+1/+1', counterAmount: 3,
+      additionalTargets: [land] });
+    expect(counterActions.request).toHaveBeenCalledOnceWith(jasmine.objectContaining({
+      cardIds: [11, 22], removal: false, amount: 3
+    }), 1);
+    expect(card.counters).toEqual([]);
+    expect(land.counters).toEqual([]);
   });
 
   it('removes the entire dragged stack into each non-battlefield zone and keeps other cards', () => {
@@ -887,6 +1071,24 @@ describe('GamePageComponent game loading', () => {
     const savedState = api.save.calls.mostRecent().args[1];
     expect(savedState.players[0].battlefield.includes(token)).toBeFalse();
     expect(savedState.players[0].graveyard.includes(token)).toBeFalse();
+  });
+
+  it('shows the front again only when a double-faced card leaves the battlefield', () => {
+    const player = new Player('Player', 1);
+    const card = new Card('Dion', '', '', ['Creature']);
+    const face = (name: string) => ({ name, text: '', manaCost: '', typeLine: 'Creature',
+      power: '3', toughness: '3', imagePath: null });
+    card.faces = [face('Dion'), face('Bahamut')];
+    card.showFace(false);
+    player.battlefield = [card];
+    component.players = [player];
+    component.startCardDrag({ card, playerId: 1, area: 'battlefield' });
+    component.dropCardOnArea({ playerId: 1, area: 'lands' });
+    expect(card.getName()).toBe('Bahamut');
+    component.startCardDrag({ card, playerId: 1, area: 'lands' });
+    component.dropCardOnArea({ playerId: 1, area: 'graveyard' });
+    expect(card.getName()).toBe('Dion');
+    expect(card.frontFace).toBeTrue();
   });
 
   it('confirms cross-player drops before removing tokens, but moves ordinary cards normally', () => {

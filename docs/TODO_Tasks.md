@@ -54,7 +54,7 @@ remain compatibility paths whose execution now also uses the shared action servi
   - [ ] Move decision routing and its results onto the shared message base rather than the legacy queue.
     - [x] Require the expected slot for human-player decision polling and clear stale notifications
       on an active-game mismatch.
-    - [ ] Publish active-session change events and handle reconnects, in-flight requests, and
+    - [x] Publish active-session change events and handle reconnects, in-flight requests, and
       replacement sessions using the same slot; polling alone is not immediate.
 - [x] Define the message fields: `text`, sender, recipient, `recipientPlayerId`, sent timestamp, `sessionId`, `messageStatus`, and `parentId`.
 - [x] Use sender and recipient player enums for Player 1 through Player 4 and Administrator.
@@ -288,15 +288,31 @@ The shared commander-return thread does not make casting itself unified.
 
 #### AW-02: Ordinary spell casting
 
-**Implementation:** AI `CAST_SPELL` validates and pays through the backend. The ordinary
-human play dialog and hand-to-battlefield drag/drop still move cards locally rather than
-using that shared executor. One optional battlefield target is supported in AI casting;
-arbitrary spell effects are not automatically resolved.
+**Implementation:** AI `CAST_SPELL` and human casting use the same backend executor. For
+humans, both the **Play...** dialog and drag/drop go through it when a nonland, nontoken card
+moves from the hand or command zone onto its owner's battlefield in the active saved game.
+The executor validates the exact card instance and source zone, auto-taps mana sources, uses
+floating mana, applies life payments, and charges only the showing side of a double-faced
+card. Commander tax applies only to casts from the command zone. Permanents enter the
+battlefield; instants and sorceries go to the graveyard. Lands, tokens, cards played from the
+deck, and all other zone movements are free. One optional battlefield target is supported in
+AI casting only; spell effects remain manually resolved by the administrator.
 
-**Messaging/queue: Using legacy queue for AI; Not at all present for ordinary local human
-casting.** AI approval uses decision payloads and separate public events.
+**Auto Pay on Cast:** A switch in the Game menu, on by default and remembered by the browser.
+When off, human moves skip the shared executor: the card moves directly with no mana or life
+payment, tax charge, approval request, or public cast announcement. This is intended for quick
+testing and does not affect AI casting.
 
-- [ ] Connect ordinary human casting to the same executor as AI/commander casting, including
+**Approval:** AI casts wait for administrator approval. Human casts execute immediately on a
+shared device with no protected seats, or when the administrator controls the seat with
+approval skipping enabled; otherwise they wait for administrator approval.
+
+**Messaging/queue: Using legacy queue.** Casts that go through the executor use decision
+payloads for approval and a separate public event, which lists the mana spent, life paid,
+floating mana remaining, and need for manual effect resolution. No persisted shared casting
+message or action exists yet.
+
+- [x] Connect ordinary human casting to the same executor as AI/commander casting, including
   payment, exact source instance/zone, approval policy, and explicit manual-effect reporting.
 - [ ] Persist both input paths as shared casting messages/actions and include the exact
   colours/amounts spent, life paid, and floating mana remaining in the public result.
@@ -452,25 +468,32 @@ expiration action or result notification.
 
 #### AW-10: Add and remove counters
 
-**Implementation:** AI `ADD_COUNTERS` adds 1-99 counters to one exact battlefield instance
-after approval. Ordinary human card-detail editing is local; token-stack operations have
-backend integration. AI counter removal and multi-target ordinary-card selection are absent.
+**Implementation:** Human players and AI request counter additions or removals (1-99) on one
+or more exact battlefield/land instances; the administrator approves, dismisses, offers or
+applies them. For a human player's or AI's request the administrator can also answer
+**Try again** with a reason; the same action is then revised (cards, counter, amount) and
+resubmitted. Token-stack targets record how many of the stack are affected (for example
+"2 of 5 Soldier tokens"). Pending counter requests, offers and leases are kept in named
+saves, Latest and auto saves. The older direct stack-counter endpoint is restricted to a
+logged-in administrator and does not record a shared action.
 
-**Messaging/queue: Using legacy queue for AI additions; Basic for local edits/stack events.**
+**Messaging/queue: Using shared actions and messages.**
 
-- [ ] Share human/AI add/remove validation and execution, with admin-defined permitted
+- [x] Share human/AI add/remove validation and execution, with admin-defined permitted
   targets/counts and multiple distinct targets where the requested action permits them.
-- [ ] Persist targets, counter type/amount, approval, outcomes, and retries in shared
+- [x] Persist targets, counter type/amount, approval, outcomes, and retries in shared
   messages/actions, including ordinary cards and token-stack quantity changes.
 
 #### AW-11: Declare attackers
 
-**Implementation:** AI `ATTACK` supports 1-99 distinct attacker IDs, creature/tapped/
-summoning-sickness checks, and vigilance-aware tapping. No dedicated human declaration
-dialog was found; manual tapping is not an attacker declaration.
+**Implementation:** Human players declare attackers in a dialog, either through "Declare
+attackers" on their own turn or when the administrator asks. They tick the attacked players
+and assign untapped creatures to each. Ticking nobody declines combat. The administrator
+approves (attackers without vigilance are tapped and each defender is asked for blockers) or
+dismisses. AI `ATTACK` still uses the legacy decision path.
 
-**Messaging/queue: Using legacy queue.** AI attack approval uses decision payloads, not
-shared combat actions.
+**Messaging/queue:** Human declarations use shared `DECLARE_ATTACKERS` actions; AI attack
+approval still uses decision payloads. Unsubmitted attacker selections are not saved.
 
 - [ ] Add human attacker/defending-player selection and route it through shared backend
   validation with equivalent AI input (task 11).
@@ -479,14 +502,16 @@ shared combat actions.
 
 #### AW-12: Declare blockers and show combat estimates
 
-**Implementation:** No connected blocker declaration/execution workflow was found.
-Attacker execution does not provide blocking or automatic combat resolution.
+**Implementation:** Human defenders open a blocker dialog from the attack message. It has
+Attackers, Defenders and Battlefield areas, drag and button assignment, shield badges and
+server-side estimates. The administrator acknowledges the result and applies damage by hand.
+AI blocking is not implemented.
 
-**Messaging/queue: Not at all present for blocker assignments.**
+**Messaging/queue:** Shared `DECLARE_BLOCKERS` actions keep draft and confirmed assignments.
 
 - [ ] Implement the human/AI blocker mapping, multi-card assignment, accessible controls,
   and explicitly qualified combat estimates described in task 11.
-- [ ] Persist partial assignments and the final reviewed mapping in shared decisions/actions;
+- [x] Persist partial assignments and the final reviewed mapping in shared decisions/actions;
   keep unsupported combat effects administrator-resolved and never apply damage on drag alone.
 
 #### AW-13: Phase advancement and End Turn
@@ -574,26 +599,6 @@ and casting's separate public payment event.** No unified standalone life-change
   outcomes as specified in task 13; preserve existing poison/commander-damage controls.
 - [ ] Record affected player, source, amount, chosen outcome, approval, and results in shared
   messages/actions; do not conflate mandatory life loss with optional sacrifice.
-- [ ] Migrate standalone life changes, including direct life controls, to the shared
-  action/message lifecycle rather than local edits or legacy `SET_LIFE` requests.
-  - [ ] Let a human player request a positive amount of life gained or lost in a dialog,
-    with an exclusive increase/decrease choice. Send the request to the administrator.
-  - [ ] Let the administrator allow or dismiss each request. On approval, issue and consume
-    a one-use lease for the requested player, direction, and amount and apply it immediately;
-    dismissal must not change life.
-  - [ ] Let the administrator choose a player, positive amount, and exactly one of increase
-    or decrease when creating a life-change action. Provide a **May gain / pay life** checkbox.
-  - [ ] When checked, prompt the player with **Accept** and **Decline**; apply the change
-    only on acceptance. When unchecked, apply the change and send an information-only
-    message with no player decision.
-  - [ ] Support human and AI recipients, shared prompt/reply/result delivery, and failed
-    AI-delivery retry. Preserve peace-time restrictions on life loss.
-  - [ ] Validate seat authorization, amount, direction, game and action versions, and lease
-    scope, expiry, revocation, and consumption server-side. Prevent duplicate execution.
-  - [ ] Preserve pending requests, decisions, leases, and linked messages across save/load
-    and copy, or explicitly reject copies that cannot yet be made safe.
-  - [ ] Test requests, approval and dismissal, both directions, optional acceptance and
-    decline, mandatory notification, authorization, stale state, and replay.
 
 #### AW-19: Shuffle and edit hand
 
@@ -726,9 +731,15 @@ actions.** See AW-17/AW-18 for the actual partial implementations and exceptions
   - [x] Copy pending human and administrator-authorized AI surveil actions without leases,
     including partial stack/top/graveyard layouts and shared threads, in named saves, Latest,
     and snapshots; preserve independent completion and allow unchanged ordinary saves.
-  - [ ] Copy lease-backed surveil actions together with grants and executable approval
-    decisions; unsafe compatibility copies remain explicitly blocked as for leased scries.
-  - [ ] Copy lease-based AI scry actions with their lease and executable approval proposals; unsafe copies remain blocked.
+  - [x] Copy lease-backed surveil actions together with grants and executable approval
+    decisions.
+  - [x] Copy lease-based AI scry actions with their lease and executable approval proposals.
+  - [x] Copy pending search, life and counter actions with their requests, leases and prompts,
+    including results a human player has not yet acknowledged; a save only refuses when the
+    library or hand referenced by a pending action has changed.
+  - [x] Keep current life totals when saving a game in progress as a new named save.
+  - [x] Keep administrator messages visible to a human player until dismissed, also after
+    saving and loading.
   - [ ] Copy pending administrator and player decisions, AI scries, leases, and access requests
     with their payloads and references.
   - [x] Reject copy/overwrite when pending legacy decisions or actions cannot be safely copied.
@@ -767,7 +778,7 @@ actions.** See AW-17/AW-18 for the actual partial implementations and exceptions
   - [x] Provide inline eligible-hand selection, preserve unsent choices during ordinary polling,
     and clear stale choices when the action version or active-session identity changes.
   - [ ] Replace or supplement inline selection with the planned searchable hand dialog.
-- [ ] Let an AI submit exact card-instance IDs.
+- [x] Let an AI submit exact card-instance IDs.
   - [x] Provide an AI-key-authenticated selection endpoint scoped to the key's seat.
   - [x] Deliver cleanup/request prompts asynchronously after commit, include pending action and
     hand details in existing conversation/summary context, and route DISCARD_CHOICE responses
@@ -849,6 +860,8 @@ actions.** See AW-17/AW-18 for the actual partial implementations and exceptions
 - [x] Replace inline discard/hand-size warnings with bottom-right notifications that open
   the selection/review dialog. Remove the Refresh discards button; retain automatic polling,
   post-action refreshes, administrator review, and maximum-hand-size configuration.
+  The configuration is no longer a notification: it opens only from "Set Handsize Limitations"
+  on the administration page, for a logged-in administrator.
 - [x] Publish action prompts through PrimeNG `MessageService` and one application-wide toast
   host, rather than displaying separately styled notification buttons. Use red `error`,
   yellow `warn` for hand-size warnings, `info` for ordinary messages/decisions, and green
@@ -1110,6 +1123,31 @@ simulator behavior; do not silently replace it with a different rules interpreta
 - Human and AI parity uses the same server validation.
 
 ### 11. Complete attacker and blocker declaration
+
+Status: the human dialogs, shared actions and administrator review are implemented. Still
+open: AI attacker/blocker input through the orchestrator (see AW-11 and AW-12).
+
+#### 11a. Make the attacker and defender declaration workflow smoother (frontend)
+
+The current flow works, but takes several clicks and waits for 4-second polling.
+
+- [ ] Guide the current player into the declaration when the Declare attackers phase starts,
+  with an explicit "No attack" choice, instead of relying on the player to find the button.
+- [ ] Add "Attack with all eligible creatures" per defender and clear-all/undo controls.
+- [ ] Allow selecting attackers and blockers directly from the battlefield areas on the game
+  page as an alternative to the dialog.
+- [ ] Show the card detail preview (full art and rules text) on hover or focus in both dialogs.
+- [ ] Keep unsubmitted attacker selections when the dialog is closed or the page reloads.
+- [ ] Show a persistent combat status: waiting for the administrator, which defenders still
+  have to block, and the final attacker/blocker overview for all involved players.
+- [ ] Refresh an open dialog when the board changes, keeping the choices that are still legal
+  and explaining which ones were removed.
+- [ ] Deliver combat updates promptly instead of waiting for the next poll.
+- [ ] Let the administrator review all blockers of one combat together and apply the confirmed
+  damage and life changes with one explicit action.
+- [ ] Decide whether the administrator may enable automatic approval of legal attacks.
+- [ ] Verify both dialogs in a browser: light and dark mode, many cards, small screens,
+  keyboard-only use and drag and drop.
 
 - Add separate attacker and blocker decisions.
 - Add separate human attacker and blocker dialogs.
@@ -1532,3 +1570,21 @@ These items should remain TODO until the product chooses a policy:
 - Whether Peace Time blocks only attacks/removal/life damage or all life-affecting effects.
 - Whether Hearthstone mode creates ManaCrystals in the backend, frontend, or both.
 - Whether arbitrary spell and combat effects become rules-engine supported or remain administrator-routed manual workflows.
+
+## Optional, later: several games running at the same time
+
+**Status: optional and not scheduled. Complicated; likely requires a medium-sized rework.**
+
+The server currently has one active game for everyone. Loading a save switches the game for all
+connected player and administrator browsers, so separate tables (for example, a dozen ongoing
+games supervised by administrators) cannot run side by side on one server.
+
+- [ ] Bind each browser session (player or administrator) to its own selected game instead of
+  the single global active game.
+- [ ] Let loading in game administration select which game that administrator manages, without
+  switching any other table.
+- [ ] Scope requests, live session events, AI deliveries, messages, decisions, access leases,
+  administration queues, and auto-save to the selected game.
+- [ ] Keep seat assignments, admin-controlled seats, and private information isolated per game.
+- [ ] Test concurrent games, including two tables acting at once and one table loading or
+  switching saves while another continues.

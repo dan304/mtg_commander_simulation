@@ -35,6 +35,8 @@ public class ContextAssemblyService {
     private final AiLeaseService leases;
     private final DiscardDecisionService discards;
     private final CommanderReturnService commanders;
+    private final LifeActionService life;
+    private final CounterActionService counters;
 
     public ContextAssemblyService(ActiveGameService activeGames,
                                   AiGameInformationService gameInformation,
@@ -44,7 +46,7 @@ public class ContextAssemblyService {
                                   PublicGameEventService publicEvents,
                                   ObjectMapper objectMapper,
                                   AiLeaseService leases, DiscardDecisionService discards,
-                                  CommanderReturnService commanders) {
+                                  CommanderReturnService commanders, LifeActionService life, CounterActionService counters) {
         this.activeGames = activeGames;
         this.gameInformation = gameInformation;
         this.decisionHistory = decisionHistory;
@@ -55,6 +57,8 @@ public class ContextAssemblyService {
         this.leases = leases;
         this.discards = discards;
         this.commanders = commanders;
+        this.life = life;
+        this.counters = counters;
     }
 
     /**
@@ -146,6 +150,10 @@ public class ContextAssemblyService {
                 + asJson(leases.pendingSurveilActions(game.getId(), playerSeat)) + "\n"
                 + "=== YOUR PENDING DRAW OFFERS ===\n"
                 + asJson(leases.pendingDrawActions(game.getId(), playerSeat)) + "\n"
+                + "=== YOUR PENDING LIFE OFFERS ===\n"
+                + asJson(life.pending(game.getSlotKey(), playerSeat)) + "\n"
+                + "=== YOUR PENDING COUNTER OFFERS ===\n"
+                + asJson(counters.pending(game.getSlotKey(), playerSeat)) + "\n"
                 + "=== YOUR PENDING DISCARD ACTIONS ===\n"
                 + asJson(discards.pending(game.getSlotKey(), playerSeat)) + "\n"
                 + "=== YOUR PENDING COMMANDER RETURN ACTIONS ===\n"

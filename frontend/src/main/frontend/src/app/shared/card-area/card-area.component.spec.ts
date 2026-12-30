@@ -33,9 +33,33 @@ describe('CardAreaComponent exile visibility', () => {
     expect(card.foretold).toBeFalse();
   });
 
+  it('hands battlefield plays from hand or command zone to the paid move without moving them itself', () => {
+    const component = new CardAreaComponent({} as CardArtPreviewCacheService);
+    const commander = new Card('Commander', '', '', []);
+    commander.isCommander = true;
+    const handCard = new Card('Hand card', '', '', []);
+    component.areaKey = 'battlefield';
+    component.playerId = 1;
+    component.playerHand = [handCard];
+    component.commandZoneCards = [commander];
+    component.cards = [];
+    const requested = jasmine.createSpy('playRequested');
+    component.playRequested.subscribe(requested);
+
+    component.onDialogSubmitted({ card: commander, token: null });
+    component.onDialogSubmitted({ card: handCard, token: null, tapped: true });
+
+    expect(requested.calls.allArgs()).toEqual([
+      [jasmine.objectContaining({ card: commander, playerId: 1, area: 'commandZone' })],
+      [jasmine.objectContaining({ card: handCard, playerId: 1, area: 'hand', tapped: true })]
+    ]);
+    expect(component.cards).toEqual([]);
+    expect(component.playerHand).toEqual([handCard]);
+    expect(component.commandZoneCards).toEqual([commander]);
+  });
+
   describe('CardAreaComponent card boxes', () => {
     let artCache: jasmine.SpyObj<CardArtPreviewCacheService>;
-
     beforeEach(async () => {
       artCache = jasmine.createSpyObj('CardArtPreviewCacheService', ['get', 'discard']);
       artCache.get.and.returnValue({

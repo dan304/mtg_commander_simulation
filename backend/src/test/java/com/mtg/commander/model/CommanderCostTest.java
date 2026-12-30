@@ -19,7 +19,8 @@ class CommanderCostTest {
         commander.setManaCostString("{2}{U}");
         commander.setCommander(true);
         commander.setCommanderManaTax(tax);
-        ManaCost effective = commander.getManaCost();
+        assertThat(commander.getManaCost(false).getCommanderTax()).isZero();
+        ManaCost effective = commander.getManaCost(true);
         ManaCost expected = ManaCost.parse("{" + (2 + tax) + "}{U}");
         assertThat(effective.coversManaCost(expected)).isTrue();
         assertThat(expected.coversManaCost(effective)).isTrue();
@@ -31,10 +32,10 @@ class CommanderCostTest {
         assertThat(payment.floatingManaRemaining()).isEmpty();
         assertThat(ManaPayment.findPayment(effective, List.of(), List.of(), 40, true, Set.of(), true,
                 Map.of("C", 1 + tax, "U", 1))).isNull();
-        assertThat(commander.getManaCost().getCommanderTax()).isEqualTo(tax);
+        assertThat(commander.getManaCost(true).getCommanderTax()).isEqualTo(tax);
         assertThat(commander.getManaCostString()).isEqualTo("{2}{U}");
         commander.setCommander(false);
-        ManaPayment.Payment ordinary = ManaPayment.findPayment(commander.getManaCost(), List.of(), List.of(),
+        ManaPayment.Payment ordinary = ManaPayment.findPayment(commander.getManaCost(true), List.of(), List.of(),
                 40, true, Set.of(), true, Map.of("C", 2, "U", 1));
         assertThat(ordinary.manaSpent()).containsExactlyInAnyOrderEntriesOf(Map.of("C", 2L, "U", 1L));
         assertThat(commander.getManaCostString()).isEqualTo("{2}{U}");
@@ -46,16 +47,16 @@ class CommanderCostTest {
         commander.setManaCostString("{1}{W/P}{X}");
         commander.setCommander(true);
         commander.setCommanderManaTax(2);
-        assertThat(commander.getManaCost().getCommanderTax()).isEqualTo(2);
-        assertThat(commander.getManaCost().getColouredMana()).containsEntry("cl", 1).containsEntry("W/P", 1);
-        assertThat(commander.getManaCost().getCommanderTax()).isEqualTo(2);
+        assertThat(commander.getManaCost(true).getCommanderTax()).isEqualTo(2);
+        assertThat(commander.getManaCost(true).getColouredMana()).containsEntry("cl", 1).containsEntry("W/P", 1);
+        assertThat(commander.getManaCost(true).getCommanderTax()).isEqualTo(2);
         commander.setCommanderManaTax(4);
-        assertThat(commander.getManaCost().calculateLifeAndRemainingManaCost().getCommanderTax()).isEqualTo(4);
+        assertThat(commander.getManaCost(true).calculateLifeAndRemainingManaCost().getCommanderTax()).isEqualTo(4);
         assertThat(commander.getManaCostString()).isEqualTo("{1}{W/P}{X}");
         commander.setCommander(false);
-        assertThat(commander.getManaCost().getCommanderTax()).isZero();
+        assertThat(commander.getManaCost(true).getCommanderTax()).isZero();
         assertThatIllegalArgumentException().isThrownBy(() -> commander.setCommanderManaTax(-1));
-        assertThatIllegalArgumentException().isThrownBy(() -> commander.getManaCost().setCommanderTax(-1));
+        assertThatIllegalArgumentException().isThrownBy(() -> commander.getManaCost(true).setCommanderTax(-1));
     }
 
     @Test

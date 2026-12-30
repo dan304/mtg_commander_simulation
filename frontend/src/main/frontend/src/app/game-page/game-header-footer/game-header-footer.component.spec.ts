@@ -43,6 +43,20 @@ describe('GameHeaderFooterComponent', () => {
     expect(buttons[0].disabled).toBeTrue();
   });
 
+  it('filters the save slots without dropping the selected one', async () => {
+    const component = fixture.componentInstance;
+    const filter: HTMLInputElement = fixture.nativeElement.querySelector('.save-slot-filter');
+    filter.value = 'TOURN';
+    filter.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const select: HTMLSelectElement = fixture.nativeElement.querySelector('select');
+
+    expect(component.filteredSlots.map(slot => slot.slotKey)).toEqual(['template-x', 'first']);
+    expect(Array.from(select.options).map(option => option.textContent?.trim()))
+      .toEqual(['Default', 'Tournament (Active)', 'New Save']);
+  });
+
   it('asks for a name before saving as a new slot', () => {
     const component = fixture.componentInstance;
     const created = spyOn(component.saveNewGame, 'emit');

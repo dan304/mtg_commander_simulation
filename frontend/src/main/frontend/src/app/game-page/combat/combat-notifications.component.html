@@ -1,0 +1,26 @@
+<div aria-live="polite">
+  @for (action of openActions; track action.id) {
+    <button *gameNotification="'info'" type="button" (click)="open(action)">
+      @if (action.type === 'DECLARE_ATTACKERS') {
+        Player {{action.seat}}: the administrator asks you to declare attackers
+      } @else {
+        Player {{action.seat}}: Player {{action.attackerSeat}} attacks you with {{action.attackerCount}}
+        creature(s). Choose your blockers
+      }
+    </button>
+  }
+  @if (error && !attack && !block) {
+    <p *gameNotification="'error'; dismissible: true" role="alert">{{error}}</p>
+  }
+  @if (pollError) {
+    <p *gameNotification="'error'" role="alert">{{pollError}}</p>
+  }
+</div>
+@if (attack; as open) {
+  <app-attack-dialog [slotKey]="slotKey" [seat]="open.seat" [actionId]="open.actionId"
+    (closed)="attack = null" (submitted)="finish()"></app-attack-dialog>
+}
+@if (block; as open) {
+  <app-block-dialog [slotKey]="slotKey" [seat]="open.seat" [actionId]="open.id"
+    (closed)="block = null" (submitted)="finish()"></app-block-dialog>
+}

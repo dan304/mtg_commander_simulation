@@ -8,12 +8,15 @@ import java.util.List;
 import java.util.Optional;
 
 public interface GameActionRepository extends JpaRepository<GameAction, Long> {
+    Optional<GameAction> findFirstByGameSessionIdAndCounterRequestIdOrderByIdAsc(Long gameSessionId, Long counterRequestId);
     List<GameAction.State> ACTIVE_STATES = List.of(GameAction.State.LEASED,
             GameAction.State.RESPONDED, GameAction.State.TRY_AGAIN);
 
     List<GameAction> findByGameSessionIdOrderByIdAsc(Long gameSessionId);
 
     Optional<GameAction> findFirstByGameSessionIdAndSearchRequestIdOrderByIdAsc(Long gameSessionId, Long requestId);
+
+    Optional<GameAction> findFirstByGameSessionIdAndLifeRequestIdOrderByIdAsc(Long gameSessionId, Long requestId);
 
     Optional<GameAction> findByGameSessionIdAndLeaseIdAndLeaseUse(Long gameSessionId, Long leaseId, Integer leaseUse);
 

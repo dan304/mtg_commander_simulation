@@ -87,6 +87,7 @@
   font-size: 0.9rem;
   line-height: 1.4;
   overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 
 .counter-section {
@@ -186,6 +187,37 @@
   display: flex;
   align-items: end;
   gap: 5px;
+}
+
+.counter-target-area {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.counter-target-area p {
+  margin: 6px 0;
+  font-size: 0.8rem;
+}
+
+.counter-target-cards {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 4px 0;
+}
+
+.counter-editor .counter-target-card {
+  flex: 0 0 130px;
+  padding: 8px;
+  border: 1px solid var(--theme-border);
+  border-radius: 4px;
+  background: var(--theme-surface-muted);
+  overflow-wrap: anywhere;
+}
+
+.counter-editor .counter-target-card input {
+  width: auto;
+  align-self: flex-start;
 }
 
 .counter-action {

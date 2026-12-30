@@ -57,6 +57,7 @@ final class CommanderRemovalRules {
             card.setSummoningSick(false);
             card.setFaceDown(false);
             card.setForetold(false);
+            card.resetToFrontFace();
             card.getAttachedCards().clear();
         }
         game.getPlayers().forEach((PlayerGameState player) -> player.getBattlefield().forEach(

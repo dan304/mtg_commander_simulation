@@ -187,3 +187,28 @@
 .flip-button:focus-visible { opacity: 1; }
 .flip-button:focus-visible { outline: 2px solid #005fcc; outline-offset: -2px; }
 .flip-button:active { background: #e2e8ee; }
+
+.face-button {
+  position: absolute;
+  z-index: 2;
+  bottom: 5px;
+  left: 5px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 204, 0, 0.55);
+  color: black;
+  cursor: pointer;
+}
+
+.face-button:hover,
+.face-button:focus-visible { background: rgba(255, 204, 0, 0.95); }
+.face-button:focus-visible { outline: 2px solid #005fcc; outline-offset: -2px; }
+
+/* Keeps the bottom-left stats clear of the face button. */
+.card-box.double-faced .creature-stats,
+.card-box.double-faced .creature-stats-additional { margin-left: 26px; }

@@ -18,6 +18,7 @@ import com.mtg.commander.repository.AiAdminQueueItemRepository;
 import com.mtg.commander.repository.AiAdminQueueReplyRepository;
 import jakarta.persistence.EntityManager;
 import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.context.ApplicationEventPublisher;
@@ -60,6 +61,11 @@ public class AccessRecordService {
 
     public record SearchRequested(AccessRequest request) {}
     public record SearchDecided(AccessRequest request, List<AccessLease> leases) {}
+    public record LifeRequested(AccessRequest request) {}
+    public record LifeDecided(AccessRequest request, List<AccessLease> leases) {}
+    public record LifeLeaseEnded(AccessLease lease) {}
+    public record CounterDecided(AccessRequest request, List<AccessLease> leases) {}
+    public record CounterLeaseEnded(AccessLease lease) {}
 
     public AccessRecordService(ActiveGameService activeGameService, AccessRequestRepository requests,
                                AccessLeaseRepository leases, AccessAuditEventRepository audit,
@@ -136,10 +142,69 @@ public class AccessRecordService {
 
     @Transactional
     public AccessRequest createRequest(NewRequest input) {
-        if (input != null && input.scope() == AccessScope.SEARCH_AND_MOVE) {
-            throw badRequest("Use a search request with explicit search options.");
+        if (input != null && (input.scope() == AccessScope.SEARCH_AND_MOVE
+                || isLife(input.scope()) || isCounter(input.scope()))) {
+            throw badRequest("Use the dedicated shared action request.");
         }
         return createRequest(input, AccessAuditEvent.ACTOR_AI);
+    }
+
+    @Transactional
+    public AccessRequest createLifeRequest(NewRequest input, boolean human) {
+        if (input == null || !isLife(input.scope()) || input.requesterSeat() != input.targetSeat()) {
+            throw badRequest("A life request must target the requesting player.");
+        }
+        PlayerGameState player = activeGameService.getActiveGame().getPlayerById(input.requesterSeat());
+        if (player == null) {
+            throw badRequest("The requesting player is not in the active game.");
+        }
+        AccessRequest request = createRequest(input, human ? AccessAuditEvent.ACTOR_HUMAN : AccessAuditEvent.ACTOR_AI);
+        events.publishEvent(new LifeRequested(request));
+        return request;
+    }
+
+    @Transactional
+    public AccessRequest createCounterRequest(NewRequest input, boolean human) {
+        if (input == null || !isCounter(input.scope())) {
+            throw badRequest("A counter request requires the counter scope.");
+        }
+        return createRequest(input, human ? AccessAuditEvent.ACTOR_HUMAN : AccessAuditEvent.ACTOR_AI);
+    }
+
+    /** Keeps a counter request pending, with a fresh time limit, while its requester revises it. */
+    @Transactional
+    public AccessRequest holdForRevision(long requestId) {
+        return extendCounterRequest(requestId, AccessAuditEventType.REQUEST_RETRY, AccessAuditEvent.ACTOR_HUMAN);
+    }
+
+    @Transactional
+    public AccessRequest reviseCounterRequest(long requestId, int targetSeat, int amount, String reason,
+                                              boolean human) {
+        requireSeat(targetSeat);
+        if (amount < 1 || amount > MAX_AMOUNT) {
+            throw badRequest("The requested amount must be between 1 and " + MAX_AMOUNT + ".");
+        }
+        String revisedReason = requireText(reason, 500, "A reason");
+        AccessRequest request = extendCounterRequest(requestId, AccessAuditEventType.REQUEST_REVISED,
+                human ? AccessAuditEvent.ACTOR_HUMAN : AccessAuditEvent.ACTOR_AI);
+        request.setTargetSeat(targetSeat);
+        request.setRequestedAmount(amount);
+        request.setReason(revisedReason);
+        return request;
+    }
+
+    private AccessRequest extendCounterRequest(long requestId, AccessAuditEventType type, String actorType) {
+        AccessRequest request = getPendingRequestForAdmin(requestId);
+        if (!isCounter(request.getScope())) {
+            throw badRequest("Only counter requests can be revised.");
+        }
+        Instant now = clock.instant();
+        if (!request.getExpiresAt().isAfter(now)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The request has expired.");
+        }
+        request.setExpiresAt(now.plus(REQUEST_TTL));
+        record(type, request, null, actorType, request.getRequesterSeat(), null);
+        return request;
     }
 
     @Transactional
@@ -186,7 +251,8 @@ public class AccessRecordService {
         request = requests.save(request);
         record(AccessAuditEventType.REQUEST_CREATED, request, null, actorType,
                 input.requesterSeat(), card);
-        if (input.scope() == AccessScope.SEARCH_AND_MOVE) {
+        if (input.scope() == AccessScope.SEARCH_AND_MOVE || isLife(input.scope())
+                || isCounter(input.scope())) {
             return request;
         }
         AiAdminQueueItem message = new AiAdminQueueItem();
@@ -235,8 +301,9 @@ public class AccessRecordService {
         request.setDecidedAt(clock.instant());
         record(AccessAuditEventType.REQUEST_CANCELLED, request, null, AccessAuditEvent.ACTOR_AI,
                 requesterSeat, null);
-        if (request.getScope() == AccessScope.SEARCH_AND_MOVE) {
-            events.publishEvent(new SearchDecided(request, List.of()));
+        if (request.getScope() == AccessScope.SEARCH_AND_MOVE || isLife(request.getScope())
+                || isCounter(request.getScope())) {
+            notifyDecision(request, List.of());
         }
         return request;
     }
@@ -278,8 +345,9 @@ public class AccessRecordService {
             deny(requestId, "human", reason);
             return;
         }
-        if (request.getScope() == AccessScope.SEARCH_AND_MOVE) {
-            throw badRequest("Review search parameters and eligibility in the shared search decisions.");
+        if (request.getScope() == AccessScope.SEARCH_AND_MOVE || isLife(request.getScope())
+                || isCounter(request.getScope())) {
+            throw badRequest("Review this request in the shared action decisions.");
         }
         if (amount == null || amount < 1 || amount > 99) {
             throw badRequest("The approved amount must be between 1 and 99.");
@@ -308,6 +376,11 @@ public class AccessRecordService {
                 && (grants.size() != 1 || grants.get(0).maxUses() != 1
                 || grants.get(0).maxAmount() > request.getRequestedAmount())) {
             throw badRequest("A shared search approval grants one use within the requested amount.");
+        }
+        if ((isLife(request.getScope()) || isCounter(request.getScope()))
+                && (grants.size() != 1 || grants.get(0).maxUses() != 1
+                || grants.get(0).maxAmount() != request.getRequestedAmount())) {
+            throw badRequest("A life or counter approval grants exactly one use for the requested amount.");
         }
         Instant now = clock.instant();
         if (!request.getExpiresAt().isAfter(now)) {
@@ -378,7 +451,8 @@ public class AccessRecordService {
         requireActiveGame(request);
         requirePending(request);
         if (!request.getExpiresAt().isAfter(clock.instant())) {
-            if (request.getScope() == AccessScope.SEARCH_AND_MOVE) {
+            if (request.getScope() == AccessScope.SEARCH_AND_MOVE || isLife(request.getScope())
+                    || isCounter(request.getScope())) {
                 request.setStatus(AccessRequestStatus.EXPIRED);
                 request.setDecidedAt(clock.instant());
                 request.setDecidedBy(approver);
@@ -402,6 +476,14 @@ public class AccessRecordService {
     private void notifyDecision(AccessRequest request, List<AccessLease> issued) {
         if (request.getScope() == AccessScope.SEARCH_AND_MOVE) {
             events.publishEvent(new SearchDecided(request, issued));
+            return;
+        }
+        if (isLife(request.getScope())) {
+            events.publishEvent(new LifeDecided(request, issued));
+            return;
+        }
+        if (isCounter(request.getScope())) {
+            events.publishEvent(new CounterDecided(request, issued));
             return;
         }
         queueItems.findByAccessRequestId(request.getId()).ifPresent(item -> {
@@ -445,6 +527,11 @@ public class AccessRecordService {
         lease.setStatus(AccessLeaseStatus.REVOKED);
         lease.setRevokedAt(clock.instant());
         auditLease(AccessAuditEventType.LEASE_REVOKED, lease, AccessAuditEvent.ACTOR_HUMAN, null);
+        if (isLife(lease.getScope())) {
+            events.publishEvent(new LifeLeaseEnded(lease));
+        } else if (isCounter(lease.getScope())) {
+            events.publishEvent(new CounterLeaseEnded(lease));
+        }
         return lease;
     }
 
@@ -455,35 +542,63 @@ public class AccessRecordService {
      */
     @Transactional
     public AccessLease consume(long leaseId, int requesterSeat) {
+        return consume(leaseId, requesterSeat, false);
+    }
+
+    @Transactional
+    public AccessLease consume(long leaseId, int requesterSeat, boolean human) {
         GameSession game = activeGameService.getActiveGame();
         if (leases.spendUse(leaseId, requesterSeat, game.getId(), clock.instant()) != 1) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The lease cannot be used.");
         }
         AccessLease lease = leases.findById(leaseId).orElseThrow(AccessRecordService::notFound);
         entityManager.refresh(lease);
-        auditLease(AccessAuditEventType.LEASE_CONSUMED, lease, AccessAuditEvent.ACTOR_AI, requesterSeat);
+        auditLease(AccessAuditEventType.LEASE_CONSUMED, lease,
+                human ? AccessAuditEvent.ACTOR_HUMAN : AccessAuditEvent.ACTOR_AI, requesterSeat);
         return lease;
     }
 
     /** Marks time-limited records as expired; consume() also refuses expired leases without this sweep. */
     @Transactional
     public int expireDueRecords() {
+        return expireDueRecords(false);
+    }
+
+    @Scheduled(initialDelay = 30000, fixedDelay = 30000)
+    @Transactional
+    public void expireDueLifeRecords() {
+        expireDueRecords(true);
+    }
+
+    private int expireDueRecords(boolean lifeOnly) {
         GameSession game = activeGameService.activeGameForUpdate().orElse(null);
         if (game == null) {
             return 0;
         }
         Instant now = clock.instant();
         List<AccessRequest> dueRequests = requests.findByGameSessionIdAndStatusAndExpiresAtBefore(
-                game.getId(), AccessRequestStatus.PENDING, now);
+                game.getId(), AccessRequestStatus.PENDING, now).stream()
+                .filter(request -> !lifeOnly || isLife(request.getScope())
+                        || isCounter(request.getScope())).toList();
         dueRequests.forEach(request -> {
             request.setStatus(AccessRequestStatus.EXPIRED);
             record(AccessAuditEventType.REQUEST_EXPIRED, request, null, AccessAuditEvent.ACTOR_SYSTEM, null, null);
+            if (isLife(request.getScope()) || isCounter(request.getScope())) {
+                notifyDecision(request, List.of());
+            }
         });
         List<AccessLease> dueLeases = leases.findByGameSessionIdAndStatusAndExpiresAtBefore(
-                game.getId(), AccessLeaseStatus.ACTIVE, now);
+                game.getId(), AccessLeaseStatus.ACTIVE, now).stream()
+                .filter(lease -> !lifeOnly || isLife(lease.getScope())
+                        || isCounter(lease.getScope())).toList();
         dueLeases.forEach(lease -> {
             lease.setStatus(AccessLeaseStatus.EXPIRED);
             auditLease(AccessAuditEventType.LEASE_EXPIRED, lease, AccessAuditEvent.ACTOR_SYSTEM, null);
+            if (isLife(lease.getScope())) {
+                events.publishEvent(new LifeLeaseEnded(lease));
+            } else if (isCounter(lease.getScope())) {
+                events.publishEvent(new CounterLeaseEnded(lease));
+            }
         });
         return dueRequests.size() + dueLeases.size();
     }
@@ -533,6 +648,14 @@ public class AccessRecordService {
                 || grant.validFor().compareTo(MAX_LEASE_TTL) > 0) {
             throw badRequest("A grant must expire within " + MAX_LEASE_TTL.toMinutes() + " minutes.");
         }
+    }
+
+    private static boolean isLife(AccessScope scope) {
+        return scope == AccessScope.GAIN_LIFE || scope == AccessScope.LOSE_LIFE;
+    }
+
+    private static boolean isCounter(AccessScope scope) {
+        return scope == AccessScope.ADD_COUNTERS || scope == AccessScope.REMOVE_COUNTERS;
     }
 
     private static void requirePending(AccessRequest request) {

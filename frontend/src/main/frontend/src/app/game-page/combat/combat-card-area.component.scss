@@ -1,0 +1,178 @@
+:host {
+  --area-header: #2c3e50;
+  --area-header-text: #ffffff;
+  --area-border: #add8e6;
+  --area-background: #ffffff;
+  --area-text: #1f2d3a;
+  --summary-background: #eef6fb;
+  --selection: #8b0a1a;
+  display: block;
+}
+
+:host-context(app-root.dark-mode) {
+  --area-header: #343a40;
+  --area-header-text: #d4af37;
+  --area-border: #41494f;
+  --area-background: #20262b;
+  --area-text: #e8eaed;
+  --summary-background: #252b30;
+  --selection: #e0445a;
+}
+
+.combat-area {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(180px, 240px);
+  gap: 12px;
+  margin-bottom: 12px;
+  color: var(--area-text);
+}
+
+header {
+  padding: 4px 8px;
+  border-radius: 4px 4px 0 0;
+  background: var(--area-header);
+  color: var(--area-header-text);
+
+  h3 {
+    margin: 0;
+    font-size: 0.95rem;
+  }
+}
+
+input {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 4px 0;
+  padding: 6px 8px;
+  border: 1px solid var(--area-border);
+  border-radius: 4px;
+  background: var(--area-background);
+  color: var(--area-text);
+}
+
+.combat-cards {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 90px;
+  padding: 8px;
+  border: 2px solid var(--area-border);
+  border-radius: 6px;
+  background: var(--area-background);
+
+  &.drag-over {
+    border-style: dashed;
+    border-color: var(--selection);
+  }
+}
+
+.combat-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 112px;
+
+  &[draggable='true'] {
+    cursor: grab;
+  }
+
+  &.selected .combat-card-face {
+    border-color: var(--selection);
+  }
+
+  &.unavailable .combat-card-face {
+    filter: grayscale(1);
+    opacity: 0.55;
+  }
+}
+
+.combat-card-face {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 112px;
+  height: 157px;
+  padding: 0;
+  overflow: hidden;
+  border: 4px solid transparent;
+  border-radius: 8px;
+  background: var(--summary-background);
+  color: var(--area-text);
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+}
+
+.combat-card-stats {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: #1f2d3a;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.8rem;
+}
+
+.shield-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  display: grid;
+  place-items: center;
+  color: #1d4ed8;
+  font-size: 1.9rem;
+
+  b {
+    position: absolute;
+    color: #ffffff;
+    font-size: 0.85rem;
+  }
+}
+
+.combat-card-action {
+  border: 1px solid var(--area-border);
+  border-radius: 4px;
+  padding: 3px;
+  background: var(--summary-background);
+  color: var(--area-text);
+  cursor: pointer;
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+}
+
+.combat-card-note,
+.combat-empty {
+  margin: 0;
+  font-size: 0.75rem;
+  text-align: center;
+  opacity: 0.8;
+}
+
+.combat-summary {
+  align-self: center;
+
+  &:not(:empty) {
+    padding: 8px 12px;
+    border: 1px solid var(--area-border);
+    border-radius: 6px;
+    background: var(--summary-background);
+    font-weight: 600;
+  }
+}
+
+@media (max-width: 700px) {
+  .combat-area {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

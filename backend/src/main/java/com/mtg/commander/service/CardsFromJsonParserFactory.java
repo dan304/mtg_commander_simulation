@@ -127,8 +127,33 @@ public class CardsFromJsonParserFactory {
         parseColours(card, node);
             
         parseManaCost(card, manaCost);
+        applyDoubleFace(card, node);
             
         return card;
+    }
+
+    private static final Set<String> DOUBLE_FACED_LAYOUTS = Set.of("transform", "modal_dfc", "double_faced_token");
+
+    /**
+     * Fills the back-face fields, and the front power/toughness that Scryfall only lists per face.
+     * Split, adventure and flip cards also have two faces but only one printed side, so they are ignored.
+     */
+    static void applyDoubleFace(Card card, JsonNode node) {
+        JsonNode faces = node.path("card_faces");
+        if (faces.size() < 2 || !DOUBLE_FACED_LAYOUTS.contains(node.path("layout").asText())) {
+            return;
+        }
+        JsonNode front = faces.get(0);
+        JsonNode back = faces.get(1);
+        card.setPower(front.path("power").asText(null));
+        card.setToughness(front.path("toughness").asText(null));
+        card.setBackName(back.path("name").asText(null));
+        card.setBackManaCost(back.path("mana_cost").asText(""));
+        card.setBackText(back.path("oracle_text").asText(""));
+        card.setBackTypeLine(back.path("type_line").asText(""));
+        card.setBackPower(back.path("power").asText(null));
+        card.setBackToughness(back.path("toughness").asText(null));
+        card.setBackImageUri(back.path("image_uris").path("normal").asText(null));
     }
 
     private static String fieldWithFaces(JsonNode node, String field) {

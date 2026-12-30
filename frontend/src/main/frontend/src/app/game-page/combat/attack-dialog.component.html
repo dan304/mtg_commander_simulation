@@ -1,0 +1,40 @@
+<div class="game-dialog-backdrop">
+  <section class="game-dialog combat-dialog" role="dialog" aria-modal="true" aria-labelledby="attack-dialog-title">
+    <header class="game-dialog-header"><h2 id="attack-dialog-title">Player {{seat}}: choose your attackers</h2></header>
+    @if (options) {
+      <fieldset class="combat-opponents" [disabled]="busy">
+        <legend>Players to attack</legend>
+        @for (opponent of options.opponents; track opponent) {
+          <label>
+            <input type="checkbox" [checked]="attacked.includes(opponent)" (change)="toggleOpponent(opponent)">
+            Player {{opponent}}
+          </label>
+        }
+      </fieldset>
+      <app-combat-card-area title="Your creatures" [cards]="unassigned" [draggable]="true" [droppable]="true"
+        [disabled]="busy" [actions]="attackActions" emptyText="No creatures left to assign"
+        (action)="assign($event.cardId, +$event.actionId)" (dropped)="remove($event)">
+        <p class="combat-summary-line">Total attack power: {{totalPower}}</p>
+      </app-combat-card-area>
+      @for (opponent of attacked; track opponent) {
+        <app-combat-card-area [title]="'Attacking Player ' + opponent" [cards]="assignedTo(opponent)"
+          [draggable]="true" [droppable]="true" [disabled]="busy" [actions]="removeActions"
+          emptyText="Drag creatures here" (action)="remove($event.cardId)" (dropped)="assign($event, opponent)">
+          <p class="combat-summary-line">Attack power: {{powerAgainst(opponent)}}</p>
+        </app-combat-card-area>
+      }
+      @if (!attacked.length) {
+        <p>No player selected: submitting declines this combat phase.</p>
+      }
+    } @else if (!error) {
+      <p>Loading your creatures…</p>
+    }
+    @if (error) { <p class="combat-error" role="alert">{{error}}</p> }
+    <footer class="game-dialog-actions">
+      <button type="button" class="dialog-secondary" [disabled]="busy" (click)="closed.emit()">Cancel</button>
+      <button type="button" class="dialog-action" [disabled]="busy || !options" (click)="submit()">
+        {{attacked.length ? 'Declare attackers' : 'Decline combat'}}
+      </button>
+    </footer>
+  </section>
+</div>

@@ -146,9 +146,12 @@
     }
   </section>
   @if (preview; as art) {
-    <div id="card-art-preview" class="card-art-preview" role="tooltip"
+    <div id="card-art-preview" class="card-art-preview" role="tooltip" [class.double-faced]="art.urls.length > 1"
          [style.left.px]="art.left" [style.top.px]="art.top">
-      <img [src]="art.url" [alt]="'Card art for ' + art.card.cardName" (error)="onPreviewError(art.card)">
+      @for (url of art.urls; track url) {
+        <img [src]="url" [alt]="'Card art for ' + art.card.cardName + ($index ? ' (back)' : '')"
+             (error)="onPreviewError(art.card, url)">
+      }
     </div>
   }
 </div>

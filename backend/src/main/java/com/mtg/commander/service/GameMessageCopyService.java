@@ -11,6 +11,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.UnaryOperator;
 
 @Service
 public class GameMessageCopyService {
@@ -20,6 +21,12 @@ public class GameMessageCopyService {
         messages.findForUpdate(id, target.getId()).orElseThrow(
                 () -> new IllegalStateException("A copied commander prompt is missing."))
                 .setStatus(GameMessage.Status.ANSWERED);
+    }
+
+    void rewriteCopiedText(GameSession target, long id, UnaryOperator<String> change) {
+        GameMessage message = messages.findForUpdate(id, target.getId()).orElseThrow(
+                () -> new IllegalStateException("A copied action prompt is missing."));
+        message.setText(change.apply(message.getText()));
     }
 
     public GameMessageCopyService(GameMessageRepository messages) {
@@ -64,6 +71,7 @@ public class GameMessageCopyService {
                 copy.setAiResponseError(original.getAiResponseError());
             }
             copy.setResponseRequired(original.isResponseRequired());
+            copy.setRecipientAcknowledged(original.isRecipientAcknowledged());
             copiedIds.put(original.getId(), messages.save(copy).getId());
         }
         return copiedIds;

@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormsModule } from '@angular/forms';
 import { Card } from '../../../entities/Card';
+import { Player } from '../../../entities/Player';
 import { CardDetailViewerComponent } from './card-detail-viewer.component';
 
 describe('CardDetailViewerComponent token actions', () => {
@@ -136,6 +137,76 @@ describe('CardDetailViewerComponent token actions', () => {
     component.addCounter();
     expect(component.tokenStackAction.emit).not.toHaveBeenCalled();
     expect(component.counterMessage).toContain('1 to 2');
+  });
+
+  it('offers the optional counter choice inside the dialog and resets it when reopened', () => {
+    component.card = token();
+    component.allowOptionalCounters = true;
+    component.openCounterDialog();
+    fixture.detectChanges();
+    const dialog = fixture.nativeElement.querySelector('[role="dialog"]');
+    expect(dialog.textContent).toContain('May add counters');
+    component.counterMayAdd = true;
+    spyOn(component.tokenStackAction, 'emit');
+    component.addCounter();
+    expect(component.tokenStackAction.emit).toHaveBeenCalledWith(jasmine.objectContaining({ mayAdd: true }));
+    component.closeDialog();
+    component.openCounterDialog();
+    expect(component.counterMayAdd).toBeFalse();
+  });
+
+  it('sends an optional removal to the chosen recipient without changing counters locally', () => {
+    component.card = token();
+    component.allowOptionalCounters = true;
+    component.openCounterDialog();
+    component.counterRecipientSeat = 2;
+    component.counterMayRemove = true;
+    const additional = token();
+    component.additionalCounterTargets = [additional];
+    spyOn(component.tokenStackAction, 'emit');
+    component.removeCounter();
+    expect(component.tokenStackAction.emit).toHaveBeenCalledWith(jasmine.objectContaining({
+      action: 'REMOVE_COUNTER', mayAdd: true, recipientSeat: 2, additionalTargets: [additional]
+    }));
+    expect(component.card.counters).toEqual([]);
+  });
+
+  it('selects addition targets from the combined battlefield and land area', () => {
+    const first = new Player('First', 1);
+    const second = new Player('Second', 2);
+    const source = new Card('Knight', '', '', ['Creature', 'Knight']);
+    const land = new Card('Tower', '', '', ['Land']);
+    const other = new Card('Angel', '', '', ['Creature', 'Angel']);
+    source.gameInstanceId = 11;
+    land.gameInstanceId = 22;
+    other.gameInstanceId = 33;
+    first.battlefield = [source];
+    second.lands = [land];
+    second.battlefield = [other];
+    component.card = source;
+    component.counterPlayers = [first, second];
+    component.openCounterDialog();
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    const area = root.querySelector('[aria-label="Counter target cards"]')!;
+    expect(area.textContent).toContain('Knight');
+    expect(area.textContent).toContain('Tower');
+    expect(area.textContent).toContain('Angel');
+    const checkbox = area.querySelector<HTMLInputElement>('[aria-label="Second: Tower (#22)"]')!;
+    checkbox.click();
+    fixture.detectChanges();
+    spyOn(component.tokenStackAction, 'emit');
+    component.addCounter();
+    expect(component.tokenStackAction.emit).toHaveBeenCalledWith(jasmine.objectContaining({
+      action: 'ADD_COUNTER', additionalTargets: [land]
+    }));
+    component.counterTargetFilter = 'Angel';
+    fixture.detectChanges();
+    expect(area.textContent).toContain('Angel');
+    expect(area.textContent).not.toContain('Tower');
+    expect(component.additionalCounterTargets).toEqual([land]);
+    component.selectMatchingCounterTargets();
+    expect(component.additionalCounterTargets).toEqual([land, other]);
   });
 
   it('replaces bounce with remove for tokens and emits the chosen destroy or exile quantity', () => {

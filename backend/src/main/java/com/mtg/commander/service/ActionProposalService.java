@@ -14,6 +14,7 @@ import com.mtg.commander.repository.AiAdminQueueItemRepository;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import org.slf4j.Logger;
@@ -130,6 +131,40 @@ public class ActionProposalService {
                 "Spell cast proposal submitted for admin review",
                 response.createdAt()
         );
+    }
+
+    /** A human plays one exact card from hand or command zone, paying its mana cost. */
+    @Transactional
+    public ActionProposalResponse proposeHumanCast(int playerSeat, long cardInstanceId, String sourceZone,
+                                                   boolean tapped) {
+        PlayerGameState owner = requirePlayer(activeGames.getActiveGame(), playerSeat);
+        GameCardInstance card = findCastCard(owner, null, cardInstanceId, sourceZone, HttpStatus.CONFLICT, true);
+        boolean castFromCmdZone = "COMMAND_ZONE".equals(sourceZone);
+        if (findPayment(owner, card, castFromCmdZone) == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Not enough untapped mana to play " + card.getName() + ".");
+        }
+        ActionProposalResponse response = proposeCastSpell(playerSeat,
+                new ProposeCastSpellRequest(null, null, "Human cast", cardInstanceId, sourceZone));
+        if (tapped) {
+            DecisionQueueItem item = decisionQueueRepository.findByIdAndGameSessionId(
+                    response.decisionId(), activeGames.getActiveGame().getId()).orElseThrow();
+            try {
+                ObjectNode payload = (ObjectNode) objectMapper.readTree(item.getActionPayload());
+                item.setActionPayload(objectMapper.writeValueAsString(payload.put("tapped", true)));
+            } catch (JsonProcessingException exception) {
+                throw new IllegalStateException("Could not store the cast proposal.", exception);
+            }
+        }
+        return response;
+    }
+
+    private static ManaPayment.Payment findPayment(PlayerGameState player, GameCardInstance card,
+                                                   boolean castFromCmdZone) {
+        return ManaPayment.findPayment(card.getManaCost(castFromCmdZone), player.getLands(),
+                player.getBattlefield(), player.getLifePoints(), true,
+                ManaPayment.commanderColours(player.getCommander()), ManaPayment.isCreature(card),
+                player.getFloatingMana());
     }
 
     /**
@@ -485,9 +520,7 @@ public class ActionProposalService {
         if (type.isBlank() || type.contains("land")) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The proposed card is not a supported spell.");
         }
-        ManaPayment.Payment payment = ManaPayment.findPayment(card.getManaCost(), player.getLands(),
-                player.getBattlefield(), player.getLifePoints(), true,
-                ManaPayment.commanderColours(player.getCommander()), ManaPayment.isCreature(card), player.getFloatingMana());
+        ManaPayment.Payment payment = findPayment(player, card, "COMMAND_ZONE".equals(source));
         if (payment == null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The spell's mana cost can no longer be paid.");
         }
@@ -502,7 +535,10 @@ public class ActionProposalService {
             player.getGraveyard().add(card);
         } else {
             player.getBattlefield().add(card);
-            card.setSummoningSick(true);
+            card.setSummoningSick(ManaPayment.isCreature(card) && !CombatRules.hasKeyword(card, "haste"));
+            if (payload.path("tapped").asBoolean()) {
+                card.setTapped(true);
+            }
         }
         publicEvents.recordAutomatic(game, "Player " + player.getPlayerId() + " played " + card.getName()
                 + "; mana spent: " + FloatingManaService.describe(payment.manaSpent())
@@ -542,7 +578,7 @@ public class ActionProposalService {
         if ("COMMAND_ZONE".equals(source) && (!card.isCommander() || card.isFaceDown()
                 || (card.getOwner() != null && card.getOwner().getPlayerId() != player.getPlayerId())
                 || card.getTypeLine() == null || card.getTypeLine().isBlank() || ManaPayment.isLand(card)
-                || !ManaPayment.canPay(card.getManaCost(), player.getLands(), player.getBattlefield(),
+                || !ManaPayment.canPay(card.getManaCost(true), player.getLands(), player.getBattlefield(),
                 player.getLifePoints(), true, ManaPayment.commanderColours(player.getCommander()),
                 ManaPayment.isCreature(card), player.getFloatingMana()))) {
             throw new ResponseStatusException(status, "The command-zone commander cannot be cast.");
@@ -578,19 +614,13 @@ public class ActionProposalService {
                 .filter(card -> ids.contains(card.getId())).toList();
         if (attackers.size() != ids.size() || attackers.stream().anyMatch(card -> card.isFaceDown()
                 || card.isTapped() || !com.mtg.commander.model.ManaPayment.isCreature(card)
-                || (card.isSummoningSick() && !hasKeyword(card, "haste")))) {
+                || (card.isSummoningSick() && !CombatRules.hasKeyword(card, "haste")))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "An attacker is no longer an available creature.");
         }
-        attackers.stream().filter(card -> !hasKeyword(card, "vigilance"))
+        attackers.stream().filter(card -> !CombatRules.hasKeyword(card, "vigilance"))
                 .forEach(card -> card.setTapped(true));
         publicEvents.recordAutomatic(game, "Player " + player.getPlayerId() + " declared " + ids.size()
                 + " attacker(s) against player " + target + "; combat requires manual resolution.");
-    }
-
-    private static boolean hasKeyword(GameCardInstance card, String keyword) {
-        return card.getText() != null && java.util.regex.Pattern.compile(
-                "(?im)^\\s*(?:[a-z ]+,\\s*)*" + keyword
-                        + "(?:\\s*,[^.\\n]*)?(?:\\s*\\([^\\n]*\\))?\\s*$").matcher(card.getText()).find();
     }
 
     private void executePhase(GameSession game, PlayerGameState player, JsonNode payload) {

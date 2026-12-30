@@ -9,7 +9,11 @@ public enum AccessScope {
     DISCARD(true),
     SCRY(true),
     SURVEIL(true),
-    SEARCH_AND_MOVE(true);
+    SEARCH_AND_MOVE(true),
+    GAIN_LIFE(true),
+    LOSE_LIFE(true),
+    ADD_COUNTERS(true),
+    REMOVE_COUNTERS(true);
 
     private final boolean action;
 

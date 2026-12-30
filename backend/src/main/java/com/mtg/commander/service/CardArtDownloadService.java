@@ -32,7 +32,11 @@ import java.util.Locale;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.IntConsumer;
 import java.util.function.LongSupplier;
 import java.util.regex.Pattern;
 
@@ -40,6 +44,9 @@ import java.util.regex.Pattern;
 public class CardArtDownloadService {
     private static final Logger LOGGER = LoggerFactory.getLogger(CardArtDownloadService.class);
     private static final int BATCH_SIZE = 100;
+    private static final Duration PROGRESS_INTERVAL = Duration.ofSeconds(30);
+    // 20 reports of 30 seconds: progress logging stops after 10 minutes.
+    private static final int MAX_PROGRESS_REPORTS = 20;
     private static final long MAX_IMAGE_BYTES = 20L * 1024 * 1024;
     private static final Duration REQUEST_INTERVAL = Duration.ofSeconds(2);
     private static final Duration MINIMUM_RATE_LIMIT_WAIT = Duration.ofSeconds(60);
@@ -98,12 +105,18 @@ public class CardArtDownloadService {
         Path root = directory.toRealPath();
         Set<String> seen = new HashSet<>();
         Map<Long, String> pending = new LinkedHashMap<>();
-        int downloaded = 0;
+        Map<Long, String> pendingBacks = new LinkedHashMap<>();
+        AtomicInteger downloaded = new AtomicInteger();
         int reused = 0;
         int skipped = 0;
         int unmatched = 0;
         int failed = 0;
         int persisted = 0;
+        LOGGER.info("Card art import from Scryfall started for {} deck cards", cards.size());
+        ScheduledExecutorService progressReports = repeat(PROGRESS_INTERVAL, MAX_PROGRESS_REPORTS,
+                (int report) -> LOGGER.info(
+                        "Card art import still running after {} seconds: {} new images downloaded so far",
+                        PROGRESS_INTERVAL.multipliedBy(report).toSeconds(), downloaded.get()));
         try {
             for (Card card : cards) {
                 String id = card.getSfyllId();
@@ -112,56 +125,88 @@ public class CardArtDownloadService {
                     LOGGER.warn("Skipping deck card {}: missing or invalid Scryfall ID", card.getId());
                     continue;
                 }
-                if (!seen.add(id.toLowerCase(Locale.ROOT)) || isBlank(card.getNormalImageUri())
-                        || CardArtPaths.existingFilename(root, card.getImagePath()) != null) {
+                if (!seen.add(id.toLowerCase(Locale.ROOT))) {
                     skipped++;
                     continue;
                 }
-                String savedPath = card.getImagePath();
-                String targetName = isBlank(savedPath) ? filename(card) : CardArtPaths.safeFilename(savedPath);
-                if (targetName == null) {
-                    failed++;
-                    LOGGER.warn("Skipping card {}: unsafe saved image path", card.getId());
-                    continue;
-                }
-                Path target = root.resolve(targetName).normalize();
-                try {
-                    if (!target.getParent().equals(root)) {
-                        throw new IOException("Card art path is outside the configured directory");
+                for (boolean front : isBlank(card.getBackImageUri())
+                        ? new boolean[] {true} : new boolean[] {true, false}) {
+                    String imageUri = front ? card.getNormalImageUri() : card.getBackImageUri();
+                    String savedPath = front ? card.getImagePath() : card.getBackImagePath();
+                    if (isBlank(imageUri) || CardArtPaths.existingFilename(root, savedPath) != null) {
+                        skipped++;
+                        continue;
                     }
-                    if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
-                        if (!validJpeg(target)) {
-                            throw new IOException("Existing card art is not a valid JPEG: " + target);
+                    String targetName = isBlank(savedPath)
+                            ? filename(card, front) : CardArtPaths.safeFilename(savedPath);
+                    if (targetName == null) {
+                        failed++;
+                        LOGGER.warn("Skipping card {}: unsafe saved image path", card.getId());
+                        continue;
+                    }
+                    Path target = root.resolve(targetName).normalize();
+                    try {
+                        if (!target.getParent().equals(root)) {
+                            throw new IOException("Card art path is outside the configured directory");
                         }
-                        reused++;
-                    } else {
-                        download(card.getNormalImageUri(), root, target);
-                        downloaded++;
+                        if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
+                            if (!validJpeg(target)) {
+                                throw new IOException("Existing card art is not a valid JPEG: " + target);
+                            }
+                            reused++;
+                        } else {
+                            download(imageUri, root, target);
+                            downloaded.incrementAndGet();
+                        }
+                    } catch (IOException | IllegalArgumentException error) {
+                        failed++;
+                        LOGGER.warn("Card art download failed for {} ({}): {}",
+                                card.getName(), id, error.getMessage());
+                        continue;
                     }
-                } catch (IOException | IllegalArgumentException error) {
-                    failed++;
-                    LOGGER.warn("Card art download failed for {} ({}): {}", card.getName(), id, error.getMessage());
-                    continue;
+                    if (isBlank(savedPath)) {
+                        (front ? pending : pendingBacks).put(card.getId(), target.getFileName().toString());
+                    }
                 }
-                if (isBlank(savedPath)) {
-                    pending.put(card.getId(), target.getFileName().toString());
-                }
-                if (pending.size() == BATCH_SIZE) {
+                if (pending.size() >= BATCH_SIZE) {
                     Map<Long, String> batch = new LinkedHashMap<>(pending);
                     pending.clear();
                     persisted += batchService.persistImagePaths(batch);
                 }
+                if (pendingBacks.size() >= BATCH_SIZE) {
+                    Map<Long, String> batch = new LinkedHashMap<>(pendingBacks);
+                    pendingBacks.clear();
+                    persisted += batchService.persistBackImagePaths(batch);
+                }
             }
         } finally {
+            progressReports.shutdownNow();
             if (!pending.isEmpty()) {
                 persisted += batchService.persistImagePaths(pending);
             }
+            if (!pendingBacks.isEmpty()) {
+                persisted += batchService.persistBackImagePaths(pendingBacks);
+            }
         }
-        SyncResult result = new SyncResult(downloaded, reused, skipped, unmatched, failed, persisted);
+        SyncResult result = new SyncResult(downloaded.get(), reused, skipped, unmatched, failed, persisted);
         LOGGER.info("Deck card art sync: {} downloaded, {} reused, {} skipped, {} unmatched, "
                         + "{} failed, {} paths saved",
-                downloaded, reused, skipped, unmatched, failed, persisted);
+                downloaded.get(), reused, skipped, unmatched, failed, persisted);
         return result;
+    }
+
+    /** Runs the report at every interval until it has run maxReports times or the executor is shut down. */
+    static ScheduledExecutorService repeat(Duration interval, int maxReports, IntConsumer report) {
+        ScheduledExecutorService executor = Executors.newSingleThreadScheduledExecutor();
+        AtomicInteger count = new AtomicInteger();
+        executor.scheduleAtFixedRate(() -> {
+            int current = count.incrementAndGet();
+            report.accept(current);
+            if (current >= maxReports) {
+                executor.shutdown();
+            }
+        }, interval.toNanos(), interval.toNanos(), TimeUnit.NANOSECONDS);
+        return executor;
     }
 
     private void download(String imageUri, Path root, Path target) throws IOException, InterruptedException {
@@ -268,7 +313,7 @@ public class CardArtDownloadService {
         return ImageIO.read(file.toFile()) != null;
     }
 
-    private static String filename(Card card) {
+    private static String filename(Card card, boolean front) {
         String name = card.getName().replaceAll("[^\\p{L}\\p{N} _-]", "_").trim();
         if (name.length() > 100) {
             name = name.substring(0, 100);
@@ -276,7 +321,7 @@ public class CardArtDownloadService {
         if (name.isBlank()) {
             name = "card";
         }
-        return name + "-" + card.getSfyllId() + ".jpg";
+        return name + "-" + card.getSfyllId() + (front ? ".jpg" : "-back.jpg");
     }
 
     private static boolean isBlank(String value) {

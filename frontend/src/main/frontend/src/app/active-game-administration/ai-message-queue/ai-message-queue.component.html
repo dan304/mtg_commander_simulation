@@ -13,6 +13,51 @@
   <p *ngIf="queue">Active save: {{queue.slotKey}}</p>
   @if (loadError) { <p *gameNotification="'error'" role="alert">{{loadError}}</p> }
   @if (deleteError) { <p *gameNotification="'error'" role="alert">{{deleteError}}</p> }
+  <section aria-labelledby="counter-review-heading" *ngIf="counterReviews.length">
+    <h3 id="counter-review-heading">Counter requests</h3>
+    <article class="message" *ngFor="let review of counterReviews">
+      <h4>Player {{review.requesterSeat}} requests to {{review.action.removal ? 'remove up to' : 'add'}}
+        {{review.action.amount}} {{review.action.counterName}} counter(s) on each of cards {{review.action.cardIds.join(', ')}}</h4>
+      <p>Recipient: Player {{review.action.seat}}.
+        Source: {{review.source}}. {{review.reason}}</p>
+      @if (review.action.stacks?.length) {
+        <p>Token stacks: {{stackSummary(review.action)}}</p>
+      }
+      <p>Expires: {{review.expiresAt | date:'short'}}</p>
+      @if (review.action.state === 'TRY_AGAIN') {
+        <p>Waiting for a revised request. Returned because: {{review.action.result}}</p>
+      }
+      <label>Decision reason <input maxlength="500" [(ngModel)]="counterReasons[review.action.id]"></label>
+      @if (review.action.state !== 'TRY_AGAIN') {
+        <button type="button" [disabled]="counterPending.has(review.action.id)"
+          (click)="reviewCounter(review, true)">Allow</button>
+        <button type="button" [disabled]="counterPending.has(review.action.id)"
+          (click)="reviewCounter(review, false, true)">Try again</button>
+      }
+      <button type="button" [disabled]="counterPending.has(review.action.id)"
+        (click)="reviewCounter(review, false)">Dismiss</button>
+      @if (counterErrors[review.action.id]) {
+        <p *gameNotification="'error'" role="alert">{{counterErrors[review.action.id]}}</p>
+      }
+    </article>
+  </section>
+  <section aria-labelledby="life-review-heading" *ngIf="lifeReviews.length">
+    <h3 id="life-review-heading">Life requests</h3>
+    <article class="message" *ngFor="let review of lifeReviews">
+      <h4>Player {{review.action.seat}} requests to {{review.action.direction === 'GAIN' ? 'gain' : 'lose'}}
+        {{review.action.amount}} life</h4>
+      <p>Source: {{review.source}}. {{review.reason}}</p>
+      <p>Expires: {{review.expiresAt | date:'short'}}</p>
+      <label>Decision reason <input maxlength="500" [(ngModel)]="lifeReasons[review.action.id]"></label>
+      <button type="button" [disabled]="lifePending.has(review.action.id)"
+        (click)="reviewLife(review, true)">Allow</button>
+      <button type="button" [disabled]="lifePending.has(review.action.id)"
+        (click)="reviewLife(review, false)">Dismiss</button>
+      @if (lifeErrors[review.action.id]) {
+        <p *gameNotification="'error'" role="alert">{{lifeErrors[review.action.id]}}</p>
+      }
+    </article>
+  </section>
   <section aria-labelledby="search-review-heading" *ngIf="searchReviews.length">
     <h3 id="search-review-heading">Shared search decisions</h3>
     <article class="message" *ngFor="let review of searchReviews">

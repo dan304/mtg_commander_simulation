@@ -13,6 +13,7 @@ import com.mtg.commander.service.PublicGameEventService;
 import com.mtg.commander.service.HumanScryService;
 import com.mtg.commander.service.HumanInteractionService;
 import com.mtg.commander.service.DiscardDecisionService;
+import com.mtg.commander.service.DrawActionService;
 import com.mtg.commander.repository.AdminMessageTemplateRepository;
 import com.mtg.commander.dto.AiGameDtos;
 import com.mtg.commander.dto.OrchestratorDtos;
@@ -111,6 +112,11 @@ class AdminSecurityTest {
         @Bean
         AccessRecordService accessRecordService() {
             return mock(AccessRecordService.class);
+        }
+
+        @Bean
+        DrawActionService drawActionService() {
+            return mock(DrawActionService.class);
         }
 
         @Bean

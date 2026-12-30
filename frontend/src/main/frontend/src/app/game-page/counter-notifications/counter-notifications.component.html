@@ -1,0 +1,64 @@
+<div aria-live="polite">
+  @for (action of actions; track action.id) {
+    <button *gameNotification="action.state === 'COMPLETED' ? 'success' : 'info'"
+      type="button" [disabled]="busy" (click)="active = action; error = ''">
+      {{action.state === 'TRY_AGAIN' ? 'Try again: ' : ''}}{{action.amount}} {{action.counterName}} counter(s): {{cardNames(action)}}
+    </button>
+  }
+  @if (pollError && !active) {
+    <p *gameNotification="'error'" role="alert">{{pollError}}</p>
+  }
+</div>
+@if (active; as action) {
+  <div class="game-dialog-backdrop">
+    <section class="game-dialog" role="dialog" aria-modal="true" aria-labelledby="counter-action-title">
+      <header class="game-dialog-header"><h2 id="counter-action-title">Counter {{action.removal ? 'removal' : 'addition'}}</h2></header>
+      @if (action.state === 'LEASED') {
+        <p>Would you like to {{action.removal ? 'remove up to' : 'add'}}
+          {{action.amount}} {{action.counterName}} counter(s) {{action.removal ? 'from' : 'to'}}
+          {{action.cardIds.length > 1 ? 'each of ' : ''}}{{cardNames(action)}}?</p>
+        @if (action.stacks?.length) {
+          <p>Token stacks: {{stackSummary(action)}}</p>
+        }
+        <footer class="game-dialog-actions">
+          <button type="button" class="dialog-action" [disabled]="busy" (click)="choose(true)">Accept</button>
+          <button type="button" class="dialog-secondary" [disabled]="busy" (click)="choose(false)">Decline</button>
+        </footer>
+      } @else if (action.state === 'TRY_AGAIN') {
+        <p>The administrator asks you to try this counter {{action.removal ? 'removal' : 'addition'}} again:
+          {{action.result}}</p>
+        <label>Counter
+          <select name="counterType" [(ngModel)]="draft(action).counterType">
+            @for (type of counterTypes; track type) { <option [value]="type">{{type}}</option> }
+          </select>
+        </label>
+        @if (draft(action).counterType === 'Other') {
+          <label>Counter name <input name="counterName" maxlength="100" [(ngModel)]="draft(action).counterName"></label>
+        }
+        <label>Amount <input name="amount" type="number" min="1" max="99" [(ngModel)]="draft(action).amount"></label>
+        <fieldset style="max-height: 30vh; overflow-y: auto">
+          <legend>Cards</legend>
+          @for (card of targetCards(); track card.id) {
+            <label style="display: block">
+              <input type="checkbox" [checked]="draft(action).cardIds.has(card.id)"
+                (change)="toggleTarget(action, card.id)">
+              {{card.label}}
+            </label>
+          }
+        </fieldset>
+        <label>Reason <input name="reason" maxlength="500" [(ngModel)]="draft(action).reason"></label>
+        <footer class="game-dialog-actions">
+          <button type="button" class="dialog-action" [disabled]="busy" (click)="resubmit()">Resubmit</button>
+          <button type="button" class="dialog-secondary" [disabled]="busy" (click)="postpone()">Later</button>
+        </footer>
+      } @else {
+        <p>{{action.result}}</p>
+        <footer class="game-dialog-actions">
+          <button type="button" class="dialog-secondary" [disabled]="busy" (click)="closeResult()">Close</button>
+        </footer>
+      }
+      @if (error) { <p role="alert">{{error}}</p> }
+      @if (pollError) { <p role="alert">{{pollError}}</p> }
+    </section>
+  </div>
+}

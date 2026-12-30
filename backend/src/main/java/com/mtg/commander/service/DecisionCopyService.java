@@ -17,6 +17,8 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 @Service
@@ -40,6 +42,12 @@ public class DecisionCopyService {
                 delivery(decision);
             }
         }
+    }
+
+    /** Queue messages that belong to pending decisions and are copied together with them. */
+    Set<Long> deliveryMessageIds(GameSession session) {
+        return pending(session).stream().map(DecisionQueueItem::getMessageQueueItemId)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
     }
 
     public void clear(GameSession source, GameSession target) {
@@ -196,7 +204,7 @@ public class DecisionCopyService {
 
     private ObjectNode commanderCastPayload(DecisionQueueItem decision) {
         ObjectNode payload = actionPayload(decision, "CAST_SPELL");
-        return payload != null && "COMMAND_ZONE".equals(payload.path("sourceZone").asText())
+        return payload != null && List.of("COMMAND_ZONE", "HAND").contains(payload.path("sourceZone").asText())
                 && payload.path("cardInstanceId").canConvertToLong() && payload.path("cardInstanceId").asLong() > 0
                 && payload.path("targetPermanentId").asText().isEmpty() ? payload : null;
     }

@@ -4,6 +4,7 @@ import { CardAreaPreviewComponent } from './card-area-preview.component';
 import { CardAreaModule } from '../shared/card-area/card-area.module';
 import { CardDetailViewerModule } from '../shared/card-detail-viewer/card-detail-viewer.module';
 import { HeaderFooterModule } from '../shared/header-footer/header-footer.module';
+import { SearchableCardStackModule } from '../game-page/searchable-card-stack/searchable-card-stack.module';
 
 @NgModule({
   declarations: [
@@ -13,7 +14,8 @@ import { HeaderFooterModule } from '../shared/header-footer/header-footer.module
     CommonModule,
     CardAreaModule,
     CardDetailViewerModule,
-    HeaderFooterModule
+    HeaderFooterModule,
+    SearchableCardStackModule
   ],
   exports: [
     CardAreaPreviewComponent

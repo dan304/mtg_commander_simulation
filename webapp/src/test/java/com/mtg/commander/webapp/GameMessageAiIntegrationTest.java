@@ -23,6 +23,8 @@ import com.mtg.commander.service.ActiveSessionEvents;
 import com.mtg.commander.service.ActiveGameService;
 import com.mtg.commander.service.DiscardDecisionService;
 import com.mtg.commander.service.CommanderReturnService;
+import com.mtg.commander.service.LifeActionService;
+import com.mtg.commander.service.AccessRecordService;
 import jakarta.servlet.http.Cookie;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
@@ -90,7 +92,138 @@ class GameMessageAiIntegrationTest {
     @Autowired ActiveGameService activeGames;
     @Autowired DiscardDecisionService discards;
     @Autowired CommanderReturnService commanders;
+    @Autowired LifeActionService life;
+    @Autowired AccessRecordService accessRecords;
     @MockBean OllamaClient ollama;
+
+    @Test
+    void mandatoryLifeChangeIsDeliveredAsInformationWithoutAnAiDecision() throws Exception {
+        GameSession game = game();
+        GameStateDto loaded = states.load(game.getSlotKey());
+        when(ollama.generate(eq("thread-model"), anyString())).thenReturn("Acknowledged.");
+        LifeActionService.View result = life.start(new LifeActionService.Start(game.getSlotKey(), loaded.version(),
+                2, 3, LifeActionService.Direction.GAIN, false));
+        eventually(() -> assertThat(repository.findById(result.messageId()).orElseThrow().getAiResponseStatus())
+                .isEqualTo(GameMessage.AiResponseStatus.COMPLETED));
+        GameMessage message = repository.findById(result.messageId()).orElseThrow();
+        assertThat(message.isResponseRequired()).isFalse();
+        assertThat(actions.findById(result.id()).orElseThrow().getState()).isEqualTo(GameAction.State.COMPLETED);
+        assertThat(repository.findByGameSessionIdOrderByIdAsc(game.getId())).hasSize(1);
+        verify(ollama).generate(eq("thread-model"), org.mockito.ArgumentMatchers.contains("gained 3 life"));
+    }
+
+    @Test
+    void optionalLifeChangeIsDeliveredAndAiCanDeclineIt() throws Exception {
+        GameSession game = game();
+        GameStateDto loaded = states.load(game.getSlotKey());
+        when(ollama.generate(eq("thread-model"), anyString())).thenAnswer(invocation -> {
+            assertThat(invocation.<String>getArgument(1)).contains("YOUR PENDING LIFE OFFERS");
+            GameAction action = actions.findByGameSessionIdOrderByIdAsc(game.getId()).getFirst();
+            return "{\"message\":\"Decline\",\"actions\":[{\"type\":\"LIFE_CHOICE\",\"data\":{\"actionId\":"
+                    + action.getId() + ",\"version\":" + action.getVersion() + ",\"accept\":false}}]}";
+        });
+        LifeActionService.View offer = life.start(new LifeActionService.Start(game.getSlotKey(), loaded.version(),
+                2, 2, LifeActionService.Direction.LOSS, true));
+        eventually(() -> assertThat(actions.findById(offer.id()).orElseThrow().getState())
+                .isEqualTo(GameAction.State.DISMISSED));
+        assertThat(repository.findById(offer.messageId()).orElseThrow().getStatus())
+                .isEqualTo(GameMessage.Status.ANSWERED);
+    }
+
+    @Test
+    void optionalLifeChangeCanBeAcceptedByAi() throws Exception {
+        GameSession game = game();
+        GameStateDto loaded = states.load(game.getSlotKey());
+        int originalLife = loaded.players().stream().filter(player -> player.playerId() == 2)
+                .findFirst().orElseThrow().lifePoints();
+        when(ollama.generate(eq("thread-model"), anyString())).thenAnswer(invocation -> {
+            GameAction action = actions.findByGameSessionIdOrderByIdAsc(game.getId()).getFirst();
+            return "{\"message\":\"Accept\",\"actions\":[{\"type\":\"LIFE_CHOICE\",\"data\":{\"actionId\":"
+                    + action.getId() + ",\"version\":" + action.getVersion() + ",\"accept\":true}}]}";
+        });
+        LifeActionService.View offer = life.start(new LifeActionService.Start(game.getSlotKey(), loaded.version(),
+                2, 2, LifeActionService.Direction.GAIN, true));
+        eventually(() -> assertThat(actions.findById(offer.id()).orElseThrow().getState())
+                .isEqualTo(GameAction.State.COMPLETED));
+        assertThat(states.load(game.getSlotKey()).players().stream().filter(player -> player.playerId() == 2)
+                .findFirst().orElseThrow().lifePoints()).isEqualTo(originalLife + 2);
+    }
+
+    @Test
+    void revocationClosesAiLeasePromptWhileResponseIsInFlight() throws Exception {
+        GameSession game = game();
+        seats.setHuman(3, false);
+        seats.setOllamaModel(3, "thread-model");
+        GameStateDto loaded = states.load(game.getSlotKey());
+        CountDownLatch generating = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        when(ollama.generate(eq("thread-model"), anyString())).thenAnswer(invocation -> {
+            if (generating.getCount() != 0
+                    && invocation.<String>getArgument(1).contains("Life request approved")) {
+                generating.countDown();
+                if (!release.await(8, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("AI response was not released");
+                }
+                GameAction action = actions.findByGameSessionIdOrderByIdAsc(game.getId()).getFirst();
+                return "{\"message\":\"Use lease\",\"actions\":[{\"type\":\"LIFE_LEASE\",\"data\":{\"leaseId\":"
+                        + action.getLeaseId() + "}}]}";
+            }
+            return "Acknowledged.";
+        });
+        life.request(new LifeActionService.Request(game.getSlotKey(), loaded.version(), 3, 2,
+                LifeActionService.Direction.GAIN, "Effect", "Gain life"));
+        LifeActionService.View request = life.reviews(game.getSlotKey()).getFirst().action();
+        life.review(request.id(), new LifeActionService.Review(game.getSlotKey(), request.version(), true, ""));
+        GameAction action = actions.findById(request.id()).orElseThrow();
+        long promptId = action.getResponseMessageId();
+        try {
+            assertThat(generating.await(8, TimeUnit.SECONDS)).isTrue();
+            accessRecords.revoke(action.getLeaseId());
+            eventually(() -> assertThat(repository.findById(promptId).orElseThrow().getStatus())
+                    .isEqualTo(GameMessage.Status.ANSWERED));
+            long informationId = actions.findById(request.id()).orElseThrow().getResponseMessageId();
+            eventually(() -> assertThat(repository.findById(informationId).orElseThrow().getAiResponseStatus())
+                    .isEqualTo(GameMessage.AiResponseStatus.COMPLETED));
+        } finally {
+            release.countDown();
+            seats.setHuman(3, true);
+        }
+        assertThat(actions.findById(request.id()).orElseThrow().getState()).isEqualTo(GameAction.State.DISMISSED);
+        assertThat(states.load(game.getSlotKey()).players().stream().filter(player -> player.playerId() == 3)
+                .findFirst().orElseThrow().lifePoints())
+                .isEqualTo(loaded.players().stream().filter(player -> player.playerId() == 3)
+                        .findFirst().orElseThrow().lifePoints());
+    }
+
+    @Test
+    void lifeAdminAndPlayerMutationsEnforceAuthenticationAndCsrf() throws Exception {
+        GameSession game = game();
+        GameStateDto loaded = states.load(game.getSlotKey());
+        String body = "{\"slotKey\":\"" + game.getSlotKey() + "\",\"gameVersion\":" + loaded.version()
+                + ",\"seat\":2,\"amount\":2,\"direction\":\"GAIN\",\"mayChange\":false}";
+        mvc.perform(post("/api/admin/actions/life").contentType(APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        MvcResult login = login();
+        mvc.perform(post("/api/admin/actions/life").session((MockHttpSession) login.getRequest().getSession())
+                .contentType(APPLICATION_JSON).content(body)).andExpect(status().isForbidden());
+        mvc.perform(post("/api/player/life-actions/direct").contentType(APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+
+        seats.setHuman(1, true);
+        String pin = seats.enablePin(1);
+        try {
+            MvcResult playerLogin = mvc.perform(post("/api/player/login").contentType(APPLICATION_JSON)
+                    .content("{\"seat\":1,\"pin\":\"" + pin + "\"}")).andExpect(status().isOk()).andReturn();
+            Cookie token = playerLogin.getResponse().getCookie("XSRF-TOKEN");
+            mvc.perform(post("/api/player/life-actions/request")
+                    .session((MockHttpSession) playerLogin.getRequest().getSession())
+                    .cookie(token).header("X-XSRF-TOKEN", token.getValue())
+                    .contentType(APPLICATION_JSON).content(body))
+                    .andExpect(status().isForbidden());
+        } finally {
+            seats.disablePin(1);
+        }
+    }
 
     @Test
     void adminSurveilAutomaticallyPromptsOllamaAndMovesCardsToGraveyard() throws Exception {

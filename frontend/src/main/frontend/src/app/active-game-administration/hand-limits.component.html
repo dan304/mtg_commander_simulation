@@ -1,0 +1,15 @@
+<button type="button" (click)="show()">Set Handsize Limitations</button>
+
+<div class="game-dialog-backdrop" *ngIf="open">
+  <section class="game-dialog" role="dialog" aria-modal="true" aria-labelledby="hand-limit-title">
+    <h2 id="hand-limit-title">Maximum hand size (blank means unlimited)</h2>
+    @if (loading) { <p>Loading…</p> }
+    <div *ngFor="let limit of limits">
+      <label [attr.for]="'hand-limit-' + limit.seat">Player {{limit.seat}}</label>
+      <input [id]="'hand-limit-' + limit.seat" inputmode="numeric" [(ngModel)]="limit.draft">
+      <button type="button" [disabled]="saving" (click)="apply(limit)">Apply limit</button>
+    </div>
+    <p *ngIf="error" role="alert">{{error}}</p>
+    <button type="button" [disabled]="saving" (click)="close()">Close</button>
+  </section>
+</div>

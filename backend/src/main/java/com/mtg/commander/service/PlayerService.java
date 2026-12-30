@@ -303,6 +303,9 @@ public class PlayerService {
         GameCardInstance instance = createCard(owner, card.getName(), card.getText(), card.getManaAsString(),
                 card.getTypeLine(), card.getPower(), card.getToughness());
         instance.setCatalogCard(card);
+        if (card.isDoubleFaced()) {
+            instance.applyFace(true);
+        }
         if (card.getColour() != null) {
             instance.setColours(card.getColour().stream().map(Colour::name).toList());
         }

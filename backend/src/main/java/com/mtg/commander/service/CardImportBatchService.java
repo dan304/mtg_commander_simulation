@@ -82,6 +82,15 @@ public class CardImportBatchService {
     }
 
     @Transactional
+    public int persistBackImagePaths(Map<Long, String> paths) {
+        int updated = 0;
+        for (Map.Entry<Long, String> entry : paths.entrySet()) {
+            updated += cardRepository.setBackImagePathIfEmpty(entry.getKey(), entry.getValue());
+        }
+        return updated;
+    }
+
+    @Transactional
     public int persistImagePaths(Map<Long, String> paths) {
         int updated = 0;
         for (Map.Entry<Long, String> entry : paths.entrySet()) {

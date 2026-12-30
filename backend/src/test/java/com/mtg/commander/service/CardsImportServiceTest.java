@@ -171,8 +171,36 @@ class CardsImportServiceTest {
         verify(repository).saveAll(any());
     }
 
+    @Test
+    void backfillsBothSidesOfDoubleFacedCards() throws IOException {
+        Path file = directory.resolve("double-faced.jsonl");
+        Files.writeString(file, "{\"id\":\"serah\",\"layout\":\"transform\",\"card_faces\":["
+                + "{\"name\":\"Serah Farron\",\"power\":\"2\",\"toughness\":\"2\","
+                + "\"image_uris\":{\"normal\":\"https://cards.scryfall.io/normal/front.jpg\"}},"
+                + "{\"name\":\"Crystallized Serah\",\"mana_cost\":\"\",\"type_line\":\"Legendary Artifact\","
+                + "\"oracle_text\":\"Back text\","
+                + "\"image_uris\":{\"normal\":\"https://cards.scryfall.io/normal/back.jpg\"}}]}\n");
+        Card card = new Card("Serah Farron // Crystallized Serah");
+        card.setSfyllId("serah");
+        card.setText("Front text // Back text");
+        card.setTypeLine("Legendary Creature — Human Citizen // Legendary Artifact");
+        card.setManaAsString("{1}{G}{W}");
+        CardRepository repository = mock(CardRepository.class);
+        when(repository.findAllBySfyllIdIn(anyCollection())).thenReturn(List.of(card));
+
+        service(mock(CardImportBatchService.class), repository, file).importNormalImageUris(file);
+
+        assertThat(card.getNormalImageUri()).endsWith("/front.jpg");
+        assertThat(card.getBackImageUri()).endsWith("/back.jpg");
+        assertThat(card.face(true)).isEqualTo(new Card.Face("Serah Farron", "Front text", "{1}{G}{W}",
+                "Legendary Creature — Human Citizen", "2", "2", null));
+        assertThat(card.face(false)).isEqualTo(new Card.Face("Crystallized Serah", "Back text", "",
+                "Legendary Artifact", null, null, null));
+    }
+
     private CardsImportService service(CardImportBatchService batches, CardRepository repository, Path file) {
         return new CardsImportService(
-                batches, repository, mock(CardArtDownloadService.class), file.toString(), file.toString());
+                batches, repository, mock(CardArtDownloadService.class), mock(CardFaceSyncService.class),
+                file.toString(), file.toString());
     }
 }

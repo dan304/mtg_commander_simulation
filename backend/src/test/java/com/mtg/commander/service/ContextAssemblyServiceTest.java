@@ -35,7 +35,8 @@ class ContextAssemblyServiceTest {
         GameStateService gameState = mock(GameStateService.class);
         ContextAssemblyService service = new ContextAssemblyService(active, new AiGameInformationService(active, gameState),
                 history, memory, conversation, events, new ObjectMapper().findAndRegisterModules(),
-                mock(AiLeaseService.class), mock(DiscardDecisionService.class), mock(CommanderReturnService.class));
+                mock(AiLeaseService.class), mock(DiscardDecisionService.class), mock(CommanderReturnService.class),
+                mock(LifeActionService.class), mock(CounterActionService.class));
 
         GameSession game = new GameSession();
         game.setId(1L);
@@ -119,7 +120,8 @@ class ContextAssemblyServiceTest {
                 new AiGameInformationService(active, mock(GameStateService.class)),
                 mock(DecisionHistoryRepository.class), memory, mock(AiConversationService.class),
                 mock(PublicGameEventService.class), new ObjectMapper(), mock(AiLeaseService.class),
-                mock(DiscardDecisionService.class), mock(CommanderReturnService.class));
+                mock(DiscardDecisionService.class), mock(CommanderReturnService.class), mock(LifeActionService.class),
+                mock(CounterActionService.class));
         GameSession game = new GameSession();
         game.setId(1L);
         when(active.getActiveGame()).thenReturn(game);
@@ -140,7 +142,8 @@ class ContextAssemblyServiceTest {
         ContextAssemblyService service = new ContextAssemblyService(active,
                 new AiGameInformationService(active, gameState), mock(DecisionHistoryRepository.class), memory,
                 mock(AiConversationService.class), mock(PublicGameEventService.class), new ObjectMapper(),
-                mock(AiLeaseService.class), mock(DiscardDecisionService.class), mock(CommanderReturnService.class));
+                mock(AiLeaseService.class), mock(DiscardDecisionService.class), mock(CommanderReturnService.class),
+                mock(LifeActionService.class), mock(CounterActionService.class));
         GameSession game = new GameSession();
         game.setId(1L);
         game.setManaRule("HEARTSTONE");

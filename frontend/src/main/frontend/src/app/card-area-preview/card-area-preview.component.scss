@@ -12,15 +12,33 @@
   padding: 1rem;
 }
 
+.card-area-column {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+
 .card-area-panel {
   display: flex;
   align-items: center;
   min-width: 0;
-  min-height: 100%;
 }
 
 .card-area-panel app-card-area {
   width: 100%;
+}
+
+.demo-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.single-card-area {
+  width: 166px;
+  min-width: 0;
 }
 
 .detail-view {

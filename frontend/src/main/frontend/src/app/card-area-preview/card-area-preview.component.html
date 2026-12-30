@@ -1,17 +1,38 @@
 <app-header-footer></app-header-footer>
 
 <main class="preview-layout">
-  <section class="card-area-panel" aria-label="Card area demonstration">
-    <app-card-area
-      areaTitle="Demonstration"
-      playerName="Demonstration"
-      [expanded]="true"
-      [cards]="cards"
-      [playerHand]="cards"
-      [selectedCard]="selectedCard"
-      (cardSelected)="selectCard($event)">
-    </app-card-area>
-  </section>
+  <div class="card-area-column">
+    <section class="card-area-panel" aria-label="Card area demonstration">
+      <app-card-area
+        areaTitle="Demonstration"
+        playerName="Demonstration"
+        [expanded]="true"
+        [cards]="cards"
+        [playerHand]="cards"
+        [selectedCard]="selectedCard"
+        (cardSelected)="selectCard($event)">
+      </app-card-area>
+    </section>
+
+    <section class="demo-row" aria-label="Card stack and double-faced card demonstration">
+      <app-searchable-card-stack
+        [cards]="stackCards"
+        [zones]="['stack']"
+        (cardsChange)="stackCards = $event">
+      </app-searchable-card-stack>
+      <app-card-area
+        class="single-card-area"
+        areaTitle="Double-faced"
+        areaKey="commandZone"
+        playerName="Demonstration"
+        [compact]="true"
+        [expanded]="true"
+        [cards]="doubleFacedCards"
+        [selectedCard]="selectedCard"
+        (cardSelected)="selectCard($event)">
+      </app-card-area>
+    </section>
+  </div>
 
   <aside class="detail-view" aria-label="Selected card details">
     <app-card-detail-viewer

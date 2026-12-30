@@ -137,9 +137,24 @@ public class GameMessageAiWorker {
     public void fail(long messageId, long gameId, String reason) {
         transactions.executeWithoutResult(status -> {
             GameMessage message = repository.findForUpdate(messageId, gameId).orElse(null);
-            if (message != null && message.getAiResponseStatus() == GameMessage.AiResponseStatus.PENDING) {
+            if (message != null && message.getStatus() == GameMessage.Status.SENT
+                    && (message.getAiResponseStatus() == null
+                        || message.getAiResponseStatus() == GameMessage.AiResponseStatus.PENDING)) {
                 message.setAiResponseStatus(GameMessage.AiResponseStatus.FAILED);
                 message.setAiResponseError(reason.length() > 1000 ? reason.substring(0, 1000) : reason);
+            }
+        });
+    }
+
+    public void closePrompt(long messageId, long gameId) {
+        transactions.executeWithoutResult(status -> {
+            GameMessage message = repository.findForUpdate(messageId, gameId).orElse(null);
+            if (message != null && message.getStatus() == GameMessage.Status.SENT) {
+                message.setStatus(GameMessage.Status.ANSWERED);
+                if (message.getAiResponseStatus() != null) {
+                    message.setAiResponseStatus(GameMessage.AiResponseStatus.COMPLETED);
+                    message.setAiResponseError(null);
+                }
             }
         });
     }

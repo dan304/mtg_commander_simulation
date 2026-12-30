@@ -231,8 +231,7 @@ public class ScryActionService extends GameActionService {
         List<HumanScryService.CardView> cards = stale ? List.of()
                 : player.getDeck().subList(0, preview.size()).stream()
                     .map(card -> new HumanScryService.CardView(card.getId(), card.getName(),
-                            card.getCatalogCard() == null ? null
-                                    : CardArtPaths.safeFilename(card.getCatalogCard().getImagePath()))).toList();
+                            CardArtPaths.safeFilename(card.shownImagePath()))).toList();
         return new HumanScryService.View(action.getId(), game.getSlotKey(), action.getPlayerSeat(),
                 action.getAmount(), action.getVersion(), cards, decode(action.getStackIds()),
                 decode(action.getTopIds()), decode(action.getBottomIds()), stale, decode(action.getGraveyardIds()));

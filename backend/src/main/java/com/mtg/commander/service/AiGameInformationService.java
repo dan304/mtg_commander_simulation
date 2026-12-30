@@ -90,9 +90,11 @@ public class AiGameInformationService {
     }
 
     List<AiGameDtos.PlayableCard> playableCardsForPlayer(GameSession game, int playerId) {
+        PlayerGameState player = requirePlayer(game, playerId);
         return gameStateService.getPlayableCardsOnHand(game.getId(), playerId, false, true).stream()
                 .filter(card -> !card.isFaceDown() && card.getName() != null)
-                .map(this::playableCard)
+                .map(card -> playableCard(card,
+                        player.getHand().stream().noneMatch(candidate -> sameInstance(candidate, card))))
                 .toList();
     }
 
@@ -115,7 +117,7 @@ public class AiGameInformationService {
         } else {
             return null;
         }
-        AiGameDtos.PlayableCard details = playableCard(card);
+        AiGameDtos.PlayableCard details = playableCard(card, "COMMAND_ZONE".equals(source));
         return new PlayableCardCandidate(card.getId(), source, details.name(), details.text(), details.type(),
                 details.power(), details.toughness(), details.manaCost(), details.colouredMana());
     }
@@ -124,16 +126,16 @@ public class AiGameInformationService {
         return left == right || (left.getId() != null && left.getId().equals(right.getId()));
     }
 
-    private AiGameDtos.PlayableCard playableCard(GameCardInstance card) {
+    private AiGameDtos.PlayableCard playableCard(GameCardInstance card, boolean castFromCmdZone) {
         List<String> types = card.getTypeLine() == null ? List.of()
                 : Arrays.stream(card.getTypeLine().split("\\s+|[—–]|//"))
                         .filter(type -> !type.isBlank()).toList();
         String manaCost = card.getManaCostString();
         Map<String, Integer> mana = new HashMap<>();
         if (manaCost != null && !manaCost.isBlank()) {
-            mana.putAll(card.getManaCost().getColouredMana());
-            if (card.getManaCost().getCommanderTax() > 0) {
-                mana.merge("cl", card.getManaCost().getCommanderTax(), Math::addExact);
+            mana.putAll(card.getManaCost(castFromCmdZone).getColouredMana());
+            if (card.getManaCost(castFromCmdZone).getCommanderTax() > 0) {
+                mana.merge("cl", card.getManaCost(castFromCmdZone).getCommanderTax(), Math::addExact);
             }
         }
         return new AiGameDtos.PlayableCard(card.getName(), card.getText(), types,

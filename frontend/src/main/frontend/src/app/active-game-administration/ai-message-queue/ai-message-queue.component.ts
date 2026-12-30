@@ -8,6 +8,8 @@ import { PlayerSeat } from '../../../services/PlayerSeatApiService';
 import { AiAccessAdminApiService } from '../../../services/AiAccessAdminApiService';
 import { ActiveSessionService } from '../../../services/ActiveSessionService';
 import { SearchActionApiService, SearchReview } from '../../../services/SearchActionApiService';
+import { LifeActionApiService, LifeReview } from '../../../services/LifeActionApiService';
+import { CounterActionApiService, CounterReview, counterStackSummary } from '../../../services/CounterActionApiService';
 
 interface ReplyDraft {
   message: string;
@@ -37,6 +39,14 @@ export class AiMessageQueueComponent implements OnInit, OnDestroy {
   queue: AiAdminQueue | null = null;
   threads: GameMessage[][] = [];
   searchReviews: SearchReview[] = [];
+  lifeReviews: LifeReview[] = [];
+  lifeErrors: Record<number, string> = {};
+  lifeReasons: Record<number, string> = {};
+  lifePending = new Set<number>();
+  counterReviews: CounterReview[] = [];
+  counterErrors: Record<number, string> = {};
+  counterReasons: Record<number, string> = {};
+  counterPending = new Set<number>();
   searchDrafts: Record<number, { amount: number; minutes: number; reason: string; cardIds: number[] }> = {};
   searchErrors: Record<number, string> = {};
   searchPending = new Set<number>();
@@ -58,10 +68,14 @@ export class AiMessageQueueComponent implements OnInit, OnDestroy {
   private readonly sessionReset = new Subject<void>();
   private sessionConnected = true;
 
+  readonly stackSummary = counterStackSummary;
+
   constructor(private readonly api: ActiveGameAdministrationApiService,
               private readonly accessApi: AiAccessAdminApiService,
               private readonly sessions: ActiveSessionService,
-              private readonly searches: SearchActionApiService) {}
+              private readonly searches: SearchActionApiService,
+              private readonly life: LifeActionApiService,
+              private readonly counters: CounterActionApiService) {}
 
   ngOnInit(): void {
     const sessionChanges = this.sessions.changes.pipe(
@@ -73,6 +87,14 @@ export class AiMessageQueueComponent implements OnInit, OnDestroy {
         this.queue = null;
         this.threads = [];
         this.searchReviews = [];
+        this.lifeReviews = [];
+        this.lifeErrors = {};
+        this.lifeReasons = {};
+        this.lifePending.clear();
+        this.counterReviews = [];
+        this.counterErrors = {};
+        this.counterReasons = {};
+        this.counterPending.clear();
         this.searchDrafts = {};
         this.searchErrors = {};
         this.searchPending.clear();
@@ -94,19 +116,23 @@ export class AiMessageQueueComponent implements OnInit, OnDestroy {
       sessionChanges).pipe(
       switchMap(() => this.sessionConnected
         ? forkJoin({ queue: this.api.listQueue(), text: this.api.listTextMessages() }).pipe(
-          switchMap(result => this.searches.reviews(result.queue.slotKey).pipe(
-            map(search => ({ ...result, search })))),
+          switchMap(result => forkJoin({
+            search: this.searches.reviews(result.queue.slotKey), life: this.life.reviews(result.queue.slotKey),
+            counters: this.counters.reviews(result.queue.slotKey)
+          }).pipe(map(reviews => ({ ...result, ...reviews })))),
           catchError(error => {
             this.queue = null;
             this.threads = [];
             this.searchReviews = [];
+            this.lifeReviews = [];
+            this.counterReviews = [];
             this.loadError = error instanceof HttpErrorResponse && error.status === 404
               ? 'No saved active game is loaded.'
               : 'Could not load the queue. Retry or check the admin session.';
             return EMPTY;
           })
         ) : EMPTY)
-    ).subscribe(({ queue, text, search }) => {
+    ).subscribe(({ queue, text, search, life, counters }) => {
       if (queue.slotKey !== text.slotKey) {
         this.queue = null;
         this.threads = [];
@@ -123,13 +149,66 @@ export class AiMessageQueueComponent implements OnInit, OnDestroy {
         this.textError = '';
         this.searchDrafts = {};
         this.searchErrors = {};
+        this.lifeReasons = {};
+        this.lifeErrors = {};
+        this.counterReasons = {};
+        this.counterErrors = {};
       }
       this.lastSlotKey = queue.slotKey;
       this.queue = queue;
       this.threads = this.groupThreads(text.messages);
       this.searchReviews = search;
+      this.lifeReviews = life;
+      this.counterReviews = counters;
       this.loadError = '';
     });
+  }
+
+  reviewCounter(review: CounterReview, approve: boolean, retry = false): void {
+    const slot = this.queue?.slotKey;
+    const id = review.action.id;
+    if (!slot || this.counterPending.has(id)) { return; }
+    const reason = (this.counterReasons[id] ?? '').trim();
+    if (retry && !reason) {
+      this.counterErrors[id] = 'Enter a reason so the player knows what to change.';
+      return;
+    }
+    this.counterPending.add(id);
+    delete this.counterErrors[id];
+    this.counters.review(slot, review.action, approve, reason, retry)
+      .pipe(takeUntil(this.sessionReset)).subscribe({
+        next: () => {
+          this.counterPending.delete(id);
+          delete this.counterReasons[id];
+          this.refresh();
+        },
+        error: error => {
+          this.counterPending.delete(id);
+          this.counterErrors[id] = error instanceof HttpErrorResponse && typeof error.error?.message === 'string'
+            ? error.error.message : 'Could not review the counter request. Refresh and retry.';
+        }
+      });
+  }
+
+  reviewLife(review: LifeReview, approve: boolean): void {
+    const slot = this.queue?.slotKey;
+    const id = review.action.id;
+    if (!slot || this.lifePending.has(id)) { return; }
+    this.lifePending.add(id);
+    delete this.lifeErrors[id];
+    this.life.review(slot, review.action, approve, (this.lifeReasons[id] ?? '').trim())
+      .pipe(takeUntil(this.sessionReset)).subscribe({
+        next: () => {
+          this.lifePending.delete(id);
+          delete this.lifeReasons[id];
+          this.refresh();
+        },
+        error: error => {
+          this.lifePending.delete(id);
+          this.lifeErrors[id] = error instanceof HttpErrorResponse && typeof error.error?.message === 'string'
+            ? error.error.message : 'Could not review the life request. Refresh and retry.';
+        }
+      });
   }
 
   searchDraft(review: SearchReview): { amount: number; minutes: number; reason: string; cardIds: number[] } {

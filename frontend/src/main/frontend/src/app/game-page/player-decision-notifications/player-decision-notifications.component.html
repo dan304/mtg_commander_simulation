@@ -5,7 +5,7 @@
       <span>{{playerName(decision.playerSeat)}}</span>
     </button>
   }
-  @for (item of messages; track item.id) {
+  @for (item of messages; track (item.notice ? 'notice-' : 'queue-') + item.id) {
     <button *gameNotification="'info'" type="button" class="decision-toast" (click)="openMessage(item)">
       Message from Admin <span>{{playerName(item.seat)}}</span>
     </button>

@@ -1,0 +1,49 @@
+:host { display: block; }
+
+.panel {
+  margin: 1rem 0;
+  padding: 1.25rem;
+  border: 1px solid var(--theme-border);
+  border-radius: 6px;
+  background: var(--theme-surface);
+  color: var(--theme-text);
+}
+
+h2, h3 { color: var(--theme-text-strong); }
+label { display: block; margin: 0.4rem 0; font-weight: 600; }
+
+input, select {
+  display: block;
+  margin-top: 0.25rem;
+  padding: 0.4rem;
+  border: 1px solid var(--theme-border);
+  border-radius: 4px;
+  background: var(--theme-surface);
+  color: var(--theme-text);
+}
+
+input { width: 100%; box-sizing: border-box; }
+button { margin: 0.25rem 0.5rem 0.25rem 0; padding: 0.5rem 0.8rem; cursor: pointer; }
+button:disabled { cursor: default; }
+
+.combat-prompt { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem; }
+
+.combat-entry {
+  margin-top: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid #b7791f;
+  border-radius: 6px;
+  background: #fffaf0;
+  color: #2d3748;
+
+  h3 { margin: 0 0 0.4rem; color: #744210; }
+  p { white-space: pre-line; }
+}
+
+:host-context(app-root.dark-mode) .combat-entry {
+  border-color: #d69e2e;
+  background: #2d2718;
+  color: #e2e8f0;
+
+  h3 { color: #f6e05e; }
+}

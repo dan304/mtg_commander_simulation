@@ -14,6 +14,11 @@ export interface CardDragStartedEvent {
   area: CardAreaKey;
 }
 
+export interface PlayRequestedEvent extends CardDragStartedEvent {
+  asToken?: boolean;
+  tapped?: boolean;
+}
+
 export interface CardDropTargetEvent {
   playerId: number;
   area: CardAreaKey;
@@ -56,6 +61,7 @@ export class CardAreaComponent implements OnDestroy {
   @Input() cards: Card[] = [];
   @Input() playerHand: Card[] = [];
   @Input() playerDeck: Card[] = [];
+  @Input() commandZoneCards: Card[] = [];
   @Input() expanded = false;
   @Input() selectedCard: Card | null = null;
   @Input() battlefieldCards: Card[] = [];
@@ -66,6 +72,7 @@ export class CardAreaComponent implements OnDestroy {
   @Output() cardDragEnded = new EventEmitter<void>();
   @Output() cardDropped = new EventEmitter<CardDropTargetEvent>();
   @Output() cardPlayed = new EventEmitter<CardAreaKey>();
+  @Output() playRequested = new EventEmitter<PlayRequestedEvent>();
   @Output() tokenCreateRequested = new EventEmitter<CreateTokenEvent>();
 
   readonly playOptionsId = `card-area-play-options-${CardAreaComponent.nextPlayOptionsId++}`;
@@ -256,12 +263,33 @@ export class CardAreaComponent implements OnDestroy {
     if (!card) {
       return;
     }
-    const sourceCards = this.playFromDeck ? this.playerDeck : this.playerHand;
+    const fromCommandZone = this.commandZoneCards.includes(card);
+    const sourceCards = fromCommandZone ? this.commandZoneCards
+      : this.playFromDeck ? this.playerDeck : this.playerHand;
     const cardIndex = sourceCards.indexOf(card);
     if (cardIndex === -1) {
       return;
     }
+    // Entering the battlefield from hand or command zone goes through the same paid move as drag and drop.
+    if (this.areaKey === 'battlefield' && (fromCommandZone || !this.playFromDeck)) {
+      this.playRequested.emit({
+        card, playerId: this.playerId, area: fromCommandZone ? 'commandZone' : 'hand',
+        asToken: submission.asToken, tapped: submission.tapped
+      });
+      this.closePlayDialog();
+      return;
+    }
     sourceCards.splice(cardIndex, 1);
+    card.isToken = !!submission.asToken;
+    card.tapped = !!submission.tapped;
+    if (fromCommandZone) {
+      // A token commander would be deleted as soon as it left the battlefield.
+      card.isToken = false;
+      card.inCommanderZone = false;
+    }
+    if (this.areaKey === 'battlefield') {
+      card.applySummoningSickness();
+    }
     this.cards.push(card);
     this.cardPlayed.emit(this.areaKey);
     this.closePlayDialog();

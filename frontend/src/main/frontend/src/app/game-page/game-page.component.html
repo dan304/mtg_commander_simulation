@@ -67,13 +67,10 @@
           <p-inputnumber
             styleClass="player-life-points"
             inputStyleClass="player-life-points-input"
-            [(ngModel)]="player.lifePoints"
-            (ngModelChange)="onPlayerStateChanged()"
-            [disabled]="serverStateChanged || !playerControl.canUseSeat(player.playerId) || playerControl.needsPlayerWorkflow(player.playerId)"
-            [min]="0"
-            [max]="999"
+            [ngModel]="player.lifePoints"
+            [disabled]="true"
             [step]="1"
-            [showButtons]="true"
+            [showButtons]="false"
             buttonLayout="stacked"
             incrementButtonIcon="pi pi-plus"
             decrementButtonIcon="pi pi-minus">
@@ -109,6 +106,7 @@
             [cards]="player.hand"
             [playerHand]="player.hand"
             [playerDeck]="player.deck"
+            [commandZoneCards]="player.commandZone"
             [selectedCard]="selectedCard"
             [battlefieldCards]="battlefieldCards"
             (cardSelected)="selectCard($event, player.name)"
@@ -152,6 +150,7 @@
             [cards]="player.battlefield"
             [playerHand]="player.hand"
             [playerDeck]="player.deck"
+            [commandZoneCards]="player.commandZone"
             [selectedCard]="selectedCard"
             [expanded]="true"
             [battlefieldCards]="battlefieldCards"
@@ -160,6 +159,7 @@
             (cardDragEnded)="endCardDrag()"
             (cardDropped)="dropCardOnArea($event)"
             (cardPlayed)="onCardPlayed($event)"
+            (playRequested)="onPlayRequested($event)"
             (cardStateChanged)="onPlayerStateChanged()">
           </app-card-area>
           <app-card-area
@@ -169,6 +169,7 @@
             [playerName]="player.name" [playerId]="player.playerId"
             [isHumanPlayer]="player.humanPlayer"
             [cards]="player.graveyard"
+            [commandZoneCards]="player.commandZone"
             [playerHand]="player.hand"
             [playerDeck]="player.deck"
             [selectedCard]="selectedCard"
@@ -186,6 +187,7 @@
             [playerName]="player.name" [playerId]="player.playerId"
             [isHumanPlayer]="player.humanPlayer"
             [cards]="player.exiled"
+            [commandZoneCards]="player.commandZone"
             [playerHand]="player.hand"
             [playerDeck]="player.deck"
             [selectedCard]="selectedCard"
@@ -203,6 +205,7 @@
             [playerName]="player.name" [playerId]="player.playerId"
             [isHumanPlayer]="player.humanPlayer"
             [cards]="player.lands"
+            [commandZoneCards]="player.commandZone"
             [playerHand]="player.hand"
             [playerDeck]="player.deck"
             [selectedCard]="selectedCard"
@@ -215,6 +218,13 @@
           </app-card-area>
         </div>
         <div class="player-controls">
+          @if (player.humanPlayer && player.playerId === currentPlayer && playerControl.canUseSeat(player.playerId)) {
+            <button type="button" class="interaction-menu-button"
+              [disabled]="serverStateChanged || !interactionsAvailable"
+              (click)="combatNotifications.openAttack(player.playerId)">
+              Declare attackers
+            </button>
+          }
           <button
             type="button"
             class="interaction-menu-button"
@@ -231,7 +241,7 @@
               <button type="button" (click)="openInteraction(player, 'draw')">Draw cards</button>
               <button type="button" (click)="openInteraction(player, 'poison')">Set poison counters</button>
               <button type="button" (click)="openInteraction(player, 'commander-damage')">Set commander damage</button>
-              <button type="button" (click)="openInteraction(player, 'life')">Set life</button>
+              <button type="button" (click)="openInteraction(player, 'life')">Change life</button>
               <button type="button" (click)="openInteraction(player, 'hand')">Edit hand</button>
               <button type="button" (click)="openInteraction(player, 'scry')">Scry</button>
               <button type="button" (click)="openInteraction(player, 'surveil')">Surveil</button>
@@ -250,6 +260,9 @@
         [playerName]="selectedPlayerName"
         [battlefieldCards]="battlefieldCards"
         [selectedBattlefield]="selectedBattlefield"
+        [counterPlayers]="players"
+        [counterActionError]="gameStateError"
+        [allowOptionalCounters]="playerControl.admin()"
         (tokenStackAction)="onTokenStackAction($event)">
       </app-card-detail-viewer>
 
@@ -325,10 +338,21 @@
           </label>
         }
         @if (activeInteraction === 'life') {
+          <fieldset>
+            <legend>Life change</legend>
+            <label><input type="radio" name="lifeDirection" [(ngModel)]="lifeDirection" value="GAIN"> Increase</label>
+            <label><input type="radio" name="lifeDirection" [(ngModel)]="lifeDirection" value="LOSS"> Decrease</label>
+          </fieldset>
           <label class="interaction-field">
-            Life total
-            <input [(ngModel)]="interactionAmount" type="number" min="-999" max="999" step="1">
+            Amount
+            <input [(ngModel)]="interactionAmount" type="number" min="1" max="999" step="1">
           </label>
+          @if (playerControl.admin()) {
+            <label class="interaction-field">
+              <input [(ngModel)]="lifeMayBeDeclined" type="checkbox">
+              May gain / pay life
+            </label>
+          }
         }
         @if (activeInteraction === 'hand') {
           <div class="hand-editor">
@@ -539,6 +563,10 @@
   </app-discard-notifications>
   <app-draw-notifications [slotKey]="scrySlotKey" [players]="players"
     (stateChanged)="onDrawChanged()"></app-draw-notifications>
+  <app-life-notifications [slotKey]="scrySlotKey" [players]="players"
+    (stateChanged)="onDrawChanged()"></app-life-notifications>
+  <app-counter-notifications [slotKey]="scrySlotKey" [players]="players" [gameVersion]="gameStateVersion"
+    (stateChanged)="onDrawChanged()"></app-counter-notifications>
   <app-scry-notifications #scryNotifications [slotKey]="scrySlotKey" [players]="players"
     (completed)="onScryCompleted($event)"></app-scry-notifications>
   <app-scry-notifications #surveilNotifications action="surveil" [slotKey]="scrySlotKey" [players]="players"
@@ -548,5 +576,7 @@
   <app-player-decision-notifications [slotKey]="scrySlotKey" [players]="players">
   </app-player-decision-notifications>
   }
+  <app-combat-notifications #combatNotifications [slotKey]="interactionsAvailable ? scrySlotKey : ''"
+    [players]="players" [saveBoard]="saveBoard" (stateChanged)="onDrawChanged()"></app-combat-notifications>
   </div>
 </div>

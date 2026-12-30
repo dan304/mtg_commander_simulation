@@ -50,6 +50,13 @@ export class CardBoxComponent {
     this.setArtSide(!this.showArt);
   }
 
+  toggleFace(event: Event): void {
+    event.stopPropagation();
+    this.card.showFace(!this.card.frontFace);
+    this.placeholderFailed = false;
+    this.cardStateChanged.emit();
+  }
+
   private setArtSide(showArt: boolean): void {
     this.showArt = showArt;
     if (!showArt) {

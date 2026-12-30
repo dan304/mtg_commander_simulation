@@ -617,7 +617,7 @@ public class SearchActionService extends GameActionService {
 
     private static List<CardView> cardViews(List<GameCardInstance> library, List<Long> ids) {
         return resolve(library, ids).stream().map(card -> new CardView(card.getId(), card.getName(),
-                card.getCatalogCard() == null ? null : CardArtPaths.safeFilename(card.getCatalogCard().getImagePath()),
+                CardArtPaths.safeFilename(card.shownImagePath()),
                 card.getTypeLine(), card.getText())).toList();
     }
 

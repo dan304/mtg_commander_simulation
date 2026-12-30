@@ -32,12 +32,9 @@ export class DiscardNotificationsComponent implements OnInit, OnChanges, OnDestr
   decisions: DiscardDecision[] = [];
   selections: Record<number, number[]> = {};
   reasons: Record<number, string> = {};
-  limitDrafts: Record<number, string> = {};
   error = '';
   busy = new Set<number>();
-  availableSeats: PlayerSeat[] = [];
   activeId: number | null = null;
-  limitsOpen = false;
   private readonly refresh = new Subject<void>();
   private readonly reset = new Subject<void>();
   private readonly subscriptions = new Subscription();
@@ -65,18 +62,12 @@ export class DiscardNotificationsComponent implements OnInit, OnChanges, OnDestr
           map(ids => targets.filter(seat => ids.includes(seat.seat)))
         );
         return participants.pipe(
-          switchMap(seats => {
-            this.availableSeats = seats;
-            return seats.length ? forkJoin(seats.map(seat => forkJoin({
-              decisions: this.api.pending(this.slotKey, seat.seat, this.auth.isAdminAuthenticated),
-              limit: this.auth.isAdminAuthenticated ? this.api.handLimit(this.slotKey, seat.seat) : of({ maximum: null }),
-              seat: of(seat.seat)
-            }))) : of([]);
-          }),
+          switchMap(seats => seats.length ? forkJoin(seats.map(seat =>
+            this.api.pending(this.slotKey, seat.seat, this.auth.isAdminAuthenticated))) : of([])),
           takeUntil(this.reset),
           catchError(error => {
             const expectedEmpty = isExpectedEmptyNotificationError(error, this.decisions.length > 0);
-            this.error = expectedEmpty ? '' : 'Could not load discards or hand limits. Check your session and refresh.';
+            this.error = expectedEmpty ? '' : 'Could not load discards. Check your session and refresh.';
             if (!expectedEmpty) {console.error(this.error, error);}
             return EMPTY;
           })
@@ -84,13 +75,8 @@ export class DiscardNotificationsComponent implements OnInit, OnChanges, OnDestr
       })
     ).subscribe(results => {
       const previous = new Map(this.decisions.map(decision => [decision.id, decision.version]));
-      this.decisions = results.flatMap(result => result.decisions);
+      this.decisions = results.flat();
       if (!this.active) {this.activeId = null;}
-      results.forEach(result => {
-        if (this.limitDrafts[result.seat] === undefined) {
-          this.limitDrafts[result.seat] = result.limit.maximum === null ? '' : String(result.limit.maximum);
-        }
-      });
       this.decisions.forEach(decision => {
         if (decision.state === 'RESPONDED' || previous.get(decision.id) !== decision.version) {
           this.selections[decision.id] = [...decision.selected];
@@ -106,9 +92,7 @@ export class DiscardNotificationsComponent implements OnInit, OnChanges, OnDestr
       this.selections = {};
       this.reasons = {};
       this.busy.clear();
-      this.availableSeats = [];
       this.activeId = null;
-      this.limitsOpen = false;
       this.refresh.next();
     }));
   }
@@ -119,10 +103,7 @@ export class DiscardNotificationsComponent implements OnInit, OnChanges, OnDestr
       this.decisions = [];
       this.selections = {};
       this.reasons = {};
-      this.limitDrafts = {};
-      this.availableSeats = [];
       this.activeId = null;
-      this.limitsOpen = false;
       this.busy.clear();
       this.error = '';
       this.refresh.next();
@@ -174,21 +155,6 @@ export class DiscardNotificationsComponent implements OnInit, OnChanges, OnDestr
     }));
   }
 
-  setLimit(seat: number): void {
-    const draft = this.limitDrafts[seat]?.trim() ?? '';
-    if (draft && (!/^\d+$/.test(draft) || Number(draft) > 999)) {
-      this.error = 'Use a whole number from 0 to 999, or leave blank for unlimited.';
-      return;
-    }
-    if (!this.auth.isAdminAuthenticated || this.busy.has(-seat)) {return;}
-    this.busy.add(-seat);
-    this.subscriptions.add(this.api.setHandLimit(this.slotKey, seat, draft ? Number(draft) : null)
-      .pipe(takeUntil(this.reset)).subscribe({
-        next: () => this.completed(-seat),
-        error: error => this.failed(-seat, error)
-      }));
-  }
-
   private completed(id: number): void {
     this.busy.delete(id);
     this.error = '';
@@ -198,7 +164,7 @@ export class DiscardNotificationsComponent implements OnInit, OnChanges, OnDestr
 
   private failed(id: number, error: unknown): void {
     this.busy.delete(id);
-    this.error = 'Could not update the discard or hand limit. Refresh; the hand, action, or session may have changed.';
+    this.error = 'Could not update the discard. Refresh; the hand, action, or session may have changed.';
     console.error(this.error, error);
   }
 }

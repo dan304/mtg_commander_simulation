@@ -2,6 +2,8 @@ package com.mtg.commander.model;
 
 public enum AccessAuditEventType {
     REQUEST_CREATED,
+    REQUEST_RETRY,
+    REQUEST_REVISED,
     REQUEST_APPROVED,
     REQUEST_DENIED,
     REQUEST_CANCELLED,

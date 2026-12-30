@@ -14,11 +14,13 @@
   </div>
 
   <div class="footer-controls">
+    <input type="search" class="save-slot-filter" aria-label="Filter save slots" placeholder="Filter saves"
+           [(ngModel)]="slotFilter">
     <label class="save-slot-label">
       Save
       <select id="save-dropdown" [ngModel]="saveSlot" [disabled]="isSaving || isLoading"
               (ngModelChange)="saveSlotChange.emit($event)">
-        <ng-container *ngFor="let slot of saveSlots">
+        <ng-container *ngFor="let slot of filteredSlots">
           <option [value]="slot.slotKey">{{slotLabel(slot)}}</option>
         </ng-container>
         <option [value]="newSaveSlot">New Save</option>

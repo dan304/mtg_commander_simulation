@@ -1,0 +1,33 @@
+<section class="panel combat-review" aria-labelledby="combat-review-heading">
+  <h2 id="combat-review-heading">Combat</h2>
+  <div class="combat-prompt">
+    <label>Ask to declare attackers
+      <select [(ngModel)]="promptSeat">
+        <option [ngValue]="null">Select a human player</option>
+        @for (seat of humanSeats; track seat) { <option [ngValue]="seat">Player {{seat}}</option> }
+      </select>
+    </label>
+    <button type="button" [disabled]="busy || promptSeat === null" (click)="ask()">Ask player</button>
+  </div>
+  @for (review of reviews; track review.action.id) {
+    <article class="combat-entry">
+      <h3>{{heading(review)}}</h3>
+      <p>{{review.detail}}</p>
+      <label>Note to player
+        <input maxlength="500" [(ngModel)]="reasons[review.action.id]">
+      </label>
+      <div class="combat-actions">
+        @if (review.action.state !== 'LEASED') {
+          <button type="button" [disabled]="busy" (click)="decide(review, true)">
+            {{review.action.type === 'DECLARE_BLOCKERS' || review.action.state === 'RESPONDED'
+              ? 'Acknowledge' : 'Approve attack'}}
+          </button>
+        }
+        <button type="button" [disabled]="busy" (click)="decide(review, false)">Dismiss</button>
+      </div>
+    </article>
+  } @empty {
+    <p>No combat declarations are open.</p>
+  }
+  @if (error) { <p role="alert">{{error}}</p> }
+</section>

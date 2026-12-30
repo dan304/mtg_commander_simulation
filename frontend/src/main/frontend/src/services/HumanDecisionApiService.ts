@@ -1,6 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, map } from 'rxjs';
 import { API_BASE_URL } from '../environments/api';
 import { GameMessage, GameMessageList, OrchestratorDecision } from './ActiveGameAdministrationApiService';
 
@@ -10,6 +10,8 @@ export interface HumanMessage {
   seat: number;
   message: string;
   createdAt: string;
+  /** An administrator conversation message; its id can collide with a queue message id. */
+  notice?: boolean;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -35,6 +37,12 @@ export class HumanDecisionApiService {
     });
   }
 
+  notices(seat: number): Observable<HumanMessage[]> {
+    return this.http.get<Omit<HumanMessage, 'notice'>[]>(`${API_BASE_URL}/player/messages/notices`, {
+      withCredentials: true, params: new HttpParams().set('seat', seat)
+    }).pipe(map(items => items.map(item => ({ ...item, notice: true }))));
+  }
+
   conversation(seat: number): Observable<GameMessageList> {
     return this.http.get<GameMessageList>(`${API_BASE_URL}/player/messages/conversation`, {
       withCredentials: true, params: new HttpParams().set('seat', seat)
@@ -50,7 +58,8 @@ export class HumanDecisionApiService {
 
   acknowledge(message: HumanMessage): Observable<void> {
     const match = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/);
-    return this.http.post<void>(`${API_BASE_URL}/player/messages/${message.id}/ack`,
+    const path = message.notice ? 'notices/' : '';
+    return this.http.post<void>(`${API_BASE_URL}/player/messages/${path}${message.id}/ack`,
       { seat: message.seat, slotKey: message.slotKey },
       { withCredentials: true, headers: { 'X-XSRF-TOKEN': match ? decodeURIComponent(match[1]) : '' } });
   }

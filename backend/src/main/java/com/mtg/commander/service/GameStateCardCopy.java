@@ -105,7 +105,7 @@ final class GameStateCardCopy {
                 dto.commanderManaTax(), dto.planeswalkerLoyalty(), dto.powerIncreaseFromText(),
                 dto.toughnessIncreaseFromText(), dto.inExile(), dto.inGraveyard(), dto.canBePlayedFromExile(),
                 dto.canBePlayedFromGraveyard(), dto.inExilePlayable(), dto.faceDown(), dto.foretold(), dto.counters(),
-                adopt(dto.attached(), targetIds, converted), dto.imagePath());
+                adopt(dto.attached(), targetIds, converted), dto.imagePath(), dto.frontFace(), dto.faces());
         if (id != null) {
             converted.put(id, result);
         }

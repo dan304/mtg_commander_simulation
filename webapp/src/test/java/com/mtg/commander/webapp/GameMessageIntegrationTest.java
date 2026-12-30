@@ -187,6 +187,31 @@ class GameMessageIntegrationTest {
                 .isEqualTo(GameMessage.Status.ANSWERED);
     }
 
+    @Test
+    void loadingASaveSwitchesTheAdministratorToThatGamesMessages() throws Exception {
+        GameSession first = players.createSaveSlot("First table");
+        states.load(first.getSlotKey());
+        seats.setHuman(1, true);
+        messages.send(first.getSlotKey(), GameMessage.Participant.ADMIN,
+                GameMessage.Participant.PLAYER_1, "First table message", null);
+        GameSession second = players.createSaveSlot("Second table");
+        states.load(second.getSlotKey());
+        messages.send(second.getSlotKey(), GameMessage.Participant.ADMIN,
+                GameMessage.Participant.PLAYER_1, "Second table message", null);
+        MockHttpSession admin = (MockHttpSession) mvc.perform(post("/api/admin/login")
+                .contentType(APPLICATION_JSON).content("{\"password\":\"message-test-password\"}"))
+                .andExpect(status().isOk()).andReturn().getRequest().getSession();
+
+        for (var table : List.of(List.of(first.getSlotKey(), "First table message"),
+                List.of(second.getSlotKey(), "Second table message"))) {
+            mvc.perform(get("/api/game/{slot}", table.get(0)).session(admin)).andExpect(status().isOk());
+            mvc.perform(get("/api/admin/messages").session(admin)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.slotKey").value(table.get(0)))
+                    .andExpect(jsonPath("$.messages", hasSize(1)))
+                    .andExpect(jsonPath("$.messages[0].text").value(table.get(1)));
+        }
+    }
+
     private void assertCopiedThread(GameSession source, GameSession target) {
         List<GameMessage> originals = messageRepository.findByGameSessionIdOrderByIdAsc(source.getId());
         List<GameMessage> copies = messageRepository.findByGameSessionIdOrderByIdAsc(target.getId());

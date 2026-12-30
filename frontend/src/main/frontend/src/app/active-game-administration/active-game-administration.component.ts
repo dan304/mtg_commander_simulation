@@ -11,6 +11,7 @@ import { AiConversationSummary } from '../../entities/AiConversationSummary';
 import { GameSession } from '../../entities/GameSession';
 import { SharedService } from '../shared.service';
 import { ActiveSessionService } from '../../services/ActiveSessionService';
+import { GameStateApiService } from '../../services/GameStateApiService';
 
 @Component({
   selector: 'app-active-game-administration',
@@ -56,6 +57,7 @@ export class ActiveGameAdministrationComponent implements OnInit, OnDestroy {
 
   // Save slot management state
   saveSlots: GameSession[] = [];
+  slotFilter = '';
   selectedSaveSlot: string | null = null;
   isLoadingSlot = false;
   isDeletingSlot = false;
@@ -73,7 +75,8 @@ export class ActiveGameAdministrationComponent implements OnInit, OnDestroy {
     private readonly adminAuth: AdminAuthService,
     private readonly messageService: MessageService,
     private readonly sharedService: SharedService,
-    private readonly sessions: ActiveSessionService
+    private readonly sessions: ActiveSessionService,
+    private readonly gameStates: GameStateApiService
   ) {}
 
   ngOnInit(): void {
@@ -419,6 +422,13 @@ export class ActiveGameAdministrationComponent implements OnInit, OnDestroy {
     return title ? title : `Save-${slot.id}`;
   }
 
+  /** Keeps the selected slot listed, so Delete never acts on a hidden slot. */
+  get filteredSaveSlots(): GameSession[] {
+    const query = this.slotFilter.trim().toLocaleLowerCase();
+    return this.saveSlots.filter(slot => slot.slotKey === this.selectedSaveSlot
+      || this.getSlotLabel(slot).toLocaleLowerCase().includes(query));
+  }
+
   getSelectedSlotLabel(): string {
     if (!this.selectedSaveSlot) {
       return '';
@@ -444,22 +454,39 @@ export class ActiveGameAdministrationComponent implements OnInit, OnDestroy {
     this.slotStatus = '';
   }
 
+  /** The default template starts a new game instead of selecting an ongoing one. */
+  canLoadSelectedSlot(): boolean {
+    return this.saveSlots.some(slot => slot.slotKey === this.selectedSaveSlot && !slot.defaultTemplate);
+  }
+
+  get activeSlotLabel(): string {
+    const slot = this.saveSlots.find(entry => entry.slotKey === this.game?.slotKey);
+    return slot ? this.getSlotLabel(slot) : this.game?.slotKey ?? '';
+  }
+
+  /** Makes the selected save the active game; every panel and its messages follow that game. */
   loadSaveSlot(): void {
-    if (!this.selectedSaveSlot || this.isLoadingSlot) {
+    const slot = this.selectedSaveSlot;
+    if (!slot || this.isLoadingSlot || !this.canLoadSelectedSlot()) {
       return;
     }
 
+    const label = this.getSelectedSlotLabel();
     this.isLoadingSlot = true;
     this.slotError = '';
     this.slotStatus = '';
 
-    // For now, just show a message that loading would happen here
-    // In a full implementation, this would navigate to the game page or load the game state
-    setTimeout(() => {
-      this.slotStatus = `Save slot "${this.getSlotLabel(this.saveSlots.find(s => s.slotKey === this.selectedSaveSlot)!)}" loaded.`;
-      this.isLoadingSlot = false;
-      setTimeout(() => this.slotStatus = '', 3000);
-    }, 500);
+    this.gameStates.load(slot).pipe(finalize(() => this.isLoadingSlot = false)).subscribe({
+      next: state => {
+        // An auto save is loaded as a working copy with its own slot key.
+        this.selectedSaveSlot = state.slotKey;
+        this.slotStatus = `"${label}" is now the active game.`;
+        this.loadSaveSlots();
+        this.refreshGame();
+        this.queueComponent?.refresh();
+      },
+      error: error => this.slotError = this.errorMessage(error, `Could not load "${label}".`)
+    });
   }
 
   confirmDeleteSaveSlot(): void {

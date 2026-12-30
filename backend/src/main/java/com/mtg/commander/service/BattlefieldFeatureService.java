@@ -78,6 +78,7 @@ public class BattlefieldFeatureService {
                 token.setPower(template.getPower());
                 token.setToughness(template.getToughness());
                 token.setColours(template.getColours());
+                token.setFrontFace(template.getFrontFace());
             } else {
                 token.setName(request.name().trim());
                 token.setText(buildCustomText(request.keywords()));
@@ -146,7 +147,8 @@ public class BattlefieldFeatureService {
             case "TAP" -> changed.forEach(card -> card.setTapped(true));
             case "UNTAP" -> changed.forEach(card -> card.setTapped(false));
             case "ADD_COUNTER" -> addCounters(changed, request);
-            case "REMOVE_COUNTER" -> removeCounters(changed, request);
+            case "REMOVE_COUNTER" -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Use the shared counter action to remove counters.");
             case "DESTROY", "EXILE", "REMOVE" -> removeTokens(changed, action);
             default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported stack action.");
         }
@@ -184,20 +186,6 @@ public class BattlefieldFeatureService {
             } else {
                 existing.setAmount(existing.getAmount() + request.counterAmount());
             }
-        }
-    }
-
-    private void removeCounters(List<GameCardInstance> cards, StackActionRequest request) {
-        for (GameCardInstance card : cards) {
-            card.getCounters().removeIf(counter ->
-                    Objects.equals(counter.getName(), request.counterName())
-                            && (request.counterAmount() <= 0
-                            || counter.getAmount() <= request.counterAmount()));
-            card.getCounters().stream()
-                    .filter(counter -> Objects.equals(counter.getName(), request.counterName()))
-                    .filter(counter -> request.counterAmount() > 0
-                            && counter.getAmount() > request.counterAmount())
-                    .forEach(counter -> counter.setAmount(counter.getAmount() - request.counterAmount()));
         }
     }
 

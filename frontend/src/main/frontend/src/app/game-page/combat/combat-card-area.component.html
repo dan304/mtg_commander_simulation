@@ -1,0 +1,43 @@
+<section class="combat-area">
+  <div class="combat-area-main">
+    <header><h3>{{title}} ({{cards.length}})</h3></header>
+    <input type="search" [(ngModel)]="search" [attr.aria-label]="'Search ' + title + ' by name'"
+      placeholder="Search cards by name">
+    <div class="combat-cards" role="list" [class.drag-over]="over" (dragover)="dragOver($event)"
+      (dragleave)="over = false" (drop)="drop($event)">
+      @for (card of visibleCards; track card.id) {
+        <div class="combat-card" role="listitem" [class.selected]="selectable && card.id === selectedId"
+          [class.unavailable]="card.restriction" [title]="details(card)"
+          [attr.draggable]="draggable && canUse(card)" (dragstart)="dragStart($event, card)" (dragend)="dragEnd()">
+          <button type="button" class="combat-card-face" [attr.aria-label]="details(card)"
+            [attr.aria-pressed]="selectable ? card.id === selectedId : null" [tabindex]="selectable ? 0 : -1"
+            (click)="selectable && selected.emit(card.id)">
+            @if (art(card.imagePath); as url) {
+              <img [src]="url" [alt]="card.name" draggable="false">
+            } @else {
+              <span class="combat-card-name">{{card.name}}</span>
+            }
+            <span class="combat-card-stats">{{card.power}}/{{card.toughness}}</span>
+          </button>
+          @if (badges.get(card.id)?.length) {
+            <span class="shield-badge" role="img" [attr.aria-label]="badgeText(card)" [title]="badgeText(card)">
+              <i class="fa-solid fa-shield" aria-hidden="true"></i><b>{{badges.get(card.id)!.length}}</b>
+            </span>
+          }
+          @if (card.restriction) {
+            <span class="combat-card-note">{{card.restriction}}</span>
+          } @else {
+            @for (entry of actions; track entry.id) {
+              <button type="button" class="combat-card-action" [disabled]="disabled"
+                [attr.aria-label]="entry.label + ' ' + card.name"
+                (click)="action.emit({ cardId: card.id, actionId: entry.id })">{{entry.label}}</button>
+            }
+          }
+        </div>
+      } @empty {
+        <p class="combat-empty">{{search ? 'No card matches the search' : emptyText}}</p>
+      }
+    </div>
+  </div>
+  <aside class="combat-summary"><ng-content></ng-content></aside>
+</section>

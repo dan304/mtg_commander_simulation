@@ -177,7 +177,9 @@ public final class ChoiceDecisions {
             case "TOKENS", "TREASURE" -> verifyToken(seat, option, data.path("token"));
             case "COUNTERS" -> {
                 if (data.path("amount").asInt(-1) != option.amount()
-                        || !option.counterType().equalsIgnoreCase(data.path("counterType").asText())) {
+                        || !option.counterType().equalsIgnoreCase(data.path("counterType").asText())
+                        || (data.has("cardIds") && (!data.path("cardIds").isArray()
+                        || data.path("cardIds").size() != 1))) {
                     throw bad("The counter request does not match the chosen option.");
                 }
             }

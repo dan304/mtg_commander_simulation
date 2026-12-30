@@ -101,6 +101,10 @@ public class GameCardInstance {
     @Column(nullable = false)
     private boolean foretold;
 
+    // Null for single-faced cards; otherwise whether the front (true) or back (false) face is shown.
+    @Column(name = "front_face")
+    private Boolean frontFace;
+
     @Column(name = "commander_mana_tax", nullable = false)
     private int commanderManaTax;
 
@@ -298,6 +302,49 @@ public class GameCardInstance {
         return faceDown;
     }
 
+    public Boolean getFrontFace() {
+        return frontFace;
+    }
+
+    public void setFrontFace(Boolean frontFace) {
+        this.frontFace = frontFace;
+    }
+
+    /** Shows the requested side, else the stored one; single-faced cards have no side. */
+    public void syncFace(Boolean requested) {
+        if (catalogCard == null || !catalogCard.isDoubleFaced()) {
+            frontFace = null;
+            return;
+        }
+        applyFace(!Boolean.FALSE.equals(requested == null ? frontFace : requested));
+    }
+
+    public void resetToFrontFace() {
+        if (catalogCard != null && catalogCard.isDoubleFaced()) {
+            applyFace(true);
+        }
+    }
+
+    /** Makes the given side of a double-faced card the one that counts for gameplay. */
+    public void applyFace(boolean front) {
+        Card.Face face = catalogCard.face(front);
+        frontFace = front;
+        name = face.name();
+        text = face.text();
+        manaCostString = face.manaCost();
+        manaCostDetail = null;
+        typeLine = face.typeLine();
+        power = face.power();
+        toughness = face.toughness();
+    }
+
+    public String shownImagePath() {
+        if (catalogCard == null) {
+            return null;
+        }
+        return Boolean.FALSE.equals(frontFace) ? catalogCard.getBackImagePath() : catalogCard.getImagePath();
+    }
+
     public void setFaceDown(boolean faceDown) {
         this.faceDown = faceDown;
         if (!faceDown) {
@@ -359,11 +406,15 @@ public class GameCardInstance {
         return attachedCards;
     }
 
-    public ManaCost getManaCost() {
+    /** Commander tax is only due when the card is cast from the command zone. */
+    public ManaCost getManaCost(boolean castFromCmdZone) {
         if (manaCostDetail == null) {
-            manaCostDetail = ManaCost.parse(manaCostString);
+            // A back face without a printed cost is free; only commander tax applies.
+            boolean freeBackFace = Boolean.FALSE.equals(frontFace)
+                    && (manaCostString == null || manaCostString.isBlank());
+            manaCostDetail = ManaCost.parse(freeBackFace ? "{0}" : manaCostString);
         }
-        manaCostDetail.setCommanderTax(commander ? commanderManaTax : 0);
+        manaCostDetail.setCommanderTax(commander && castFromCmdZone ? commanderManaTax : 0);
         return manaCostDetail;
     }
 }

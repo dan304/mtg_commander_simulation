@@ -29,6 +29,11 @@ public interface CardRepository extends JpaRepository<Card, Long> {
             + "where card.id = :id and (card.imagePath is null or trim(card.imagePath) = '')")
     int setImagePathIfEmpty(@Param("id") Long id, @Param("path") String path);
 
+    @Modifying
+    @Query("update Card card set card.backImagePath = :path "
+            + "where card.id = :id and (card.backImagePath is null or trim(card.backImagePath) = '')")
+    int setBackImagePathIfEmpty(@Param("id") Long id, @Param("path") String path);
+
     Optional<Card> findFirstByNameOrderByIdAsc(String name);
     Optional<Card> findFirstByNameStartingWithOrderByIdAsc(String prefix);
 

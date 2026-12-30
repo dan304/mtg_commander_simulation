@@ -187,6 +187,9 @@ public class GameSnapshotService {
         copy.setPlaneswalkerLoyalty(source.getPlaneswalkerLoyalty());
         copy.setPowerIncreaseFromText(source.getPowerIncreaseFromText());
         copy.setToughnessIncreaseFromText(source.getToughnessIncreaseFromText());
+        if (source.getCatalogCard() != null && source.getCatalogCard().isDoubleFaced()) {
+            copy.applyFace(!Boolean.FALSE.equals(source.getFrontFace()));
+        }
         for (GameCardCounter counter : source.getCounters()) {
             copy.getCounters().add(new GameCardCounter(copy, counter.getType(), counter.getName(), counter.getAmount()));
         }

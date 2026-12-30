@@ -1,7 +1,7 @@
 import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges } from '@angular/core';
 import { Card } from '../../../entities/Card';
-import { Counter } from '../../../entities/Counter';
 import { CounterType } from '../../../entities/CounterType';
+import { Player } from '../../../entities/Player';
 import { tokenStack } from '../../../entities/TokenStacks';
 import { cardArtUrl } from '../card-art/card-art';
 
@@ -14,6 +14,9 @@ export interface TokenStackActionEvent {
   counterType?: CounterType;
   counterName?: string;
   counterAmount?: number;
+  mayAdd?: boolean;
+  additionalTargets?: Card[];
+  recipientSeat?: number | null;
 }
 
 @Component({
@@ -27,6 +30,9 @@ export class CardDetailViewerComponent implements OnChanges {
   @Input() playerName = '';
   @Input() battlefieldCards: Card[] = [];
   @Input() selectedBattlefield: Card[] = [];
+  @Input() allowOptionalCounters = false;
+  @Input() counterPlayers: Player[] = [];
+  @Input() counterActionError = '';
   @Output() tokenStackAction = new EventEmitter<TokenStackActionEvent>();
   stackQuantity = 1;
   counterStackQuantity = 1;
@@ -84,6 +90,7 @@ export class CardDetailViewerComponent implements OnChanges {
     CounterType.LOYALTY,
     CounterType.POISON,
     CounterType.ENERGY,
+    CounterType.STUN,
     CounterType.SAGA,
     CounterType.QUEST,
     CounterType.PERSIST,
@@ -92,6 +99,11 @@ export class CardDetailViewerComponent implements OnChanges {
   ];
   selectedCounterType = CounterType.PLUS_ONE_PLUS_ONE;
   counterAmount = 1;
+  counterMayAdd = false;
+  counterMayRemove = false;
+  counterRecipientSeat: number | null = null;
+  additionalCounterTargets: Card[] = [];
+  counterTargetFilter = '';
   otherCounterName = '';
   counterMessage = '';
   activeDialog: CardManagementDialog | null = null;
@@ -126,19 +138,52 @@ export class CardDetailViewerComponent implements OnChanges {
       }
       return;
     }
-
-    if (this.card.isToken && this.stackCount > 0) {
-      if (!this.emitCounterAction('ADD_COUNTER', amount, name)) {return;}
-    } else {
-      this.card.addCounter(new Counter(this.selectedCounterType, amount, name));
+    if (amount > 99 || name.length > 100) {
+      this.counterMessage = 'Add at most 99 counters and use a name of at most 100 characters.';
+      return;
     }
+    if (this.allowOptionalCounters && this.counterRecipientSeat === null && this.hasMixedCounterControllers()) {
+      this.counterMessage = 'Select the player who should receive this addition.';
+      return;
+    }
+
+    if (!this.emitCounterAction('ADD_COUNTER', amount, name)) {return;}
     this.counterMessage = '';
     this.counterStackQuantity = 1;
   }
 
   openCounterDialog(): void {
     this.counterMessage = '';
+    this.counterMayAdd = false;
+    this.counterMayRemove = false;
+    this.counterRecipientSeat = null;
+    this.additionalCounterTargets = [];
+    this.counterTargetFilter = '';
     this.activeDialog = 'counters';
+  }
+
+  matchesCounterTarget(card: Card): boolean {
+    const filter = this.counterTargetFilter.trim().toLocaleLowerCase();
+    return !filter || `${card.getName()} ${card.getTypes().join(' ')}`.toLocaleLowerCase().includes(filter);
+  }
+
+  toggleCounterTarget(card: Card): void {
+    if (card === this.card) { return; }
+    this.additionalCounterTargets = this.additionalCounterTargets.includes(card)
+      ? this.additionalCounterTargets.filter(target => target !== card)
+      : [...this.additionalCounterTargets, card];
+  }
+
+  selectMatchingCounterTargets(): void {
+    const matches = this.counterPlayers.flatMap(player => [...player.battlefield, ...player.lands])
+      .filter(card => card !== this.card && this.matchesCounterTarget(card));
+    this.additionalCounterTargets = [...new Set([...this.additionalCounterTargets, ...matches])];
+  }
+
+  private hasMixedCounterControllers(): boolean {
+    const selected = [this.card, ...this.additionalCounterTargets];
+    return this.counterPlayers.filter(player =>
+      [...player.battlefield, ...player.lands].some(card => selected.includes(card))).length > 1;
   }
 
   removeCounter(): void {
@@ -155,25 +200,15 @@ export class CardDetailViewerComponent implements OnChanges {
       return;
     }
 
-    const counterIndex = this.card.counters.findIndex(counter =>
-      counter.getType() === this.selectedCounterType && counter.getName() === name
-    );
-    if (counterIndex === -1) {
-      this.counterMessage = `No ${name} counters are on this card.`;
+    if (amount > 99 || name.length > 100) {
+      this.counterMessage = 'Remove at most 99 counters and use a name of at most 100 characters.';
       return;
     }
-
-    if (this.card.isToken && this.stackCount > 0) {
-      if (!this.emitCounterAction('REMOVE_COUNTER', amount, name)) {return;}
-      this.counterMessage = '';
+    if (this.allowOptionalCounters && this.counterRecipientSeat === null) {
+      this.counterMessage = 'Select the player who should receive this removal.';
       return;
     }
-    const counter = this.card.counters[counterIndex];
-    if (amount >= counter.getAmount()) {
-      this.card.counters.splice(counterIndex, 1);
-    } else {
-      counter.setAmount(counter.getAmount() - amount);
-    }
+    if (!this.emitCounterAction('REMOVE_COUNTER', amount, name)) {return;}
     this.counterMessage = '';
   }
 
@@ -236,13 +271,23 @@ export class CardDetailViewerComponent implements OnChanges {
 
   private emitCounterAction(action: 'ADD_COUNTER' | 'REMOVE_COUNTER', amount: number, name: string): boolean {
     const quantity = this.stackCount > 1 ? this.counterStackQuantity : 1;
-    if (!this.card || !Number.isInteger(quantity) || quantity < 1 || quantity > this.stackCount) {
-      this.counterMessage = `Choose a quantity from 1 to ${this.stackCount}.`;
+    const maximum = Math.max(this.stackCount, 1);
+    if (!this.card || !Number.isInteger(quantity) || quantity < 1 || quantity > maximum) {
+      this.counterMessage = `Choose a quantity from 1 to ${maximum}.`;
+      return false;
+    }
+    const stack = this.card.isToken ? tokenStack(this.selectedBattlefield, this.card, this.battlefieldCards) : [];
+    const chosen = [this.card, ...stack.filter(card => card !== this.card)].slice(0, quantity);
+    if (new Set([...chosen, ...this.additionalCounterTargets]).size > 99) {
+      this.counterMessage = 'Select at most 99 cards for a counter action.';
       return false;
     }
     this.tokenStackAction.emit({
       source: this.card, quantity, action, counterType: this.selectedCounterType,
-      counterName: name, counterAmount: amount
+      counterName: name, counterAmount: amount,
+      mayAdd: this.allowOptionalCounters && (action === 'REMOVE_COUNTER' ? this.counterMayRemove : this.counterMayAdd),
+      additionalTargets: this.additionalCounterTargets,
+      recipientSeat: this.counterRecipientSeat
     });
     this.counterStackQuantity = 1;
     return true;

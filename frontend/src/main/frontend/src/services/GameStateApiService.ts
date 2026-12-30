@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
-import { Card } from '../entities/Card';
+import { Card, CardFace } from '../entities/Card';
 import { CardType } from '../entities/CardType';
 import { Counter } from '../entities/Counter';
 import { CounterType } from '../entities/CounterType';
@@ -54,6 +54,8 @@ interface CardDto {
   counters: CounterDto[];
   attached: CardDto[];
   imagePath?: string | null;
+  frontFace?: boolean | null;
+  faces?: CardFace[] | null;
 }
 
 interface PlayerDto {
@@ -169,9 +171,11 @@ export class GameStateApiService {
       { ...this.commanderMutationOptions(), params: { slotKey: action.slotKey, seat: action.seat } });
   }
 
-  castCommander(state: LoadedGameState, seat: number, cardInstanceId: number): Observable<{ status: string }> {
+  castCard(state: LoadedGameState, seat: number, cardInstanceId: number,
+    sourceZone: 'HAND' | 'COMMAND_ZONE', tapped = false): Observable<{ status: string }> {
     return this.http.post<{ status: string }>(`${API_BASE_URL}/player/commander-casts`,
-      { slotKey: state.slotKey, gameVersion: state.version, interactionKey: state.interactionKey, seat, cardInstanceId },
+      { slotKey: state.slotKey, gameVersion: state.version, interactionKey: state.interactionKey, seat, cardInstanceId,
+        sourceZone, tapped },
       this.commanderMutationOptions());
   }
 
@@ -210,7 +214,7 @@ export class GameStateApiService {
       request, { withCredentials: true });
   }
 
-  private toStateDto(slot: string, state: LoadedGameState): GameStateDto {
+  toStateDto(slot: string, state: LoadedGameState): GameStateDto {
     return {
       slotKey: slot,
       interactionKey: state.interactionKey,
@@ -296,6 +300,8 @@ export class GameStateApiService {
       card.gameInstanceId = cardDto.gameInstanceId;
       card.sfyllId = cardDto.scryfallId ?? cardDto.sfyllId;
       card.imagePath = cardDto.imagePath ?? null;
+      card.frontFace = cardDto.frontFace ?? null;
+      card.faces = cardDto.faces ?? null;
       card.colour = [...(cardDto.colour ?? [])];
       card.tapped = cardDto.tapped;
       card.summoningSick = cardDto.summoningSick ?? false;
@@ -378,6 +384,7 @@ export class GameStateApiService {
       sfyllId: card.sfyllId,
       scryfallId: card.sfyllId,
       imagePath: card.imagePath,
+      frontFace: card.frontFace,
       name: card.getName(),
       text: card.getText(),
       manaAsString: card.manaAsString,

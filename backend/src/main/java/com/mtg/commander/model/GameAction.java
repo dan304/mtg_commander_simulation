@@ -22,7 +22,7 @@ public class GameAction {
     public enum Type {
         SCRY, SURVEIL, EXPLORE, DRAW, CREATE_TOKEN, SACRIFICE, SEARCH_IN_DECK, DISCARD,
         GAIN_LIFE, PAY_LIFE, RETURN_FROM_GRAVEYARD, BOUNCE, EXILE, DESTROY, COUNTERS,
-        HAND_VIEW, LIBRARY_VIEW, COMMANDER_RETURN
+        HAND_VIEW, LIBRARY_VIEW, COMMANDER_RETURN, DECLARE_ATTACKERS, DECLARE_BLOCKERS
     }
 
     public enum State {
@@ -127,6 +127,50 @@ public class GameAction {
 
     @Column(name = "draw_result_acknowledged", nullable = false)
     private boolean drawResultAcknowledged;
+
+    @Column(name = "life_request_id")
+    private Long lifeRequestId;
+
+    @Column(name = "life_may_be_declined", nullable = false)
+    private boolean lifeMayBeDeclined;
+
+    @Column(name = "life_result_acknowledged", nullable = false)
+    private boolean lifeResultAcknowledged;
+
+    @Column(name = "counter_request_id")
+    private Long counterRequestId;
+
+    @Column(name = "counter_requester_seat")
+    private Integer counterRequesterSeat;
+
+    @Column(name = "counter_type", length = 40)
+    private String counterType;
+
+    @Column(name = "counter_name", length = 100)
+    private String counterName;
+
+    @Column(name = "counter_target_ids", columnDefinition = "text")
+    private String counterTargetIds;
+
+    /** JSON token stack quantities (name, selected, total) of the targeted tokens. */
+    @Column(name = "counter_stacks", columnDefinition = "text")
+    private String counterStacks;
+
+    @Column(name = "counter_may_be_declined", nullable = false)
+    private boolean counterMayBeDeclined;
+
+    @Column(name = "counter_result_acknowledged", nullable = false)
+    private boolean counterResultAcknowledged;
+
+    @Column(name = "counter_removal", nullable = false)
+    private boolean counterRemoval;
+
+    @Column(name = "counter_recipient_independent", nullable = false)
+    private boolean counterRecipientIndependent;
+
+    /** JSON payload of attacker and blocker declarations. */
+    @Column(name = "combat_data", columnDefinition = "text")
+    private String combatData;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;

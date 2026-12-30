@@ -128,11 +128,11 @@ class CommanderReturnIntegrationTest {
         }
         entityManager.flush();
         assertThatThrownBy(() -> castingController.cast(new CommanderCastController.Cast(
-                game.getSlotKey(), game.getVersion() + 1, null, 1, card.getId()), new MockHttpServletRequest()))
+                game.getSlotKey(), game.getVersion() + 1, null, 1, card.getId(), null, null), new MockHttpServletRequest()))
                 .isInstanceOf(ResponseStatusException.class);
         assertThat(owner.getLands()).noneMatch(GameCardInstance::isTapped);
         assertThat(castingController.cast(new CommanderCastController.Cast(
-                game.getSlotKey(), game.getVersion(), null, 1, card.getId()), new MockHttpServletRequest()).status())
+                game.getSlotKey(), game.getVersion(), null, 1, card.getId(), null, null), new MockHttpServletRequest()).status())
                 .isEqualTo("COMPLETED");
         assertThat(owner.getLands()).allMatch(GameCardInstance::isTapped);
         assertThat(owner.getBattlefield()).containsExactly(card);
@@ -144,7 +144,8 @@ class CommanderReturnIntegrationTest {
                 "player-1", null, List.of(new SimpleGrantedAuthority("ROLE_PLAYER_SEAT_1"))));
         entityManager.flush();
         assertThat(castingController.cast(new CommanderCastController.Cast(
-                game.getSlotKey(), game.getVersion(), null, 1, card.getId()), new MockHttpServletRequest()).status())
+                game.getSlotKey(), game.getVersion(), null, 1, card.getId(), "COMMAND_ZONE", false),
+                new MockHttpServletRequest()).status())
                 .isEqualTo("PENDING_ADMIN_REVIEW");
         assertThat(owner.getCommandZone()).containsExactly(card);
         assertThat(owner.getLands()).noneMatch(GameCardInstance::isTapped);

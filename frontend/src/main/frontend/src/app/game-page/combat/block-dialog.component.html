@@ -1,0 +1,53 @@
+<div class="game-dialog-backdrop">
+  <section class="game-dialog combat-dialog" role="dialog" aria-modal="true" aria-labelledby="block-dialog-title">
+    <header class="game-dialog-header">
+      <h2 id="block-dialog-title">Choose your blockers</h2>
+      <span>Player {{seat}}@if (view?.action?.attackerSeat; as attacker) { · attacked by Player {{attacker}} }</span>
+    </header>
+    @if (view; as current) {
+      <app-combat-card-area title="Attackers" [cards]="attackers" [selectable]="true" [badges]="badges"
+        [selectedId]="selectedAttacker" (selected)="selectedAttacker = $event">
+        <p class="combat-summary-line">Total attack power: {{current.estimate.totalAttackPower}}</p>
+        @if (current.estimate.attackerLifeGain) {
+          <p class="combat-summary-line">
+            Player {{current.action.attackerSeat}} gains +{{current.estimate.attackerLifeGain}} life
+          </p>
+        }
+      </app-combat-card-area>
+      <app-combat-card-area [title]="'Defenders against ' + (selected?.name ?? 'attacker')" [cards]="defenders"
+        [draggable]="true" [droppable]="true" [disabled]="confirming || !selected" [actions]="removeActions"
+        emptyText="Drag creatures from your battlefield here" (action)="unblock($event.cardId)"
+        (dropped)="block($event)">
+        @if (selectedEstimate; as estimate) {
+          <p class="combat-summary-line">Power blocked: {{estimate.powerBlocked}}</p>
+          <p class="combat-summary-line">Total toughness: {{estimate.blockerToughness}}</p>
+          <p class="combat-summary-line">Damage to attacker: {{estimate.damageToAttacker}}</p>
+        }
+      </app-combat-card-area>
+      <app-combat-card-area title="Battlefield" [cards]="battlefield" [draggable]="true" [droppable]="true"
+        [disabled]="confirming" [actions]="selected ? blockActions : []" (action)="block($event.cardId)"
+        (dropped)="unblock($event)">
+        <p class="combat-summary-line">Damage to life: {{current.estimate.damageToDefender
+          ? '-' + current.estimate.damageToDefender : '0'}}</p>
+        @if (current.estimate.defenderLifeGain) {
+          <p class="combat-summary-line">Player {{seat}} gains +{{current.estimate.defenderLifeGain}} life</p>
+        }
+        <ul class="combat-damage">
+          @for (line of current.estimate.damage; track $index) { <li>{{line}}</li> }
+        </ul>
+        @if (current.estimate.incomplete) {
+          <p class="combat-warning">Incomplete estimate: the administrator resolves this manually.</p>
+        }
+        @if (pendingSaves) { <p class="combat-summary-line">Updating…</p> }
+      </app-combat-card-area>
+      <p class="combat-disclaimer">Damage numbers are estimates, computed values may differ from final numbers due to instant speed spells and buffs</p>
+    } @else if (!error) {
+      <p>Loading the attack…</p>
+    }
+    @if (error) { <p class="combat-error" role="alert">{{error}}</p> }
+    <footer class="game-dialog-actions">
+      <button type="button" class="dialog-secondary" [disabled]="confirming" (click)="closed.emit()">Show field</button>
+      <button type="button" class="dialog-action" [disabled]="confirming || !view" (click)="confirm()">Confirm</button>
+    </footer>
+  </section>
+</div>
